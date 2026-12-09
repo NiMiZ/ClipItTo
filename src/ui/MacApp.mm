@@ -17,4 +17,11 @@ void bringAppToFront()
 #pragma clang diagnostic pop
 }
 
+bool secondaryClickHeld()
+{
+    constexpr NSUInteger rightButton = 1u << 1; // pressedMouseButtons: bit 1 is the right button
+    return ([NSEvent pressedMouseButtons] & rightButton) != 0
+        || ([NSEvent modifierFlags] & NSEventModifierFlagControl) != 0;
+}
+
 } // namespace clipitto::ui

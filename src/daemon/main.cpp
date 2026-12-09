@@ -225,10 +225,16 @@ int main(int argc, char* argv[])
 #ifdef Q_OS_MACOS
                          // macOS 27 opens a status item's own menu from a scene action, not a mouse
                          // event; Qt's menu observer then reads -[NSEvent clickCount] and AppKit aborts
-                         // (issue #181). So the item has no menu of its own and the click shows it here.
-                         Q_UNUSED(reason)
-                         trayMenu.popup(QCursor::pos());
-                         return;
+                         // (issue #181). So the item has no menu of its own: a right or Control click
+                         // shows it here, and a left click opens the popup as on the other platforms.
+                         // Qt reports Unknown when the click came without a mouse event (macOS 27).
+                         if (reason == QSystemTrayIcon::Context || clipitto::ui::secondaryClickHeld()) {
+                             trayMenu.popup(QCursor::pos());
+                             return;
+                         }
+                         if (reason == QSystemTrayIcon::Unknown) {
+                             reason = QSystemTrayIcon::Trigger;
+                         }
 #endif
                          if (reason == QSystemTrayIcon::Trigger) {
                              daemon.popup()->togglePopup();
