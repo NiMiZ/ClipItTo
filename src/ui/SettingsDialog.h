@@ -29,6 +29,10 @@ class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QTabWidget;
+class QGroupBox;
+class QFrame;
+class QStackedLayout;
+class QKeyEvent;
 class QTreeWidget;
 class QToolButton;
 
@@ -99,7 +103,7 @@ struct StartupSupport {
     std::function<bool(bool on, QString* error)> set;
 };
 
-// General settings (theme, list size, preview lines, popup position, shortcut, encryption)
+// Settings (General, History & storage and Popup & pasting pages: theme, list size, preview lines, popup position, shortcut, encryption)
 // are returned by config() when the dialog is accepted; group changes are applied to the
 // repository right away (the Groups tab says so and only offers Close).
 class SettingsDialog : public QDialog {
@@ -116,20 +120,20 @@ public:
                    EncryptionSupport encryption = {}, QWidget* parent = nullptr, PasswordSupport passwords = {},
                    StartupSupport startup = {}, TranslationSupport translation = {}, SyncSupport sync = {});
 
-    // Check this installation (General tab, roadmap 31): the button opens a window with the self-test's results.
+    // Check this installation (General page, roadmap 31): the button opens a window with the self-test's results.
     void setSelfTest(SelfTestSupport support);
     QPushButton* selfTestButton() const { return m_selfTestButton; }
     SelfTestWindow* selfTestWindow() const { return m_selfTestWindow; }
     void openSelfTest(); // what the button does
-    // Receive from phone (General tab, roadmap 28): the button asks the daemon to open its window, owned by this dialog.
+    // Receive from phone (General page, roadmap 28): the button asks the daemon to open its window, owned by this dialog.
     void setPhone(PhoneSupport support);
     QPushButton* phoneButton() const { return m_phoneButton; }
-    // Support ClipItTo (General tab): opens a web page in the browser, only when clicked. The opener is replaceable so
+    // Support ClipItTo (General page): opens a web page in the browser, only when clicked. The opener is replaceable so
     // tests never launch a browser; the default is QDesktopServices::openUrl.
     using UrlOpener = std::function<void(const QUrl&)>;
     void setUrlOpener(UrlOpener opener) { m_openUrl = std::move(opener); }
     QPushButton* supportButton() const { return m_supportButton; }
-    // Check for updates (General tab): the button asks the daemon to run one check; nothing else here uses the network.
+    // Check for updates (General page): the button asks the daemon to run one check; nothing else here uses the network.
     void setUpdates(UpdateSupport support);
     QPushButton* updateButton() const { return m_updateButton; }
     QCheckBox* updateAutoBox() const { return m_updateAuto; }
@@ -220,7 +224,7 @@ public:
     QCheckBox* startupBox() const { return m_startup; }
     QCheckBox* pasteBox() const { return m_paste; }
     QCheckBox* latestBox() const { return m_latest; }
-    // Paste keys per program (General tab): the switch and one row per rule "program = keys".
+    // Paste keys per program (Popup & pasting page): the switch and one row per rule "program = keys".
     QComboBox* pasteKeysBox() const { return m_pasteKeys; }
     QCheckBox* pasteKeysPerAppBox() const { return m_pasteKeysPerApp; }
     QWidget* pasteKeysPanel() const { return m_pasteKeysPanel; }
@@ -276,7 +280,21 @@ public:
     QComboBox* forgetSecretBox(int row) const { return m_forgetRows.at(size_t(row)).secret; }
     QPushButton* forgetRemoveButton(int row) const { return m_forgetRows.at(size_t(row)).remove; }
     QDialogButtonBox* buttons() const { return m_buttons; }
+    // The pages (General, History & storage, Popup & pasting, Groups, ...). Their tab bar is hidden: the sidebar picks the page.
     QTabWidget* tabs() const { return m_tabs; }
+    QListWidget* sidebar() const { return m_sidebar; }
+    QLineEdit* searchBox() const { return m_search; }
+    QListWidget* searchResults() const { return m_results; }
+    // What the search found for the text in the box: the page, what to call it, and the widget to show (null: the page).
+    struct SearchHit {
+        int page = -1;
+        QString pageTitle;
+        QString name;
+        QPointer<QWidget> target;
+    };
+    const QList<SearchHit>& searchHits() const { return m_hits; }
+    void goToHit(int index); // shows its page, outlines the matches there and focuses the setting
+    int pageIndex(const QString& title) const; // -1 when there is no such page
     QKeySequenceEdit* shortcutEdit() const { return m_shortcut; }
     QLabel* shortcutStatus() const { return m_shortcutStatus; }
     QLabel* versionLabel() const { return m_version; }
@@ -317,6 +335,18 @@ public:
     void accept() override;
 
 private:
+    void keyPressEvent(QKeyEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    struct SearchEntry {
+        QString name;
+        QString text; // what is searched: name, tooltip, ...
+        QWidget* target = nullptr;
+    };
+    QList<SearchEntry> searchEntries(const QWidget* page) const;
+    void updateSearch(); // the box changed: dim pages, list the matches
+    void showPage(int index); // the page view (not the results), with the matches outlined
+    void placeHighlights();
+    void clearHighlights();
     void onShortcutEdited();
     void onPanicShortcutEdited();
     void reloadGroups(const QString& select = {});
@@ -475,6 +505,15 @@ private:
     QLabel* m_ruleTryResult = nullptr;
     QCheckBox* m_passwordsPerNote;
     QTabWidget* m_tabs;
+    QLineEdit* m_search = nullptr;
+    QListWidget* m_sidebar = nullptr;
+    QListWidget* m_results = nullptr;
+    QStackedLayout* m_content = nullptr; // the pages, or the search results
+    QList<QWidget*> m_pages; // what each tab shows, for the search
+    QWidget* m_groupsArea = nullptr;
+    QGroupBox* m_updatesGroup = nullptr;
+    QList<SearchHit> m_hits;
+    QList<QPointer<QFrame>> m_highlights;
     QDialogButtonBox* m_buttons;
     QKeySequenceEdit* m_shortcut;
     QLabel* m_shortcutStatus; // feedback on an edited shortcut; hidden while empty
