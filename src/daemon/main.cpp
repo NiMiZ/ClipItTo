@@ -40,6 +40,7 @@
 #include "GlobalHotkey.h"
 #include "PanicHotkey.h"
 
+#include <QCursor>
 #include <QMenu>
 #include <QMessageBox>
 #include <QSystemTrayIcon>
@@ -210,7 +211,9 @@ int main(int argc, char* argv[])
     }
     trayMenu.addSeparator();
     trayMenu.addAction(QObject::tr("Quit ClipItTo"),&app, &QCoreApplication::quit);
+#ifndef Q_OS_MACOS
     tray.setContextMenu(&trayMenu);
+#endif
     const auto updateTooltip = [&] {
         tray.setToolTip(hotkey.isRegistered() ? QStringLiteral("ClipItTo (%1)").arg(hotkey.shortcut())
                                               : QStringLiteral("ClipItTo"));
@@ -218,7 +221,21 @@ int main(int argc, char* argv[])
     updateTooltip();
     QObject::connect(&daemon, &clipitto::Daemon::configReloaded, &tray, updateTooltip);
     QObject::connect(&tray, &QSystemTrayIcon::activated, daemon.popup(),
-                     [&daemon](QSystemTrayIcon::ActivationReason reason) {
+                     [&daemon, &trayMenu](QSystemTrayIcon::ActivationReason reason) {
+#ifdef Q_OS_MACOS
+                         // macOS 27 opens a status item's own menu from a scene action, not a mouse
+                         // event; Qt's menu observer then reads -[NSEvent clickCount] and AppKit aborts
+                         // (issue #181). So the item has no menu of its own: a right or Control click
+                         // shows it here, and a left click opens the popup as on the other platforms.
+                         // Qt reports Unknown when the click came without a mouse event (macOS 27).
+                         if (reason == QSystemTrayIcon::Context || clipitto::ui::secondaryClickHeld()) {
+                             trayMenu.popup(QCursor::pos());
+                             return;
+                         }
+                         if (reason == QSystemTrayIcon::Unknown) {
+                             reason = QSystemTrayIcon::Trigger;
+                         }
+#endif
                          if (reason == QSystemTrayIcon::Trigger) {
                              daemon.popup()->togglePopup();
                          }
