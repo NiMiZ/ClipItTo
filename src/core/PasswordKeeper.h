@@ -86,8 +86,8 @@ public:
     // Works locked: the text is sealed to the public key. nullopt without a master password.
     std::optional<qint64> markAsPassword(qint64 id);
 
-    // Password copies matching `typed`: part of a password while unlocked (ignoring case),
-    // else only the whole password (keyed hash). Newest first.
+    // Password copies matching `typed`: by their note (part of it, ignoring case, locked or not), or by the password:
+    // part of it while unlocked (ignoring case), else only the whole password (keyed hash). Newest first.
     std::vector<qint64> search(const QString& typed) const;
 
 signals:

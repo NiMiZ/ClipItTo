@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QThreadPool>
 
+#include <unordered_set>
 #include <utility>
 
 Q_LOGGING_CATEGORY(lcPasswords, "clipitto.passwords")
@@ -425,6 +426,8 @@ std::vector<qint64> PasswordKeeper::search(const QString& typed) const
         return found;
     }
     try {
+        // By the password itself: part of it while unlocked, else only the whole password (keyed hash).
+        std::unordered_set<qint64> byPassword;
         if (isUnlocked()) {
             for (auto& [id, sealed] : m_repo.allSealedSecrets()) {
                 std::optional<QByteArray> plain = m_vault.open(sealed);
@@ -434,7 +437,7 @@ std::vector<qint64> PasswordKeeper::search(const QString& typed) const
                 QString text = QString::fromUtf8(*plain);
                 PasswordVault::wipe(*plain);
                 if (text.contains(typed, Qt::CaseInsensitive)) {
-                    found.push_back(id);
+                    byPassword.insert(id);
                 }
                 PasswordVault::wipe(text);
             }
@@ -443,7 +446,15 @@ std::vector<qint64> PasswordKeeper::search(const QString& typed) const
             const QString match = m_vault.match(plain);
             PasswordVault::wipe(plain);
             for (const Entry& entry : m_repo.findSecrets(match)) {
-                found.push_back(entry.id);
+                byPassword.insert(entry.id);
+            }
+        }
+        // And by its note (the name given to it, or the app it came from): notes are not secret, so this works locked
+        // too. Newest first, as the notes are listed.
+        const QString words = typed.simplified();
+        for (const auto& [id, note] : m_repo.secretNotes()) {
+            if (byPassword.count(id) > 0 || (!words.isEmpty() && note.contains(words, Qt::CaseInsensitive))) {
+                found.push_back(id);
             }
         }
     } catch (const db::DbError& e) {

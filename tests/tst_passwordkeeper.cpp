@@ -279,6 +279,27 @@ private slots:
         QVERIFY(f.keeper.search(QStringLiteral("zzz")).empty());
     }
 
+    // The name given to a password copy (or the app it came from) finds it too, locked or not.
+    void searchAlsoMatchesTheNote()
+    {
+        Fixture f;
+        QVERIFY(wait([&](auto done) { f.keeper.setMasterPassword("master", done); }));
+        const qint64 bank = f.storePassword("Correct-Horse-1", QStringLiteral("My Bank"));
+        const qint64 mail = f.storePassword("battery staple", QStringLiteral("Gmail"));
+        const qint64 plain = f.storePassword("bank-is-in-the-password"); // no note
+
+        QCOMPARE(f.keeper.search(QStringLiteral("bank")), (std::vector<qint64>{bank})); // locked: the note only
+        QCOMPARE(f.keeper.search(QStringLiteral("GMAIL")), (std::vector<qint64>{mail}));
+        QCOMPARE(f.keeper.search(QStringLiteral(" my  bank ")), (std::vector<qint64>{bank}));
+        QCOMPARE(f.keeper.search(QStringLiteral("battery staple")), (std::vector<qint64>{mail})); // the whole password
+
+        QVERIFY(wait([&](auto done) { f.keeper.unlock("master", done); }));
+        // Unlocked: the note or part of the password, each copy once, newest first.
+        QCOMPARE(f.keeper.search(QStringLiteral("bank")), (std::vector<qint64>{plain, bank}));
+        QCOMPARE(f.keeper.search(QStringLiteral("mail")), (std::vector<qint64>{mail}));
+        QVERIFY(f.keeper.search(QStringLiteral("zzz")).empty());
+    }
+
     void withoutAKeyringThereIsNoLockedMatch()
     {
         Fixture f;

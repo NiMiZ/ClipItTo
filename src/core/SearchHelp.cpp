@@ -37,8 +37,9 @@ std::vector<Row> rows(const QString& passwordKeyword)
     add(Kind::Regex, QStringLiteral("re:"), QStringLiteral("re:^https?://.*\\.pdf$"),
         HELP_TR("regular expression: ignores case, stops after 0.3 s; one per search"));
     add(Kind::Password, passwordPrefix(), QStringLiteral("pw: hunter"),
-        HELP_TR("search inside passwords; what you type is hidden. Unlocked: part of a password; locked: only a whole "
-                "one. Other searches never look inside passwords. Filters are ignored here"));
+        HELP_TR("search passwords by their note or inside them; what you type is hidden. Notes: any part; passwords: "
+                "unlocked, any part, locked, only a whole one. Other searches never look inside passwords. Filters are "
+                "ignored here"));
     if (!passwordKeyword.isEmpty() && passwordKeyword != passwordPrefix()) {
         add(Kind::Password, passwordKeyword, passwordKeyword + QStringLiteral(" hunter"),
             HELP_TR("your own password search keyword (Settings): the same as pw:"));

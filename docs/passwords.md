@@ -74,8 +74,8 @@ how to keep them. Once you set a master password in Settings › *Passwords*:
   (2 s by default, own setting next to the one above) if the clipboard still holds it. After a deletion the popup offers an
   Undo for 10 seconds, which puts the sealed copy back (never in clear). See the usage guide, *Paste once*.
 - **Searched with a prefix.** Type `pw: ` (always works) or `p[] ` (the keyword and a space; Settings can
-  change the keyword, and `pw:` keeps working): what follows shows as asterisks and searches inside your passwords while unlocked, or for a
-  whole password while locked. Locked searching needs the system keyring, which keeps the key
+  change the keyword, and `pw:` keeps working): what follows shows as asterisks and finds password copies whose **note** contains it (the name you gave,
+  or the app it came from; locked or not), and inside your passwords while unlocked, or a whole password while locked. Locked searching needs the system keyring, which keeps the key
   for it; the history file alone can't be used to test guesses, and with the keyring each guess
   still costs a memory-hard hash (Argon2id, 16 MiB).
 - Right-click *Mark as password* turns any copy into one (its text is wiped from the file);
