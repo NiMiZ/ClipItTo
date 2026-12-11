@@ -29,7 +29,7 @@ line in the popup if neither works). Esc cancels.
 
 **Keyboard layout (Paste as…).** Text typed with the wrong layout becomes the other language on the same keys:
 copy `xccv`, press Shift+Enter, and *As Hebrew keyboard: סבבה* pastes `סבבה` (and `סבבה` → `xccv`). Choose the
-languages you type in at Settings › General › *Keyboard layouts for Paste as…* (Hebrew, Russian, Greek; empty
+languages you type in at Settings › Popup & pasting › *Keyboard layouts for Paste as…* (Hebrew, Russian, Greek; empty
 means the language of your system). With one language the menu offers the opposite of the text's language
 (English ⇄ that language); with several it shows a submenu of them, each with a preview of the result. Russian
 and Greek keep capital letters. It works key for key, with no dictionary and no network.
@@ -55,7 +55,7 @@ ids: `upper`, `lower`, `title`, `trim`, `collapse`, `oneline`, `json_pretty`, `j
 formatting (bold, italics, links, lists, tables, headings, pictures in the page), the formatted (HTML) version is kept
 next to its text, and *Shift+Enter › With formatting* (also in the right-click *Paste as* menu) pastes it as it was,
 with the plain text alongside for programs that take only that. Copies whose HTML only wraps plain text (what a
-browser adds to everything) keep nothing extra, and the item is not offered for them. Settings › *Keep formatting of
+browser adds to everything) keep nothing extra, and the item is not offered for them. Settings › History & storage › *Keep formatting of
 copied text* (`keep_formatting`) turns it off and deletes the formatted versions kept so far. Copies marked by a
 password manager never keep one. Editing a copy's text drops its formatted version. Not included in a backup.
 On GNOME (Wayland) it needs the updated extension (log out and in once after the update).
@@ -105,7 +105,7 @@ Deleting here is the same as the ordinary Delete: the deleted texts can stay in 
 **Search inside pictures.** ClipItTo reads the text in each copied picture in the background (on your computer,
 with the same recognition as *Paste text from picture*) and keeps it with the picture, so typing a word finds the
 screenshot that shows it, together with `img:`. Pictures copied before are read a few seconds after the start.
-Turn it off with Settings › *Search inside pictures* (`index_pictures = false`): the text that was read is deleted.
+Turn it off with Settings › History & storage › *Search inside pictures* (`index_pictures = false`): the text that was read is deleted.
 If recognition is not available (for example no language data on Linux) the reading stops quietly.
 
 **Translation.** Shift+Enter › *Translate* translates a copy, or the text in a picture, with a language pack you
@@ -186,10 +186,10 @@ is listed first in that group, up to 10 per group. Moving a starred copy into a 
 of one, takes its star along; ClipItTo tells you when the target is full.
 
 **Paste keys per program.** ClipItTo pastes by typing keys into the program you came from, and terminals do not
-paste with Ctrl+V. With *Choose the paste keys by the program* (Settings › General, `paste_keys_per_app`, on by default) it
+paste with Ctrl+V. With *Choose the paste keys by the program* (Settings › Popup & pasting, `paste_keys_per_app`, on by default) it
 looks at which program had the focus when the popup opened and types **Ctrl+Shift+V** for the well-known terminals
 (Windows Terminal, GNOME Terminal, Konsole, xterm, Alacritty, kitty, WezTerm, Tilix, Terminator, foot, Ghostty, and more),
-**Shift+Insert** for Windows consoles (cmd, PowerShell in the classic console, mintty), and the global **Paste keys** (Settings › General, `paste_keys`: Ctrl+V unless you
+**Shift+Insert** for Windows consoles (cmd, PowerShell in the classic console, mintty), and the global **Paste keys** (Settings › Popup & pasting, `paste_keys`: Ctrl+V unless you
 changed it) for everything else. *Programs* in the same place lists your own rules, up to 16, tried before the built-in
 ones: a program name, which is its executable name (Windows, `.exe` optional), its window class (X11, `WM_CLASS`) or its
 app id (GNOME), in any letter case with `*` for any text, and one of `ctrl+v`, `shift+insert`, `ctrl+shift+v`. In the
@@ -219,7 +219,7 @@ pinned and grouped copies, which stay where they are.
   Recent* setting.
 
 **Duplicates:** each text is one copy; copying it again moves it to the top. With *Ignore letter
-case* (General, `ignore_case`, off by default) "ABC" and "abc" are the same copy and the wording you
+case* (Settings › History & storage, `ignore_case`, off by default) "ABC" and "abc" are the same copy and the wording you
 copied last is the one kept; turning it on merges the copies already there (notes, groups and stars
 move to the one that stays). A password is one copy too, whatever its note; with *Keep the same
 password separately when its note differs* (Passwords, `passwords_per_note`, on by default) the
@@ -388,7 +388,7 @@ service: Windows uses its built-in text recognition (languages installed in Sett
 uses the Vision framework, and Linux uses Tesseract (the `.deb` recommends `tesseract-ocr-eng`; the AppImage
 and snap carry English). For other languages on Linux install `tesseract-ocr-<language>` (for Hebrew,
 `tesseract-ocr-heb`; ClipItTo adds the language of your locale to English), or put `*.traineddata` files in
-`~/.local/share/clipitto/tessdata`. Choose the languages in Settings › General › *Read pictures in* (`ocr_languages`, e.g. `en, he`; empty is
+`~/.local/share/clipitto/tessdata`. Choose the languages in Settings › History & storage › *Read pictures in* (`ocr_languages`, e.g. `en, he`; empty is
 automatic: Windows uses the languages installed for your account and the first you list that it has, macOS
 detects the language by itself, Linux reads English plus your locale's language). A language that isn't
 installed is reported by name. Where text recognition isn't available the entry is greyed out and says why.
@@ -419,6 +419,19 @@ finds them by note, group or "image".
   their own sections.
 
 Saving keeps your own comments and layout in `config.toml`.
+
+## The Settings window
+
+The pages are listed down the left (use the arrow keys, or Tab and Enter, to move between them); the settings of the
+chosen page are on the right. **General** holds the shortcut, theme, start-up, *Support ClipItTo…*, *Check this
+installation…*, *Receive from phone…*, the diagnostic log and the update check (not in the Microsoft Store build);
+**History & storage** what is kept (how many copies and pictures, formatting, letter case, reading text in pictures) and
+*Encrypt the history on disk*; **Popup & pasting** how the popup looks and opens, and what happens after you choose a copy
+(paste keys, per-program rules, keyboard layouts). Then Groups, Passwords, Backup, Sync, Paste as and Translation.
+
+The box at the top (**Ctrl+F**) searches the names, tooltips and section titles of every setting. Pages without a match are
+dimmed in the list; the results list below names the page of each match. Choose one (click it, or press Enter) to open its
+page, with the matches outlined and the setting focused. **Esc** clears the box first; press it again to close the window.
 
 ## Send a picture or text from your phone
 
@@ -464,7 +477,7 @@ unless you allow the program; temporarily allowing the local network is enough.
   another address in the list under the QR code.
 - *"Failed: this address has stopped working":* the 5 minutes are over; open the window again (it makes a new code).
 - *Text is empty or wrong:* take the picture straight on and in good light; the text is read by the same engine as
-  *Paste text from picture* (Settings › General › languages).
+  *Paste text from picture* (Settings › History & storage › *Read pictures in*).
 
 ## Support ClipItTo
 

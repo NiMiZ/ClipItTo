@@ -26,6 +26,15 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGroupBox>
+#include <QSet>
+#include <QKeyEvent>
+#include <QShortcut>
+#include <QStackedLayout>
+#include <QTextDocumentFragment>
+#include <QFrame>
+#include <QPainter>
+#include <QPointer>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QScrollArea>
@@ -225,31 +234,56 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     setMinimumWidth(480); // the height follows the contents (see the end)
 
     // --- General -----------------------------------------------------------------------
+    // The old General tab was one long form. It is now three pages (General, History & storage, Popup & pasting),
+    // each made of titled sections, so the search can say where a setting lives.
     auto* general = new QWidget(this);
-    auto* form = new QFormLayout(general);
+    auto* generalBox = new QVBoxLayout(general);
+    auto* storage = new QWidget(this);
+    auto* storageBox = new QVBoxLayout(storage);
+    auto* popupPage = new QWidget(this);
+    auto* popupBox = new QVBoxLayout(popupPage);
+    const auto section = [this](QVBoxLayout* page, const QString& title) {
+        auto* box = new QGroupBox(title, this);
+        auto* sectionForm = new QFormLayout(box);
+        page->addWidget(box);
+        return std::pair<QGroupBox*, QFormLayout*>(box, sectionForm);
+    };
+    auto* const appearanceForm = section(generalBox, tr("Look and start")).second;
+    auto* const helpForm = section(generalBox, tr("Help and support")).second;
+    const auto updatesSection = section(generalBox, tr("Updates"));
+    m_updatesGroup = updatesSection.first;
+    auto* const updatesForm = updatesSection.second;
+    auto* const keptForm = section(storageBox, tr("What is kept")).second;
+    auto* const picturesForm = section(storageBox, tr("Pictures")).second;
+    auto* const privacyForm = section(storageBox, tr("Privacy")).second;
+    auto* const popupForm = section(popupBox, tr("The popup")).second;
+    auto* const pasteForm = section(popupBox, tr("Pasting")).second;
+    generalBox->addStretch(1);
+    storageBox->addStretch(1);
+    popupBox->addStretch(1);
 
     m_theme->addItem(tr("Same as the system"), int(Theme::System));
     m_theme->addItem(tr("Light"), int(Theme::Light));
     m_theme->addItem(tr("Dark"), int(Theme::Dark));
     m_theme->setCurrentIndex(m_theme->findData(int(config.theme)));
-    form->addRow(tr("Theme:"), m_theme);
+    appearanceForm->addRow(tr("Theme:"), m_theme);
 
     m_copies->setRange(1, 500);
     m_copies->setValue(config.recentCount);
     m_copies->setToolTip(tr("How many recent copies the popup lists when the search box is empty (1-500). "
                             "Searching looks through the whole history."));
-    form->addRow(tr("Copies listed:"), m_copies);
+    popupForm->addRow(tr("Copies listed:"), m_copies);
 
     m_kept->setRange(10, 1'000'000);
     m_kept->setGroupSeparatorShown(true);
     m_kept->setValue(config.maxHistory);
     m_kept->setToolTip(tr("How many copies the history keeps before the oldest are deleted (10-1,000,000). "
                           "Pinned, starred and grouped copies are always kept and don't count."));
-    form->addRow(tr("Copies kept in history:"), m_kept);
+    keptForm->addRow(tr("Copies kept in history:"), m_kept);
     m_ignoreCase->setChecked(config.ignoreCase);
     m_ignoreCase->setToolTip(tr("Texts that differ only in capital letters are one copy. The wording you copied "
                                 "last is the one kept; turning this on merges the copies already there."));
-    form->addRow(QString(), m_ignoreCase);
+    keptForm->addRow(QString(), m_ignoreCase);
 
     m_images->setRange(0, 100'000);
     m_images->setGroupSeparatorShown(true);
@@ -259,7 +293,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                             "records no pictures). Pinned, starred and grouped pictures are always kept. "
                             "Pictures larger than %1 MB are not recorded.")
                              .arg(config.maxImageBytes / (1024 * 1024)));
-    form->addRow(tr("Pictures kept in history:"), m_images);
+    keptForm->addRow(tr("Pictures kept in history:"), m_images);
 
     m_ocrLanguages->setText(config.ocrLanguages);
     m_ocrLanguages->setPlaceholderText(tr("automatic"));
@@ -272,14 +306,14 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                            "detects the language by itself when this is empty; on Linux it is English "
                                            "plus your locale's language, and the language data has to be installed "
                                            "(for Hebrew: tesseract-ocr-heb).")));
-    form->addRow(tr("Read pictures in:"), m_ocrLanguages);
+    picturesForm->addRow(tr("Read pictures in:"), m_ocrLanguages);
     m_indexPictures->setChecked(config.indexPictures);
     m_indexPictures->setToolTip(QStringLiteral("<p>%1</p>")
                                     .arg(tr("Read the text in every copied picture (on this computer, in the background) "
                                             "and keep it with the picture, so typing a word finds the screenshot that "
                                             "shows it. Turning this off deletes the text that was read; the pictures "
                                             "stay. It is stored in the history file, so it is encrypted with it.")));
-    form->addRow(QString(), m_indexPictures);
+    picturesForm->addRow(QString(), m_indexPictures);
     m_keepFormatting->setChecked(config.keepFormatting);
     m_keepFormatting->setToolTip(QStringLiteral("<p>%1</p>")
                                      .arg(tr("When a copy has formatting (bold, links, lists, tables…), also keep its "
@@ -288,7 +322,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                              "formatted versions kept so far; the text stays. They are stored in the "
                                              "history file, so they are encrypted with it. Copies marked by a "
                                              "password manager never keep any.")));
-    form->addRow(QString(), m_keepFormatting);
+    keptForm->addRow(QString(), m_keepFormatting);
     m_debugLog->setChecked(config.debugLog);
     m_debugLog->setToolTip(
         QStringLiteral("<p>%1</p><p>%2</p>")
@@ -298,7 +332,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                      .arg(QDir::toNativeSeparators(paths::debugLogFile()).toHtmlEscaped()),
                  tr("It does not contain what you copied (text, pictures, notes, group names). It does contain file paths "
                     "(with your user name), error messages and the times things happened, so look at it before you send it.")));
-    form->addRow(QString(), m_debugLog);
+    helpForm->addRow(QString(), m_debugLog);
     m_selfTestButton = new QPushButton(tr("Check this installation…"), this);
     m_selfTestButton->setObjectName(QStringLiteral("selfTestButton"));
     m_selfTestButton->setToolTip(QStringLiteral("<p>%1</p>")
@@ -308,7 +342,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                              "report never contains what you copied.")));
     m_selfTestButton->setEnabled(false); // until the daemon gives it the checks (setSelfTest)
     connect(m_selfTestButton, &QPushButton::clicked, this, &SettingsDialog::openSelfTest);
-    form->addRow(QString(), m_selfTestButton);
+    helpForm->addRow(QString(), m_selfTestButton);
     m_phoneButton = new QPushButton(tr("Receive from phone…"), this);
     m_phoneButton->setObjectName(QStringLiteral("phoneButton"));
     m_phoneButton->setToolTip(QStringLiteral("<p>%1</p>")
@@ -322,7 +356,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
             m_phone.open(this);
         }
     });
-    form->addRow(QString(), m_phoneButton);
+    helpForm->addRow(QString(), m_phoneButton);
     m_openUrl = [](const QUrl& url) { QDesktopServices::openUrl(url); };
     m_supportButton = new QPushButton(tr("Support ClipItTo…"), this);
     m_supportButton->setObjectName(QStringLiteral("supportButton"));
@@ -348,7 +382,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         }
         m_supportButton->setMenu(menu);
     }
-    form->addRow(QString(), m_supportButton);
+    helpForm->insertRow(0, QString(), m_supportButton); // first: easy to find
     m_updateButton = new QPushButton(tr("Check for updates…"), this);
     m_updateButton->setObjectName(QStringLiteral("updateButton"));
     m_updateButton->setToolTip(QStringLiteral("<p>%1</p>")
@@ -362,7 +396,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
             m_updates.check(this);
         }
     });
-    form->addRow(QString(), m_updateButton);
+    updatesForm->addRow(QString(), m_updateButton);
     m_updateAuto = new QCheckBox(tr("Look for a new version when ClipItTo starts (once a day at most)"), this);
     m_updateAuto->setObjectName(QStringLiteral("updateAutoBox"));
     m_updateAuto->setChecked(config.updateCheckAuto);
@@ -371,7 +405,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                          "updates. When on, it asks cohenzco.com once a day when it starts (the version number "
                                          "and your system are sent; the server sees your IP address) and says something only "
                                          "if a newer version exists.")));
-    form->addRow(QString(), m_updateAuto);
+    updatesForm->addRow(QString(), m_updateAuto);
     // Keyboard layouts that Paste as… can convert text to and from (text typed with the wrong layout).
     m_layoutsSetting = config.keyboardLayouts;
     const QStringList chosenLayouts = texttransform::enabledLayouts(config.keyboardLayouts, QLocale::system().bcp47Name());
@@ -393,26 +427,26 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                          "Tick the languages you type in. With one, the menu offers the opposite of the "
                                          "text's language (English ⇄ that language); with several it offers a submenu "
                                          "of them. Empty: the language of your system.")));
-    form->addRow(tr("Keyboard layouts for Paste as…:"), layoutWidget);
+    pasteForm->addRow(tr("Keyboard layouts for Paste as…:"), layoutWidget);
 
     m_lines->setRange(1, 10);
     m_lines->setValue(config.previewLines);
     m_lines->setToolTip(tr("1 squeezes each copy onto one line; more shows its first lines"));
-    form->addRow(tr("Preview lines per copy:"), m_lines);
+    popupForm->addRow(tr("Preview lines per copy:"), m_lines);
 
     m_favorites->setRange(1, 20);
     m_favorites->setValue(config.favoritesLimit);
     m_favorites->setToolTip(tr("Starred copies that are in no group are kept in Favorites, up to this many. "
                                "A group holds up to 10 starred copies, listed first."));
-    form->addRow(tr("Favorites limit:"), m_favorites);
+    popupForm->addRow(tr("Favorites limit:"), m_favorites);
 
     m_paste->setChecked(config.pasteOnEnter);
     m_paste->setToolTip(tr("Off: choosing a copy only puts it on the clipboard. On GNOME Wayland, "
                            "pasting needs the ClipItTo GNOME Shell extension."));
-    form->addRow(tr("After choosing a copy:"), m_paste);
+    pasteForm->addRow(tr("After choosing a copy:"), m_paste);
     m_latest->setChecked(config.latestAfterPaste);
     m_latest->setToolTip(tr("As if you had copied it again. Off: it keeps its place in Recent."));
-    form->addRow(QString(), m_latest);
+    pasteForm->addRow(QString(), m_latest);
 
     // The global paste keys: for every program no rule names, and for all of them where the program cannot be told.
     m_pasteKeys->addItem(tr("Ctrl+V"), int(PasteKeys::CtrlV));
@@ -424,7 +458,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
            "which program you came from (KDE and wlroots Wayland), this is used for every program: choose "
            "Ctrl+Shift+V there if you paste into a terminal. Per-program rules and the built-in terminals come first "
            "where the program is known."));
-    form->addRow(tr("Paste keys:"), m_pasteKeys);
+    pasteForm->addRow(tr("Paste keys:"), m_pasteKeys);
 
     // Paste keys per program (roadmap 8): terminals do not paste with Ctrl+V.
     m_pasteKeysPerApp->setChecked(config.pasteKeysPerApp);
@@ -432,7 +466,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         tr("ClipItTo types the paste keys into the program you came from. Well-known terminals get Ctrl+Shift+V "
            "(Shift+Insert in Windows consoles); every other program gets the Paste keys chosen above "
            "(Ctrl+V unless you changed it). Your own rules below come first."));
-    form->addRow(QString(), m_pasteKeysPerApp);
+    pasteForm->addRow(QString(), m_pasteKeysPerApp);
     m_pasteKeysPanel = new QWidget(this);
     auto* pasteKeysOuter = new QVBoxLayout(m_pasteKeysPanel);
     pasteKeysOuter->setContentsMargins(0, 0, 0, 0);
@@ -470,7 +504,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_pasteKeysPanel->setEnabled(config.pasteKeysPerApp);
     connect(m_pasteKeysPerApp, &QCheckBox::toggled, m_pasteKeysPanel, &QWidget::setEnabled);
     connect(m_pasteKeysPerApp, &QCheckBox::toggled, this, [this] { updateOkButton(); });
-    m_pasteKeysWindow = addRulesWindow(form, tr("Programs:"), tr("Paste keys per program"), m_pasteKeysPanel,
+    m_pasteKeysWindow = addRulesWindow(pasteForm, tr("Programs:"), tr("Paste keys per program"), m_pasteKeysPanel,
                                        tr("Edit programs…"));
     m_pasteKeysWindow.button->setEnabled(config.pasteKeysPerApp);
     connect(m_pasteKeysPerApp, &QCheckBox::toggled, m_pasteKeysWindow.button, &QWidget::setEnabled);
@@ -485,7 +519,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_position->addItem(tr("Where it was last (drag it by its name)"), int(PopupPosition::Last));
     m_position->setCurrentIndex(m_position->findData(int(config.popupPosition)));
     m_position->setToolTip(tr("On Wayland desktops the desktop decides where the popup opens"));
-    form->addRow(tr("Open the popup:"), m_position);
+    popupForm->addRow(tr("Open the popup:"), m_position);
     if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
         // A choice that silently does nothing is worse than none: say so where it is chosen.
         auto* waylandNote = new QLabel(tr("<b>Wayland:</b> applications cannot place their own windows, so on most "
@@ -495,7 +529,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                        this);
         waylandNote->setWordWrap(true);
         waylandNote->setTextFormat(Qt::RichText);
-        form->addRow(QString(), waylandNote);
+        popupForm->addRow(QString(), waylandNote);
     }
 
     m_startFocus->addItem(tr("Pinned copies"), int(StartFocus::Pinned));
@@ -505,7 +539,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_startFocus->setToolTip(tr("Where the selection starts when the popup opens and after each search: on the "
                                 "first copy of that kind (the first copy when there is none). Unsaved history: "
                                 "the top of Recent, saved or not."));
-    form->addRow(tr("Start on:"), m_startFocus);
+    popupForm->addRow(tr("Start on:"), m_startFocus);
 
     auto* shortcutRow = new QHBoxLayout;
     m_shortcut->setKeySequence(sequenceFor(config.hotkey));
@@ -514,7 +548,9 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     shortcutRow->addWidget(m_shortcut, 1);
     shortcutRow->addWidget(resetShortcut);
     shortcutRow->addWidget(m_shortcutInfo);
-    form->addRow(tr("Shortcut:"), shortcutRow);
+    auto* shortcutLabel = new QLabel(tr("Shortcut:"), this);
+    shortcutLabel->setBuddy(m_shortcut);
+    appearanceForm->addRow(shortcutLabel, shortcutRow);
     setInfo(m_shortcutInfo, shortcut.note.toHtmlEscaped());
     m_shortcutInfo->setVisible(!shortcut.note.isEmpty());
     m_shortcutStatus->setWordWrap(true);
@@ -522,7 +558,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     // Shown only when it matters: why the field can't be changed here; later, feedback on
     // a newly typed shortcut.
     setNote(m_shortcutStatus, shortcut.editable ? QString() : shortcut.note);
-    form->addRow(QString(), m_shortcutStatus);
+    appearanceForm->addRow(QString(), m_shortcutStatus);
     if (!shortcut.editable) {
         m_shortcut->setEnabled(false);
         resetShortcut->setEnabled(false);
@@ -537,7 +573,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     if (m_startupSupport.available) {
         QSignalBlocker block(m_startup);
         m_startup->setChecked(m_startupSupport.enabled);
-        form->addRow(tr("Startup:"), m_startup);
+        appearanceForm->addRow(tr("Startup:"), m_startup);
         connect(m_startup, &QCheckBox::toggled, this, [this](bool on) {
             QString error;
             if (!m_startupSupport.set || !m_startupSupport.set(on, &error)) {
@@ -549,7 +585,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     } else {
         m_startup->hide();
     }
-    form->addRow(tr("Privacy:"), encryptRow);
+    privacyForm->addRow(QString(), encryptRow);
     // The explanation lives behind the (i); the window only says something when it's wrong.
     QString info = tr(kEncryptionNote).toHtmlEscaped();
     QString status;
@@ -569,7 +605,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_encryptionStatus->setWordWrap(true);
     m_encryptionStatus->setEnabled(config.encryptHistory && !encryption.active); // a warning isn't dimmed
     setNote(m_encryptionStatus, status);
-    form->addRow(QString(), m_encryptionStatus);
+    privacyForm->addRow(QString(), m_encryptionStatus);
     connect(resetShortcut, &QPushButton::clicked, this, [this] { m_shortcut->setKeySequence(sequenceFor(kDefaultHotkey)); });
 
     // --- Groups ------------------------------------------------------------------------
@@ -1038,7 +1074,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_backupCopies->setChecked(true);
     m_backupSettings->setChecked(true);
     m_backupCopies->setToolTip(tr("The history, with notes, stars, pins, groups, pictures and password copies."));
-    m_backupSettings->setToolTip(tr("The settings of the General and Passwords tabs. The shortcut, backend, "
+    m_backupSettings->setToolTip(tr("The settings of the General, History & storage, Popup & pasting and Passwords pages. The shortcut, backend, "
                                     "history encryption and Windows Hello / Touch ID stay as they are on this computer."));
     backupLayout->addWidget(new QLabel(tr("Export includes:"), backupPage));
     backupLayout->addWidget(m_backupCopies);
@@ -1190,16 +1226,20 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     // Every page scrolls: the Passwords page in particular is taller than a small screen, and a window cut off at the
     // bottom hid its last settings. `pageHint` is the biggest page, to size the window (below).
     QSize pageHint;
-    const auto addPage = [this, &pageHint](QWidget* page, const QString& title) {
+    const auto addPage = [this, &pageHint](QWidget* page, const QString& title) -> QWidget* {
         pageHint = pageHint.expandedTo(page->sizeHint());
         auto* area = new QScrollArea(m_tabs);
         area->setWidgetResizable(true);
         area->setFrameShape(QFrame::NoFrame);
         area->setWidget(page);
         m_tabs->addTab(area, title);
+        m_pages.append(page);
+        return area;
     };
     addPage(general, tr("General"));
-    addPage(groupsPage, tr("Groups"));
+    addPage(storage, tr("History & storage"));
+    addPage(popupPage, tr("Popup & pasting"));
+    m_groupsArea = addPage(groupsPage, tr("Groups"));
     addPage(passwordsPage, tr("Passwords"));
     addPage(backupPage, tr("Backup"));
     addPage(syncPage, tr("Sync"));
@@ -1288,15 +1328,88 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     const auto showButtonsFor = [this, close](int tab) {
-        const bool groupsTab = tab == 1;
+        const bool groupsTab = m_tabs->widget(tab) == m_groupsArea;
         m_buttons->button(QDialogButtonBox::Ok)->setVisible(!groupsTab);
         m_buttons->button(QDialogButtonBox::Cancel)->setVisible(!groupsTab);
         close->setVisible(groupsTab);
     };
     connect(m_tabs, &QTabWidget::currentChanged, this, showButtonsFor);
     showButtonsFor(0);
+
+    // --- Sidebar and search ----------------------------------------------------------------------
+    // The pages are picked in a list down the left (the tab bar is hidden); a box on top filters them.
+    m_tabs->tabBar()->hide();
+    m_tabs->setDocumentMode(true); // no frame around the page: the sidebar is its edge
+    m_search = new QLineEdit(this);
+    m_search->setObjectName(QStringLiteral("settingsSearch"));
+    m_search->setClearButtonEnabled(true);
+    m_search->setPlaceholderText(tr("Search settings"));
+    m_search->setToolTip(tr("Type a word to find a setting (Ctrl+F). Esc clears the box."));
+    m_search->setAccessibleName(tr("Search settings"));
+    m_sidebar = new QListWidget(this);
+    m_sidebar->setObjectName(QStringLiteral("settingsSidebar"));
+    m_sidebar->setAccessibleName(tr("Settings pages"));
+    m_sidebar->setFrameShape(QFrame::NoFrame);
+    m_sidebar->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_sidebar->setUniformItemSizes(true);
+    m_sidebar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    int sidebarWidth = 0;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        auto* item = new QListWidgetItem(m_tabs->tabText(i), m_sidebar);
+        item->setSizeHint(QSize(0, fontMetrics().height() + 14));
+        sidebarWidth = qMax(sidebarWidth, fontMetrics().horizontalAdvance(item->text()));
+    }
+    sidebarWidth += 36; // padding of an item, and room for its dimmed/bold variants
+    m_sidebar->setFixedWidth(sidebarWidth);
+    for (int i = 0; i < m_sidebar->count(); ++i) {
+        m_sidebar->item(i)->setSizeHint(QSize(sidebarWidth, fontMetrics().height() + 14));
+    }
+    m_sidebar->setCurrentRow(0);
+    connect(m_sidebar, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0) {
+            m_tabs->setCurrentIndex(row);
+            showPage(row);
+        }
+    });
+    connect(m_sidebar, &QListWidget::itemClicked, this, [this](QListWidgetItem*) { showPage(m_sidebar->currentRow()); });
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) { // set from code: follow it
+        QSignalBlocker block(m_sidebar);
+        m_sidebar->setCurrentRow(index);
+    });
+    m_results = new QListWidget(this);
+    m_results->setObjectName(QStringLiteral("settingsResults"));
+    m_results->setAccessibleName(tr("Search results"));
+    m_results->setFrameShape(QFrame::NoFrame);
+    m_results->setUniformItemSizes(true);
+    connect(m_results, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
+        goToHit(item->data(Qt::UserRole).toInt());
+    });
+    connect(m_search, &QLineEdit::textChanged, this, [this] { updateSearch(); });
+    m_search->installEventFilter(this);
+    m_results->installEventFilter(this);
+    m_sidebar->installEventFilter(this);
+    for (QWidget* page : std::as_const(m_pages)) {
+        page->installEventFilter(this); // to keep the outlines on their settings
+    }
+    new QShortcut(QKeySequence::Find, this, [this] {
+        m_search->setFocus();
+        m_search->selectAll();
+    });
+
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(m_tabs, 1);
+    layout->addWidget(m_search);
+    auto* body = new QHBoxLayout;
+    body->setSpacing(6);
+    body->addWidget(m_sidebar);
+    auto* divider = new QFrame(this);
+    divider->setFrameShape(QFrame::VLine);
+    divider->setFrameShadow(QFrame::Sunken);
+    body->addWidget(divider);
+    m_content = new QStackedLayout;
+    m_content->addWidget(m_tabs);
+    m_content->addWidget(m_results);
+    body->addLayout(m_content, 1);
+    layout->addLayout(body, 1);
     // Which version is running, so it's clear what the settings belong to.
     const QString version = QCoreApplication::applicationVersion();
     m_version->setText(version.isEmpty() ? QStringLiteral("ClipItTo") : QStringLiteral("ClipItTo %1").arg(version));
@@ -1307,12 +1420,13 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     bottom->addStretch(1);
     bottom->addWidget(m_buttons);
     layout->addLayout(bottom);
+    setMinimumWidth(sidebarWidth + 480);
     // As tall as the contents need (wrapped notes included), instead of a fixed size that
     // cut text off with larger fonts.
     // The window is as tall as the tallest page, but never taller than the screen (the pages scroll).
-    const int chrome = m_tabs->tabBar()->sizeHint().height() + m_buttons->sizeHint().height() + 70;
+    const int chrome = m_search->sizeHint().height() + m_buttons->sizeHint().height() + 70;
     int wantHeight = pageHint.height() + chrome;
-    int wantWidth = qMax(520, pageHint.width() + 30);
+    int wantWidth = qMax(520, pageHint.width() + 30) + sidebarWidth + 20;
     if (const QScreen* screen = QGuiApplication::primaryScreen()) {
         const int most = screen->availableGeometry().height() * 9 / 10;
         if (wantHeight > most) {
@@ -1321,6 +1435,334 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         }
     }
     resize(wantWidth, wantHeight);
+}
+
+int SettingsDialog::pageIndex(const QString& title) const
+{
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (m_tabs->tabText(i) == title) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+namespace {
+
+// Plain, comparable text of a label, a tooltip or a title: no mnemonic &, no HTML, no trailing colon.
+QString plainText(QString text)
+{
+    if (Qt::mightBeRichText(text)) {
+        text = QTextDocumentFragment::fromHtml(text).toPlainText();
+    }
+    text.remove(QLatin1Char('&'));
+    text = text.simplified();
+    while (text.endsWith(QLatin1Char(':'))) {
+        text.chop(1);
+    }
+    return text;
+}
+
+QString shortened(const QString& text, int most = 60)
+{
+    return text.size() > most ? text.left(most - 1).trimmed() + QStringLiteral("…") : text;
+}
+
+// The outline around a setting the search found: drawn by hand (a style sheet on each one costs a polish apiece).
+class SearchOutline : public QWidget {
+public:
+    explicit SearchOutline(QWidget* parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("searchHighlight"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 4, 4);
+    }
+};
+
+// A widget that is on its page (not hidden by itself or by a section that is hidden, like the update check in the Store build).
+bool shownOn(const QWidget* w, const QWidget* page, const QWidget* dialog)
+{
+    if (w->window() != dialog) {
+        return false;
+    }
+    for (const QWidget* p = w; p; p = p->parentWidget()) {
+        if (p->isHidden()) {
+            return false;
+        }
+        if (p == page) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+// What on a page can be found: group titles, labelled settings (the label is the name, the tooltip is searched too),
+// buttons and boxes with text, and the notes.
+QList<SettingsDialog::SearchEntry> SettingsDialog::searchEntries(const QWidget* page) const
+{
+    QList<SearchEntry> out;
+    QSet<const QWidget*> done;
+    const auto add = [&out](const QString& name, const QString& text, QWidget* target) {
+        if (!name.isEmpty()) {
+            out.append({name, text, target});
+        }
+    };
+    const QList<QWidget*> all = page->findChildren<QWidget*>();
+    for (QWidget* w : all) {
+        if (!shownOn(w, page, this)) {
+            continue;
+        }
+        if (const auto* label = qobject_cast<const QLabel*>(w); label && label->buddy() && shownOn(label->buddy(), page, this)) {
+            QWidget* target = label->buddy();
+            const QString name = plainText(label->text());
+            QString own;
+            if (const auto* button = qobject_cast<const QAbstractButton*>(target)) {
+                own = plainText(button->text());
+            }
+            add(name, name + QLatin1Char(' ') + own + QLatin1Char(' ') + plainText(target->toolTip()) + QLatin1Char(' ') +
+                          plainText(label->toolTip()),
+                target);
+            done.insert(target);
+            done.insert(label);
+        }
+    }
+    for (QWidget* w : all) {
+        if (done.contains(w) || !shownOn(w, page, this)) {
+            continue;
+        }
+        if (const auto* box = qobject_cast<const QGroupBox*>(w)) {
+            add(plainText(box->title()), plainText(box->title()), w);
+        } else if (const auto* button = qobject_cast<const QAbstractButton*>(w)) {
+            const QString name = plainText(button->text());
+            add(name, name + QLatin1Char(' ') + plainText(button->toolTip()), w);
+        } else if (const auto* label = qobject_cast<const QLabel*>(w)) {
+            const QString text = plainText(label->text());
+            if (!text.isEmpty() && !qobject_cast<const QAbstractButton*>(label->parentWidget())) {
+                add(shortened(text), text + QLatin1Char(' ') + plainText(label->toolTip()), w);
+            }
+        }
+    }
+    return out;
+}
+
+void SettingsDialog::updateSearch()
+{
+    clearHighlights();
+    m_hits.clear();
+    m_results->clear();
+    const QStringList terms = m_search->text().simplified().toCaseFolded().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QSet<int> pagesWithHits;
+    if (terms.isEmpty()) {
+        m_index.clear(); // the next search reads the pages again (rows may have been added meanwhile)
+    } else {
+        if (m_index.isEmpty()) { // once per search, not per keystroke: walking every page takes a while
+            for (int i = 0; i < m_pages.size(); ++i) {
+                const QString title = m_tabs->tabText(i);
+                m_index.append({i, title, title.toCaseFolded(), nullptr, true});
+                for (const SearchEntry& entry : searchEntries(m_pages.at(i))) {
+                    m_index.append({i, entry.name, entry.text.toCaseFolded(), entry.target});
+                }
+            }
+        }
+        const auto matches = [&terms](const QString& folded) {
+            return std::all_of(terms.begin(), terms.end(), [&folded](const QString& t) { return folded.contains(t); });
+        };
+        for (const IndexEntry& entry : std::as_const(m_index)) {
+            if (!matches(entry.folded)) {
+                continue;
+            }
+            // Only a match is checked: gone, or hidden since the search started?
+            if (entry.isPage || (entry.target && shownOn(entry.target, m_pages.at(entry.page), this))) {
+                m_hits.append({entry.page, m_tabs->tabText(entry.page), entry.name, entry.target});
+            }
+        }
+    }
+    for (const SearchHit& hit : std::as_const(m_hits)) {
+        pagesWithHits.insert(hit.page);
+    }
+    // Pages without a match are dimmed (still reachable); those with one are bold.
+    const bool searching = !terms.isEmpty();
+    const QBrush dim = palette().brush(QPalette::Disabled, QPalette::Text);
+    for (int i = 0; i < m_sidebar->count(); ++i) {
+        QListWidgetItem* item = m_sidebar->item(i);
+        const bool hit = pagesWithHits.contains(i);
+        QFont font = m_sidebar->font();
+        font.setBold(searching && hit);
+        item->setFont(font);
+        item->setForeground(searching && !hit ? dim : QBrush());
+        item->setToolTip(searching && hit ? tr("%n match(es)", "", int(std::count_if(m_hits.begin(), m_hits.end(), [i](const SearchHit& h) { return h.page == i; })))
+                                          : QString());
+    }
+    if (!searching) {
+        m_content->setCurrentWidget(m_tabs);
+        return;
+    }
+    for (int i = 0; i < m_hits.size(); ++i) {
+        auto* item = new QListWidgetItem(QStringLiteral("%1  ›  %2").arg(m_hits.at(i).pageTitle, m_hits.at(i).name), m_results);
+        item->setData(Qt::UserRole, i);
+    }
+    if (m_hits.isEmpty()) {
+        auto* none = new QListWidgetItem(tr("No setting matches \"%1\"").arg(m_search->text().simplified()), m_results);
+        none->setFlags(Qt::NoItemFlags);
+    } else {
+        m_results->setCurrentRow(0);
+    }
+    m_content->setCurrentWidget(m_results);
+}
+
+void SettingsDialog::clearHighlights()
+{
+    for (const auto& [outline, target] : std::as_const(m_highlights)) {
+        delete outline.data();
+    }
+    m_highlights.clear();
+}
+
+// Each outline back on its setting (the page was resized, so the settings moved).
+void SettingsDialog::moveHighlights()
+{
+    const int index = m_tabs->currentIndex();
+    if (index < 0 || index >= m_pages.size()) {
+        return;
+    }
+    const QWidget* page = m_pages.at(index);
+    for (const auto& [outline, target] : std::as_const(m_highlights)) {
+        if (outline && target && outline->parentWidget() == page) {
+            outline->setGeometry(QRect(target->mapTo(page, QPoint(0, 0)), target->size()).adjusted(-3, -2, 3, 2));
+        }
+    }
+}
+
+// The page view; while the box holds text the matching settings of this page are outlined.
+void SettingsDialog::showPage(int index)
+{
+    if (index < 0 || index >= m_tabs->count()) {
+        return;
+    }
+    m_content->setCurrentWidget(m_tabs);
+    if (m_tabs->currentIndex() != index) {
+        m_tabs->setCurrentIndex(index);
+    }
+    placeHighlights();
+}
+
+void SettingsDialog::placeHighlights()
+{
+    clearHighlights();
+    const int index = m_tabs->currentIndex();
+    if (m_search->text().trimmed().isEmpty() || index < 0 || index >= m_pages.size() || m_content->currentWidget() != m_tabs) {
+        return;
+    }
+    QWidget* page = m_pages.at(index);
+    QSet<const QWidget*> seen;
+    for (const SearchHit& hit : std::as_const(m_hits)) {
+        if (hit.page != index || !hit.target || seen.contains(hit.target.data())) {
+            continue;
+        }
+        seen.insert(hit.target.data());
+        auto* outline = new SearchOutline(page);
+        outline->show();
+        outline->raise();
+        m_highlights.append({outline, hit.target});
+    }
+    moveHighlights();
+}
+
+void SettingsDialog::goToHit(int index)
+{
+    if (index < 0 || index >= m_hits.size()) {
+        return;
+    }
+    const SearchHit hit = m_hits.at(index);
+    m_content->setCurrentWidget(m_tabs);
+    m_tabs->setCurrentIndex(hit.page);
+    QTimer::singleShot(0, this, [this, hit] { // after the page has been laid out
+        placeHighlights();
+        if (!hit.target) {
+            return;
+        }
+        if (auto* area = qobject_cast<QScrollArea*>(m_tabs->widget(hit.page))) {
+            area->ensureWidgetVisible(hit.target);
+        }
+        QWidget* focus = hit.target;
+        if (focus->focusPolicy() == Qt::NoFocus) { // a row of boxes, a title: its first control
+            for (QWidget* child : focus->findChildren<QWidget*>()) {
+                if (child->focusPolicy() != Qt::NoFocus && child->isEnabled()) {
+                    focus = child;
+                    break;
+                }
+            }
+        }
+        if (focus->focusPolicy() != Qt::NoFocus && focus->isEnabled()) {
+            focus->setFocus(Qt::OtherFocusReason);
+        }
+        placeHighlights();
+    });
+}
+
+// Esc clears the search box first, and closes the window only when the box is already empty.
+void SettingsDialog::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() == Qt::Key_Escape && m_search && !m_search->text().isEmpty()) {
+        m_search->clear();
+        event->accept();
+        return;
+    }
+    QDialog::keyPressEvent(event);
+}
+
+bool SettingsDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+        if (watched == m_search) {
+            if (enter) { // would press the dialog's OK button
+                goToHit(m_hits.isEmpty() ? -1 : 0);
+                return true;
+            }
+            if (key->key() == Qt::Key_Down && m_results->count() > 0 && m_content->currentWidget() == m_results) {
+                m_results->setFocus();
+                return true;
+            }
+        } else if (watched == m_results && enter) {
+            if (const QListWidgetItem* item = m_results->currentItem(); item && (item->flags() & Qt::ItemIsEnabled)) {
+                goToHit(item->data(Qt::UserRole).toInt());
+            }
+            return true;
+        } else if (watched == m_sidebar && (enter || key->key() == Qt::Key_Tab || key->key() == Qt::Key_Right)) {
+            // Into the page: the first control after the list that is on the shown page.
+            showPage(m_sidebar->currentRow());
+            const QWidget* page = m_tabs->currentWidget();
+            QWidget* w = m_sidebar->nextInFocusChain();
+            for (int guard = 0; w && w != m_sidebar && guard < 2000; w = w->nextInFocusChain(), ++guard) {
+                if (page->isAncestorOf(w) && w->isVisibleTo(page) && w->isEnabled() && (w->focusPolicy() & Qt::TabFocus)) {
+                    w->setFocus(Qt::TabFocusReason);
+                    return true;
+                }
+            }
+            return enter; // nothing to focus: Enter must still not close the window
+        }
+    } else if (event->type() == QEvent::Resize && !m_highlights.isEmpty() &&
+               watched == m_pages.value(m_tabs->currentIndex())) {
+        // The page that holds the outlines (not its scroll area) was resized: its settings moved. After the layout
+        // has placed them; the outlines are only moved, which resizes nothing, so this does not come back.
+        QTimer::singleShot(0, this, [this] { moveHighlights(); });
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void SettingsDialog::setSelfTest(SelfTestSupport support)
@@ -1332,9 +1774,13 @@ void SettingsDialog::setSelfTest(SelfTestSupport support)
 void SettingsDialog::setUpdates(UpdateSupport support)
 {
     m_updates = std::move(support);
+    m_index.clear(); // a section may be shown or hidden below: the next search reads the pages again
     m_updateButton->setEnabled(m_updates.check != nullptr);
     m_updateButton->setVisible(!m_updates.hidden);
     m_updateAuto->setVisible(!m_updates.hidden);
+    if (m_updatesGroup) {
+        m_updatesGroup->setVisible(!m_updates.hidden); // no empty section where the check is off (the Store build)
+    }
 }
 
 void SettingsDialog::setPhone(PhoneSupport support)
@@ -2011,7 +2457,9 @@ SettingsDialog::RulesWindow SettingsDialog::addRulesWindow(QFormLayout* form, co
     auto* row = new QHBoxLayout;
     row->addWidget(w.button);
     row->addWidget(w.summary, 1);
-    form->addRow(label, row);
+    auto* labelWidget = new QLabel(label, this);
+    labelWidget->setBuddy(w.button);
+    form->addRow(labelWidget, row);
     return w;
 }
 

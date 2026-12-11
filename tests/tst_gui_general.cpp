@@ -755,7 +755,8 @@ private slots:
         for (int i = 0; i < d->tabs()->count(); ++i) {
             titles << d->tabs()->tabText(i);
         }
-        QVERIFY(titles.mid(0, 4) == (QStringList{QStringLiteral("General"), QStringLiteral("Groups"),
+        QVERIFY(titles.mid(0, 6) == (QStringList{QStringLiteral("General"), QStringLiteral("History & storage"),
+                                                 QStringLiteral("Popup & pasting"), QStringLiteral("Groups"),
                                                  QStringLiteral("Passwords"), QStringLiteral("Backup")}));
         QVERIFY(titles.contains(QStringLiteral("Paste as")));
         for (int i = 0; i < d->tabs()->count(); ++i) {

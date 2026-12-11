@@ -23,6 +23,8 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QListWidget>
+#include <QSet>
+#include <QTabBar>
 #include <QTest>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -226,6 +228,184 @@ private slots:
         QCOMPARE(asked, 0);
         d.syncEnabledBox()->setChecked(true); // turning it on is what first asks
         QVERIFY(asked >= 1);
+    }
+
+    // The sidebar lists the pages; General is split into three by topic, and the old tab bar is hidden.
+    void sidebarListsThePagesAndFollowsThem()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        d.show();
+        QVERIFY(!d.tabs()->tabBar()->isVisible());
+        QCOMPARE(d.sidebar()->count(), d.tabs()->count());
+        QStringList titles;
+        for (int i = 0; i < d.sidebar()->count(); ++i) {
+            QCOMPARE(d.sidebar()->item(i)->text(), d.tabs()->tabText(i));
+            titles << d.sidebar()->item(i)->text();
+        }
+        QCOMPARE(titles.mid(0, 3), (QStringList{QStringLiteral("General"), QStringLiteral("History & storage"),
+                                                QStringLiteral("Popup & pasting")}));
+        d.sidebar()->setCurrentRow(2); // the arrow keys do this
+        QCOMPARE(d.tabs()->currentIndex(), 2);
+        d.tabs()->setCurrentIndex(4); // and code moves the sidebar along
+        QCOMPARE(d.sidebar()->currentRow(), 4);
+    }
+
+    // Each setting is on the page its topic names, and Support ClipItTo is on the first page.
+    void generalSettingsAreGroupedByTopic()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        const auto pageOf = [&d](const QWidget* w) {
+            for (int i = 0; i < d.tabs()->count(); ++i) {
+                if (d.tabs()->widget(i)->isAncestorOf(w)) {
+                    return d.tabs()->tabText(i);
+                }
+            }
+            return QString();
+        };
+        QCOMPARE(pageOf(d.supportButton()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.themeBox()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.shortcutEdit()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.updateButton()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.selfTestButton()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.phoneButton()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.debugLogBox()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.keptBox()), QStringLiteral("History & storage"));
+        QCOMPARE(pageOf(d.imagesBox()), QStringLiteral("History & storage"));
+        QCOMPARE(pageOf(d.encryptBox()), QStringLiteral("History & storage"));
+        QCOMPARE(pageOf(d.indexPicturesBox()), QStringLiteral("History & storage"));
+        QCOMPARE(pageOf(d.positionBox()), QStringLiteral("Popup & pasting"));
+        QCOMPARE(pageOf(d.copiesBox()), QStringLiteral("Popup & pasting"));
+        QCOMPARE(pageOf(d.pasteKeysBox()), QStringLiteral("Popup & pasting"));
+        QCOMPARE(pageOf(d.pasteBox()), QStringLiteral("Popup & pasting"));
+    }
+
+    // Where the update check is off (the Store build) its section goes, and the page keeps its other settings.
+    void noEmptySectionWhereTheUpdateCheckIsOff()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        clipitto::ui::UpdateSupport support;
+        support.hidden = true;
+        d.setUpdates(support);
+        d.show();
+        QVERIFY(!d.updateButton()->isVisible());
+        QVERIFY(!d.updateAutoBox()->isVisible());
+        QVERIFY(d.supportButton()->isVisible());
+        d.searchBox()->setText(QStringLiteral("new version"));
+        for (const auto& hit : d.searchHits()) {
+            QVERIFY2(hit.target != d.updateAutoBox() && hit.target != d.updateButton(), "a hidden setting was found");
+        }
+    }
+
+    void searchFindsByLabelTooltipAndGroupTitleAndDimsOtherPages()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        d.show();
+        const auto pagesOfHits = [&d] {
+            QSet<QString> pages;
+            for (const auto& hit : d.searchHits()) {
+                pages.insert(hit.pageTitle);
+            }
+            return pages;
+        };
+        d.searchBox()->setText(QStringLiteral("theme")); // a label
+        QVERIFY(pagesOfHits().contains(QStringLiteral("General")));
+        QVERIFY(d.searchResults()->count() >= 1);
+        d.searchBox()->setText(QStringLiteral("deleted")); // only in a tooltip (Copies kept in history)
+        QVERIFY(pagesOfHits().contains(QStringLiteral("History & storage")));
+        d.searchBox()->setText(QStringLiteral("pasting")); // a group title, and the page of that name
+        QVERIFY(pagesOfHits().contains(QStringLiteral("Popup & pasting")));
+        d.searchBox()->setText(QStringLiteral("support"));
+        QVERIFY(pagesOfHits().contains(QStringLiteral("General")));
+        // Pages without a match are dimmed, the others are not.
+        const int general = d.pageIndex(QStringLiteral("General"));
+        const int backup = d.pageIndex(QStringLiteral("Backup"));
+        QVERIFY(d.sidebar()->item(general)->foreground() != d.sidebar()->item(backup)->foreground()
+                || !pagesOfHits().contains(QStringLiteral("Backup")));
+        d.searchBox()->setText(QStringLiteral("zzzzqqqq"));
+        QVERIFY(d.searchHits().isEmpty());
+        QCOMPARE(d.searchResults()->count(), 1); // "No setting matches"
+        d.searchBox()->clear();
+        QVERIFY(d.searchHits().isEmpty());
+        QCOMPARE(d.searchResults()->count(), 0);
+    }
+
+    // Choosing a result opens its page and focuses the setting; Enter in the box does not close the window.
+    void aResultTakesYouToTheSetting()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        d.show();
+        d.searchBox()->setText(QStringLiteral("Favorites limit"));
+        QVERIFY(!d.searchHits().isEmpty());
+        int index = -1;
+        for (int i = 0; i < d.searchHits().size(); ++i) {
+            if (d.searchHits().at(i).target == d.favoritesBox()) {
+                index = i;
+            }
+        }
+        QVERIFY(index >= 0);
+        d.goToHit(index);
+        QTRY_COMPARE(d.tabs()->tabText(d.tabs()->currentIndex()), QStringLiteral("Popup & pasting"));
+        QTRY_VERIFY(d.favoritesBox()->hasFocus());
+        QVERIFY(d.favoritesBox()->isVisible());
+        d.searchBox()->setFocus();
+        QTest::keyClick(d.searchBox(), Qt::Key_Return);
+        QVERIFY(d.isVisible());
+    }
+
+    // The outline stays on its setting when the window is resized (the settings move), and typing more does not
+    // read the pages again: the search uses what it read when it started, until the box is emptied.
+    void theOutlineFollowsItsSettingWhenTheWindowIsResized()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        d.resize(700, 500);
+        d.show();
+        d.searchBox()->setText(QStringLiteral("Favorites"));
+        d.searchBox()->setText(QStringLiteral("Favorites limit"));
+        int index = -1;
+        for (int i = 0; i < d.searchHits().size(); ++i) {
+            if (d.searchHits().at(i).target == d.favoritesBox()) {
+                index = i;
+            }
+        }
+        QVERIFY(index >= 0);
+        d.goToHit(index);
+        QTRY_VERIFY(d.favoritesBox()->hasFocus());
+        const QWidget* page = d.favoritesBox()->parentWidget();
+        while (page && page->findChild<QWidget*>(QStringLiteral("searchHighlight"), Qt::FindDirectChildrenOnly) == nullptr) {
+            page = page->parentWidget();
+        }
+        QVERIFY(page);
+        const auto outlineOnTarget = [&] {
+            const QWidget* outline = page->findChild<QWidget*>(QStringLiteral("searchHighlight"), Qt::FindDirectChildrenOnly);
+            const QRect target(d.favoritesBox()->mapTo(page, QPoint(0, 0)), d.favoritesBox()->size());
+            return outline && outline->geometry().contains(target);
+        };
+        QTRY_VERIFY(outlineOnTarget());
+        const int before = page->findChildren<QWidget*>(QStringLiteral("searchHighlight")).size();
+        d.resize(1100, 800);
+        QTRY_VERIFY(outlineOnTarget());
+        QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("searchHighlight")).size(), before); // moved, not added
+    }
+
+    // Esc clears the box first; the next Esc closes the dialog.
+    void escapeClearsTheSearchBeforeClosing()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        d.show();
+        d.searchBox()->setText(QStringLiteral("theme"));
+        d.searchBox()->setFocus();
+        QTest::keyClick(d.searchBox(), Qt::Key_Escape);
+        QVERIFY(d.searchBox()->text().isEmpty());
+        QVERIFY(d.isVisible());
+        QTest::keyClick(d.searchBox(), Qt::Key_Escape);
+        QVERIFY(!d.isVisible());
     }
 
     // Every page scrolls and the window never grows taller than the screen, so the last settings are reachable.
@@ -548,7 +728,7 @@ private slots:
         auto* close = d.buttons()->button(QDialogButtonBox::Close);
         d.show();
         QVERIFY(ok->isVisible() && cancel->isVisible() && !close->isVisible());
-        d.tabs()->setCurrentIndex(1);
+        d.tabs()->setCurrentIndex(d.pageIndex(QStringLiteral("Groups")));
         QVERIFY(!ok->isVisible() && !cancel->isVisible() && close->isVisible());
         close->click();
         QCOMPARE(d.result(), int(QDialog::Accepted));
@@ -673,7 +853,7 @@ private slots:
             return answer;
         });
 
-        QCOMPARE(d.tabs()->count(), 6);
+        QCOMPARE(d.tabs()->count(), 8); // General, History & storage, Popup & pasting, Groups, Passwords, Backup, Sync, Paste as
         QCOMPARE(d.setMasterButton()->text(), QStringLiteral("Set…"));
         QVERIFY(!d.removeMasterButton()->isEnabled());
         QVERIFY(!d.keepPasswordsBox()->isEnabled()); // nothing to keep them with yet
@@ -1320,7 +1500,7 @@ private slots:
         Config start;
         start.recentCount = 44;
         SettingsDialog d(start, *t.repo, ShortcutSupport{}, {}, nullptr, support);
-        QCOMPARE(d.tabs()->tabText(3), QStringLiteral("Backup"));
+        QCOMPARE(d.tabs()->tabText(5), QStringLiteral("Backup"));
         QStringList asked;
         std::optional<QString> answer = QStringLiteral("wrong");
         d.setPasswordPrompt([&](QWidget*, const QString& label) {

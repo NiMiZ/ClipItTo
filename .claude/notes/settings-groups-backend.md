@@ -58,7 +58,7 @@ TOML via toml++, user comments/layout preserved on save. Hot reload with `clipit
 (`Daemon::reload` re-applies setIgnoreCase/setSecretsPerNote). Removed key: `passwords_in_recent`
 (now a Passwords-group rule set in `SettingsDialog::accept`). New keys must go in Config.cpp load+save,
 config.example.toml, SettingsDialog (init-list order must equal declaration order: -Werror=reorder in CI),
-and tst_config/tst_settings. Settings tabs: General, ..., Passwords, Backup (index 3), Sync (index 4); Paste as and Translation follow.
+and tst_config/tst_settings. Settings pages (sidebar, see the "Settings window" section below): General, History & storage, Popup & pasting, Groups, Passwords, Backup, Sync, Paste as, Translation.
 
 ## Backup (`Backup.{h,cpp}`, Settings > Backup)
 JSON `{format:"clipitto-backup", version:1}`: copies (text; images base64), pins, stars, groups (with order,
@@ -93,5 +93,17 @@ window class on Windows `SyntheticPaste.cpp`; WM_CLASS instance+class on X11, un
 extension `FocusedApp` D-Bus method -> `GnomeShellIntegration::pasteTarget`; macOS unsupported, always Cmd+V; KDE/wlroots
 unsupported). Remembered at popup `aboutToShow` (`rememberPasteTarget()` + `DesktopIntegration::rememberPasteTarget`), used in
 `Daemon::pasteIfWanted` (`DaemonOptions::pasteTarget` is the test hook next to `syntheticPaste`). Debug log: the matched rule only.
-`paste_keys` is the global fallback: ctrl+v | shift+insert | ctrl+shift+v (for desktops that cannot tell the program, KDE/wlroots); rules and built-in terminals win where the program is known. Settings: General tab "Paste keys:" combo and the editor; `updateOkButton()` is
+`paste_keys` is the global fallback: ctrl+v | shift+insert | ctrl+shift+v (for desktops that cannot tell the program, KDE/wlroots); rules and built-in terminals win where the program is known. Settings: Popup & pasting page "Paste keys:" combo and the editor; `updateOkButton()` is
 shared by the three rule editors (password, auto-forget, paste keys). Tests: `tst_pastekeys`, plus config/settings/daemon/dbus.
+
+## Settings window (sidebar + search)
+`SettingsDialog`: a `QListWidget` sidebar (`sidebar()`) drives a `QTabWidget` whose tab bar is hidden (`tabs()`; tests and code
+still use tab indexes/`tabText`, `pageIndex(title)` finds one), inside a `QStackedLayout` that swaps the pages for the search
+results. Pages: General (look/start, help and support, updates), History & storage (what is kept, pictures, privacy), Popup &
+pasting (the popup, pasting), then Groups, Passwords, Backup, Sync, Paste as, Translation (only when language packs are
+offered). A page is added with `addPage` in the constructor; add its widget to `m_pages` via `addPage` so search sees it.
+Search (`updateSearch`, `searchEntries`) walks each page: group titles, a label + its buddy (name = label, text also holds the
+buddy's tooltip), buttons/boxes with text, notes. Hidden widgets are skipped (the update section is hidden by `setUpdates` in the
+Store build). Set a buddy on a label whose field is a layout (see Shortcut:) or the setting is found only by its label. Enter in
+the box / results / sidebar is swallowed (it would press OK); Esc clears the box before closing (`keyPressEvent`).
+Highlights are small painted outline widgets (`SearchOutline`, object name `searchHighlight`) parented to the page; on the page's Resize they are moved, not remade. The search reads the pages into `m_index` once when a search starts (case-folded text), not per keystroke; emptying the box or `setUpdates` drops it, and only matches are checked for still being shown.
