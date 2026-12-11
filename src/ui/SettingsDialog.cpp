@@ -33,6 +33,7 @@
 #include <QStackedLayout>
 #include <QTextDocumentFragment>
 #include <QFrame>
+#include <QPainter>
 #include <QPointer>
 #include <QGuiApplication>
 #include <QScreen>
@@ -1467,6 +1468,28 @@ QString shortened(const QString& text, int most = 60)
     return text.size() > most ? text.left(most - 1).trimmed() + QStringLiteral("…") : text;
 }
 
+// The outline around a setting the search found: drawn by hand (a style sheet on each one costs a polish apiece).
+class SearchOutline : public QWidget {
+public:
+    explicit SearchOutline(QWidget* parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("searchHighlight"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 4, 4);
+    }
+};
+
 // A widget that is on its page (not hidden by itself or by a section that is hidden, like the update check in the Store build).
 bool shownOn(const QWidget* w, const QWidget* page, const QWidget* dialog)
 {
@@ -1540,21 +1563,30 @@ void SettingsDialog::updateSearch()
     clearHighlights();
     m_hits.clear();
     m_results->clear();
-    const QStringList terms = m_search->text().simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QStringList terms = m_search->text().simplified().toCaseFolded().split(QLatin1Char(' '), Qt::SkipEmptyParts);
     QSet<int> pagesWithHits;
-    if (!terms.isEmpty()) {
-        const auto matches = [&terms](const QString& text) {
-            return std::all_of(terms.begin(), terms.end(), [&text](const QString& t) { return text.contains(t, Qt::CaseInsensitive); });
-        };
-        for (int i = 0; i < m_pages.size(); ++i) {
-            const QString title = m_tabs->tabText(i);
-            if (matches(title)) {
-                m_hits.append({i, title, title, nullptr});
-            }
-            for (const SearchEntry& entry : searchEntries(m_pages.at(i))) {
-                if (matches(entry.text)) {
-                    m_hits.append({i, title, entry.name, entry.target});
+    if (terms.isEmpty()) {
+        m_index.clear(); // the next search reads the pages again (rows may have been added meanwhile)
+    } else {
+        if (m_index.isEmpty()) { // once per search, not per keystroke: walking every page takes a while
+            for (int i = 0; i < m_pages.size(); ++i) {
+                const QString title = m_tabs->tabText(i);
+                m_index.append({i, title, title.toCaseFolded(), nullptr, true});
+                for (const SearchEntry& entry : searchEntries(m_pages.at(i))) {
+                    m_index.append({i, entry.name, entry.text.toCaseFolded(), entry.target});
                 }
+            }
+        }
+        const auto matches = [&terms](const QString& folded) {
+            return std::all_of(terms.begin(), terms.end(), [&folded](const QString& t) { return folded.contains(t); });
+        };
+        for (const IndexEntry& entry : std::as_const(m_index)) {
+            if (!matches(entry.folded)) {
+                continue;
+            }
+            // Only a match is checked: gone, or hidden since the search started?
+            if (entry.isPage || (entry.target && shownOn(entry.target, m_pages.at(entry.page), this))) {
+                m_hits.append({entry.page, m_tabs->tabText(entry.page), entry.name, entry.target});
             }
         }
     }
@@ -1593,10 +1625,25 @@ void SettingsDialog::updateSearch()
 
 void SettingsDialog::clearHighlights()
 {
-    for (const QPointer<QFrame>& frame : std::as_const(m_highlights)) {
-        delete frame.data();
+    for (const auto& [outline, target] : std::as_const(m_highlights)) {
+        delete outline.data();
     }
     m_highlights.clear();
+}
+
+// Each outline back on its setting (the page was resized, so the settings moved).
+void SettingsDialog::moveHighlights()
+{
+    const int index = m_tabs->currentIndex();
+    if (index < 0 || index >= m_pages.size()) {
+        return;
+    }
+    const QWidget* page = m_pages.at(index);
+    for (const auto& [outline, target] : std::as_const(m_highlights)) {
+        if (outline && target && outline->parentWidget() == page) {
+            outline->setGeometry(QRect(target->mapTo(page, QPoint(0, 0)), target->size()).adjusted(-3, -2, 3, 2));
+        }
+    }
 }
 
 // The page view; while the box holds text the matching settings of this page are outlined.
@@ -1626,17 +1673,12 @@ void SettingsDialog::placeHighlights()
             continue;
         }
         seen.insert(hit.target.data());
-        auto* frame = new QFrame(page);
-        frame->setObjectName(QStringLiteral("searchHighlight"));
-        frame->setAttribute(Qt::WA_TransparentForMouseEvents);
-        frame->setFocusPolicy(Qt::NoFocus);
-        frame->setStyleSheet(QStringLiteral("#searchHighlight { border: 2px solid palette(highlight); border-radius: 4px; background: transparent; }"));
-        const QRect where(hit.target->mapTo(page, QPoint(0, 0)), hit.target->size());
-        frame->setGeometry(where.adjusted(-3, -2, 3, 2));
-        frame->show();
-        frame->raise();
-        m_highlights.append(frame);
+        auto* outline = new SearchOutline(page);
+        outline->show();
+        outline->raise();
+        m_highlights.append({outline, hit.target});
     }
+    moveHighlights();
 }
 
 void SettingsDialog::goToHit(int index)
@@ -1714,10 +1756,11 @@ bool SettingsDialog::eventFilter(QObject* watched, QEvent* event)
             }
             return enter; // nothing to focus: Enter must still not close the window
         }
-    } else if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest) {
-        if (!m_highlights.isEmpty() && watched == m_tabs->currentWidget()) {
-            QTimer::singleShot(0, this, [this] { placeHighlights(); });
-        }
+    } else if (event->type() == QEvent::Resize && !m_highlights.isEmpty() &&
+               watched == m_pages.value(m_tabs->currentIndex())) {
+        // The page that holds the outlines (not its scroll area) was resized: its settings moved. After the layout
+        // has placed them; the outlines are only moved, which resizes nothing, so this does not come back.
+        QTimer::singleShot(0, this, [this] { moveHighlights(); });
     }
     return QDialog::eventFilter(watched, event);
 }
@@ -1731,6 +1774,7 @@ void SettingsDialog::setSelfTest(SelfTestSupport support)
 void SettingsDialog::setUpdates(UpdateSupport support)
 {
     m_updates = std::move(support);
+    m_index.clear(); // a section may be shown or hidden below: the next search reads the pages again
     m_updateButton->setEnabled(m_updates.check != nullptr);
     m_updateButton->setVisible(!m_updates.hidden);
     m_updateAuto->setVisible(!m_updates.hidden);

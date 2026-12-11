@@ -106,4 +106,4 @@ Search (`updateSearch`, `searchEntries`) walks each page: group titles, a label 
 buddy's tooltip), buttons/boxes with text, notes. Hidden widgets are skipped (the update section is hidden by `setUpdates` in the
 Store build). Set a buddy on a label whose field is a layout (see Shortcut:) or the setting is found only by its label. Enter in
 the box / results / sidebar is swallowed (it would press OK); Esc clears the box before closing (`keyPressEvent`).
-Highlights are `QFrame` outlines parented to the page and re-placed on resize.
+Highlights are small painted outline widgets (`SearchOutline`, object name `searchHighlight`) parented to the page; on the page's Resize they are moved, not remade. The search reads the pages into `m_index` once when a search starts (case-folded text), not per keystroke; emptying the box or `setUpdates` drops it, and only matches are checked for still being shown.

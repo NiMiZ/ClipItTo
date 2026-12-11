@@ -357,6 +357,42 @@ private slots:
         QVERIFY(d.isVisible());
     }
 
+    // The outline stays on its setting when the window is resized (the settings move), and typing more does not
+    // read the pages again: the search uses what it read when it started, until the box is emptied.
+    void theOutlineFollowsItsSettingWhenTheWindowIsResized()
+    {
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        d.resize(700, 500);
+        d.show();
+        d.searchBox()->setText(QStringLiteral("Favorites"));
+        d.searchBox()->setText(QStringLiteral("Favorites limit"));
+        int index = -1;
+        for (int i = 0; i < d.searchHits().size(); ++i) {
+            if (d.searchHits().at(i).target == d.favoritesBox()) {
+                index = i;
+            }
+        }
+        QVERIFY(index >= 0);
+        d.goToHit(index);
+        QTRY_VERIFY(d.favoritesBox()->hasFocus());
+        const QWidget* page = d.favoritesBox()->parentWidget();
+        while (page && page->findChild<QWidget*>(QStringLiteral("searchHighlight"), Qt::FindDirectChildrenOnly) == nullptr) {
+            page = page->parentWidget();
+        }
+        QVERIFY(page);
+        const auto outlineOnTarget = [&] {
+            const QWidget* outline = page->findChild<QWidget*>(QStringLiteral("searchHighlight"), Qt::FindDirectChildrenOnly);
+            const QRect target(d.favoritesBox()->mapTo(page, QPoint(0, 0)), d.favoritesBox()->size());
+            return outline && outline->geometry().contains(target);
+        };
+        QTRY_VERIFY(outlineOnTarget());
+        const int before = page->findChildren<QWidget*>(QStringLiteral("searchHighlight")).size();
+        d.resize(1100, 800);
+        QTRY_VERIFY(outlineOnTarget());
+        QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("searchHighlight")).size(), before); // moved, not added
+    }
+
     // Esc clears the box first; the next Esc closes the dialog.
     void escapeClearsTheSearchBeforeClosing()
     {

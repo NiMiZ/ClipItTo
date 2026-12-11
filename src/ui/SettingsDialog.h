@@ -513,7 +513,19 @@ private:
     QWidget* m_groupsArea = nullptr;
     QGroupBox* m_updatesGroup = nullptr;
     QList<SearchHit> m_hits;
-    QList<QPointer<QFrame>> m_highlights;
+    // The outlines on the shown page, each with the setting it marks (moved, not remade, when the page resizes).
+    QList<std::pair<QPointer<QWidget>, QPointer<QWidget>>> m_highlights;
+    // What the search looks through, built when a search starts (not on every keystroke) and dropped when the box
+    // is emptied or a section is shown or hidden. `folded`: the searched text, case-folded once.
+    struct IndexEntry {
+        int page;
+        QString name;
+        QString folded;
+        QPointer<QWidget> target;
+        bool isPage = false; // the page's own title (no target)
+    };
+    QList<IndexEntry> m_index;
+    void moveHighlights();
     QDialogButtonBox* m_buttons;
     QKeySequenceEdit* m_shortcut;
     QLabel* m_shortcutStatus; // feedback on an edited shortcut; hidden while empty
