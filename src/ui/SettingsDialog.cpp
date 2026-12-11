@@ -1034,6 +1034,12 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     QString helloText = tr("Your face, fingerprint or PIN (%1) unlocks the password copies; the "
                            "master password keeps working too. Turning it on asks for the master password once.").arg(hello)
                             .toHtmlEscaped();
+#if defined(__linux__)
+    helloText += QStringLiteral("<br><br>")
+        + tr("On Linux the fingerprint is a gate in front of a key kept in your login keyring (the fingerprint service, "
+             "fprintd, only says yes or no). A program that can read your unlocked keyring can read the key without a "
+             "finger; the master password protects the file itself.").toHtmlEscaped();
+#endif
     if (!m_passwordSupport.helloAvailable) {
         helloText = tr("<b>Not available:</b> %1").arg(m_passwordSupport.helloReason.toHtmlEscaped())
             + QStringLiteral("<br><br>") + helloText;

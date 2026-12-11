@@ -1,5 +1,5 @@
 # Windows executables carry an icon and a VERSIONINFO resource (ProductName, version, copyright). Code signing
-# services such as the SignPath Foundation require that metadata. The version is the project() VERSION, so the
+# services require that metadata, and Windows shows it in file properties. The version is the project() VERSION, so the
 # release version bump (docs/releasing.md) needs no change here.
 #   clipitto_add_windows_resource(<target> "<file description>")
 function(clipitto_add_windows_resource target description)

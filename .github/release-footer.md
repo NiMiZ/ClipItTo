@@ -1,3 +1,3 @@
 
 ---
-Windows files: the installer and program files are **not code-signed yet**, so Windows shows "Unknown publisher". Check a download against `SHA256SUMS` (the install script does this for you); see the [code signing policy](https://github.com/NiMiZ/ClipItTo/blob/main/README.md#code-signing-policy).
+Windows files: the installer and program files are **not code-signed** (the Microsoft Store version is), so Windows shows "Unknown publisher". Check a download against `SHA256SUMS` (the install script does this for you); the Microsoft Store version is signed by the Store.

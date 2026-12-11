@@ -298,6 +298,7 @@ private:
     void onResultsUpdated();
     void placeOnScreen();
     void endSystemMove();
+    QPixmap hoverPicture(qint64 id, qreal ratio); // the hover preview of a picture copy, sharp for the screen
 
     // First of all: event() reads these while the child widgets below are still being constructed (their ChildAdded
     // events reach this object before the later members exist), so they must be initialised before any of them.

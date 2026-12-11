@@ -50,15 +50,14 @@ Known gaps first, then ideas. Nothing here is promised or scheduled. See also
   (Windows WTS session and power events, macOS screen-lock and sleep notifications, Linux logind and screensaver
   D-Bus signals). Not yet tried on real sessions (see untested.md). Touch ID is still only a gate: binding the
   Keychain item to the fingerprint needs a paid Apple Developer ID certificate, not code.
-- **Linux has no fingerprint unlock and no "Forgot it…" reset.** fprintd and polkit only answer yes or no
-  and hold no key. A copy of the unlock key in the system keyring is possible but only as strong as the
-  login session; it would be off by default with a warning.
+- **DONE (1.1.0, not yet tried on a real reader): fingerprint unlock on Linux** (Settings › Passwords › *Unlock with Fingerprint too*, `fprintd` over D-Bus
+  gating a key in the Secret Service keyring; a gate, not a lock, off by default; the *Forgot it…* reset works with it too).
 - **Touch ID is a gate, not a lock.** A Keychain item bound to the fingerprint needs a developer
   certificate (a keychain access group). Wanted: switch to it when the app is signed.
-- **Code signing (Windows).** SignPath Foundation declined (not enough users yet; tracked in issue #2). Done and kept: version
-  metadata in the exe files, builds only in GitHub Actions. Options: a Microsoft Store package (MSIX, spike merged: see
-  [microsoft-store.md](microsoft-store.md); needs the owner's Partner Center account), a paid certificate (Certum open source
-  about 69 EUR a year, or another), or applying to SignPath again later.
+- **Code signing (Windows).** The Microsoft Store package (MSIX) is the signed way to install: the Store signs it. The
+  files on the GitHub Release (installer and exe files) stay unsigned, so Windows shows "Unknown publisher" for them;
+  checksums in `SHA256SUMS` and the install script cover that. Kept: version metadata in the exe files, builds only in
+  GitHub Actions. See [microsoft-store.md](microsoft-store.md). No other signing is planned.
 - **Code signing (macOS).** Ad-hoc signed, so permissions
   are asked again after each update (a Developer ID would fix this and allow notarization).
 - **Backup:** "same password per note" makes a new copy if a note is renamed and the password re-copied.

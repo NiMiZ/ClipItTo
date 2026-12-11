@@ -7,6 +7,7 @@
 #include "FileThumbnails.h"
 #include "HistoryDelegate.h"
 #include "HistoryView.h"
+#include "ImageClip.h"
 #include "MacApp.h"
 #include "PasswordKeeper.h"
 #include "NumberText.h"
@@ -33,6 +34,7 @@
 #include <QLoggingCategory>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QImage>
 #include <QPixmapCache>
 #include <QPointer>
 #include <QPushButton>
@@ -226,6 +228,7 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     m_fileThumbnails = new FileThumbnails(this);
     delegate->setThumbnails(m_fileThumbnails);
     m_view->setFileThumbnails(m_fileThumbnails);
+    m_view->setPreviewSource([this](qint64 id, qreal ratio) { return hoverPicture(id, ratio); });
     connect(m_fileThumbnails, &FileThumbnails::ready, m_view->viewport(), qOverload<>(&QWidget::update));
     m_view->setItemDelegate(delegate);
 
@@ -1343,6 +1346,38 @@ void PopupWindow::editNote(qint64 id)
         qCWarning(lcPopup) << "edit note failed:" << err.what();
     }
     refreshSelecting(selectionOf(m_view->currentIndex()));
+}
+
+QPixmap PopupWindow::hoverPicture(qint64 id, qreal ratio)
+{
+    if (id <= 0) {
+        return {};
+    }
+    // The stored thumbnail is 320 pixels; on a high-DPI screen the preview is made from the picture itself, scaled to
+    // 320 logical pixels. A picture that is already smaller shows as it is. Kept in the pixmap cache for the next hover.
+    const QString key = QStringLiteral("clipitto-hover-%1-%2").arg(id).arg(ratio);
+    QPixmap pixmap;
+    if (QPixmapCache::find(key, &pixmap)) {
+        return pixmap;
+    }
+    try {
+        const QImage image = QImage::fromData(m_repo.imageData(id), "PNG");
+        if (image.isNull()) {
+            return {};
+        }
+        const int box = qRound(kThumbnailSize * ratio);
+        if (image.width() > box || image.height() > box) {
+            pixmap = QPixmap::fromImage(image.scaled(box, box, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            pixmap.setDevicePixelRatio(ratio);
+        } else {
+            pixmap = QPixmap::fromImage(image);
+        }
+    } catch (const db::DbError& e) {
+        qCWarning(lcPopup) << "failed to read the picture for the preview:" << e.what();
+        return {};
+    }
+    QPixmapCache::insert(key, pixmap);
+    return pixmap;
 }
 
 void PopupWindow::flash(const QString& message)

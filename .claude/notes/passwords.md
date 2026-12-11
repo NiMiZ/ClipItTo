@@ -54,8 +54,9 @@ only when Windows Hello is on (`PasswordSupport::helloUnlock` -> prompt -> new-p
 re-enabled after (new key pair). macOS Touch ID exists (`src/daemon/WindowsHello_mac.mm`, same `hello::` API as Windows; reuses the `windows_hello`
 config key and `vault.hello_wrapped`): LAContext fingerprint gate + random 32-byte key in the login Keychain
 (entry `touch-id-key`). Only a gate, since ad-hoc signing rules out biometry-bound Keychain items. Compiled by
-CI only, NOT run on a real Mac yet (needs the iMac). A Linux equivalent does not exist (fprintd/polkit hold no
-key; a keyring-wrapped copy would be the analogue, weaker, not built).
+CI only, NOT run on a real Mac yet (needs the iMac). Linux: `src/daemon/WindowsHello_linux.cpp` (same `hello::` API): fprintd over D-Bus (`net.reactivated.Fprint`: Claim, VerifyStart
+"any", VerifyStatus signal, VerifyStop, Release) gates a random 32-byte key in the Secret Service keyring (entry `fingerprint-key`).
+A gate like Touch ID. Built only with D-Bus and Qt6Keychain; otherwise `WindowsHello_none.cpp`. NOT tried on a real reader.
 
 ## No master password ("open" mode, not secure)
 Settings > Passwords > "Use without one…" (after a warning confirm). The vault is created with the fixed

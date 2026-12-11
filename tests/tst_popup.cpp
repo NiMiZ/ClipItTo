@@ -1276,7 +1276,7 @@ private slots:
         }
 
         // Everything hidden: a disabled hint, no error.
-        set("-upper,-lower,-title,-trim,-collapse,-oneline,-json_pretty,-json_minify,-url_encode,-url_decode,-base64_encode,-base64_decode,-layout,-translate,-once");
+        set("-upper,-lower,-title,-trim,-collapse,-oneline,-json_pretty,-json_minify,-url_encode,-url_decode,-base64_encode,-base64_decode,-clean_link,-layout,-translate,-once");
         custom = texts(text);
         QCOMPARE(custom.size(), 1);
         QVERIFY(custom.first().contains(QLatin1String("No items selected")));

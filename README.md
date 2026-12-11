@@ -11,7 +11,7 @@ your clipboard.
 | **Windows 10/11** | `irm https://github.com/NiMiZ/ClipItTo/releases/latest/download/install.ps1 \| iex` in PowerShell | [Windows](docs/install.md#windows-1011) |
 | **macOS 11+** | `ClipItTo-<version>-macos.dmg` from the [latest release](https://github.com/NiMiZ/ClipItTo/releases/latest) | [macOS](docs/install.md#macos-11) |
 
-Windows files: the installer and program files are **not code-signed yet**, so Windows shows "Unknown publisher". Check a download against `SHA256SUMS` (the install script does this for you); see the [code signing policy](README.md#code-signing-policy).
+Windows files: the installer and program files are **not code-signed** (the Microsoft Store version is), so Windows shows "Unknown publisher". Check a download against `SHA256SUMS` (the install script does this for you); see the [code signing policy](README.md#code-signing-policy).
 
 The default shortcut is **Ctrl+Alt+V** (**⌘⌥V** on a Mac).
 
@@ -81,7 +81,7 @@ only encrypted once you set a [master password](docs/passwords.md#password-copie
 
 The Windows release files (`ClipItTo-<version>-setup.exe`, `clipitto.exe`,
 `clipitto-daemon.exe`) are **not code-signed**, and Windows warns about an unknown publisher.
-Ways to sign them are being looked at (a Microsoft Store package, or a certificate).
+The Microsoft Store version is signed by the Store; install that one to avoid the warning.
 Each release lists SHA-256 checksums in `SHA256SUMS`, and the install script checks them.
 
 - Releases are built only by this repository's GitHub Actions workflow

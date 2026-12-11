@@ -370,7 +370,7 @@ jobs:
       - name: Check the version information of the exe files
         shell: pwsh
         run: |
-          # Code signing (SignPath Foundation) needs ProductName and version metadata in every signed file.
+          # Every exe carries ProductName and version metadata (file properties, and what a signing service would need).
           # Inno Setup pads the setup exe's strings with spaces, hence Trim().
           $version = (Select-String -Path CMakeLists.txt -Pattern '^\s*VERSION (\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
           $bad = @()
@@ -735,7 +735,7 @@ jobs:
       - name: Release notes
         id: notes
         run: |
-          # The notes (when there are any) and a standing footer: the code signing credit (SignPath Foundation) goes on every release page.
+          # The notes (when there are any) and a standing footer (how to check the download) on every release page.
           { if [ -f "docs/releases/${GITHUB_REF_NAME}.md" ]; then cat "docs/releases/${GITHUB_REF_NAME}.md"; fi; cat .github/release-footer.md; } > "$RUNNER_TEMP/release-body.md"
           echo "path=$RUNNER_TEMP/release-body.md" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2

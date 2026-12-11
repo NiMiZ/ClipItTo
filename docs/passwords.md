@@ -59,7 +59,7 @@ how to keep them. Once you set a master password in Settings › *Passwords*:
 - **Unlocked with the master password.** Choosing one (Enter), *Show password* (10 s in its row)
   and *Not a password* ask for it first. An unlock lasts 5 minutes (`password_unlock_minutes`);
   `clipitto --lock`, *Lock passwords*, or your screen locking or the PC going to sleep (see below) ends it. Unlocking takes about 0.1 s (Argon2id, 64 MiB).
-  On Windows, *Unlock with Windows Hello too* lets your face, fingerprint or PIN do it.
+  On Windows, *Unlock with Windows Hello too* lets your face, fingerprint or PIN do it; on a Mac, Touch ID; on Linux, a fingerprint (see below).
 - **Pasted marked, then cleared.** A password pasted back carries the password-manager markers,
   so other clipboard managers and Windows' clipboard history skip it too (not through the GNOME
   extension, which can put only one format on the clipboard). It leaves the clipboard
@@ -181,6 +181,13 @@ from a Windows Hello signature. **On a Mac Touch ID is a gate, not a lock:** Cli
 fingerprint before it reads a random key from your login Keychain, but the app is signed ad hoc and so
 can't tie that key to the Secure Enclave. A program running as you could read the Keychain item without
 the fingerprint; the master password still protects the file itself.
+
+**Fingerprint on Linux.** *Unlock with Fingerprint too* needs the fingerprint service (`fprintd`, with a reader it supports: most
+Lenovo, Dell and HP readers; check with `fprintd-list $USER`), a finger enrolled (your system settings, or `fprintd-enroll`),
+and a keyring (GNOME Keyring or KWallet). Like Touch ID it is a gate, not a lock: `fprintd` only says whether a finger
+matched, so a random key kept in your login keyring is read after a match. A program that can read your unlocked keyring
+can read the key without a finger; the master password still protects the file itself. It is off until you turn it on,
+and turning it on asks for the master password once. Three tries per prompt, 30 seconds for each.
 
 **Forgot it? (Windows Hello / Touch ID)** If it is turned on, Settings › Passwords shows *Forgot it…*:
 unlock with it, choose a new master password, and every password copy is kept under it. (Hello / Touch ID has

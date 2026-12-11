@@ -2,7 +2,11 @@
 
 #include "Config.h"
 
+#include <QPixmap>
 #include <QTreeView>
+
+#include <functional>
+#include <utility>
 
 class QKeyEvent;
 
@@ -36,6 +40,10 @@ public:
     QWidget* imagePreview() const { return m_preview; }
     // Thumbnails of picture files in a file list, for the hover preview (not owned).
     void setFileThumbnails(FileThumbnails* thumbnails) { m_thumbnails = thumbnails; }
+    // A sharper picture for the hover preview than the stored 320 px thumbnail: asked for a copy id and the screen's
+    // device pixel ratio, it returns the picture scaled for that (null = use the thumbnail).
+    using PreviewSource = std::function<QPixmap(qint64 id, qreal ratio)>;
+    void setPreviewSource(PreviewSource source) { m_previewSource = std::move(source); }
 
 signals:
     void focusSearchRequested(); // Up on the first row
@@ -68,6 +76,7 @@ private:
     bool m_emptyAsList = false;
     void showImagePreview(const QModelIndex& index, const QPoint& globalPos, const QPixmap& pixmap);
     FileThumbnails* m_thumbnails = nullptr;
+    PreviewSource m_previewSource;
     void hideImagePreview();
     QWidget* m_preview = nullptr; // a QLabel in a tooltip-style window
     QPersistentModelIndex m_previewIndex;

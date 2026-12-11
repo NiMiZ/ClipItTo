@@ -183,8 +183,17 @@ bool HistoryView::viewportEvent(QEvent* event)
         // Pictures get a larger preview instead of a text tooltip.
         auto* help = static_cast<QHelpEvent*>(event);
         const QModelIndex index = indexAt(help->pos());
-        if (!index.data(HistoryModel::ThumbnailRole).value<QPixmap>().isNull()) {
-            showImagePreview(index, help->globalPos(), index.data(HistoryModel::ThumbnailRole).value<QPixmap>());
+        const QPixmap thumbnail = index.data(HistoryModel::ThumbnailRole).value<QPixmap>();
+        if (!thumbnail.isNull()) {
+            // The picture itself, scaled for this screen, when the owner can supply it: the stored thumbnail is
+            // 320 pixels, which is soft on a high-DPI screen.
+            QPixmap sharp;
+            if (m_previewSource) {
+                const QScreen* screen = QGuiApplication::screenAt(help->globalPos());
+                sharp = m_previewSource(index.data(HistoryModel::IdRole).toLongLong(),
+                                        screen ? screen->devicePixelRatio() : devicePixelRatioF());
+            }
+            showImagePreview(index, help->globalPos(), sharp.isNull() ? thumbnail : sharp);
             return true;
         }
         // A picture file in a copied file list: its thumbnail, once the row has asked for it (and it is made).
