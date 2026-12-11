@@ -36,6 +36,14 @@ Pushing a tag named `vX.Y.Z` makes GitHub Actions build every package and publis
 7. **Check:** the release page lists the `.deb`, AppImage, snap, Windows installer, macOS `.dmg`, `install.sh`,
    `install.ps1` and `SHA256SUMS`. Promote the snap to stable in the store when it has been tried.
 
+## Version bump with every pull request (from 1.0.0)
+
+Every PR that changes the app raises the version in the same PR (the files in step 2 above), so the number on a test build always
+says which batch of changes it holds: a new feature or improvement raises Y (1.0.0 → 1.1.0), a fix only raises Z (1.1.0 → 1.1.1).
+A PR with both counts as a feature. The PR also adds its lines to `docs/releases/vX.Y.Z.md` (new file when the number moved).
+PRs that touch only docs, tests, CI or scripts do not bump. Raising the number is not releasing: the tag (step 5) is still made
+only when the maintainer asks. When several open PRs would take the same number, the one merged later re-bumps.
+
 ## Building the release files on your own PC (optional)
 
 GitHub Actions builds and publishes every release; this is a shortcut for making the same files yourself, e.g. to try them
