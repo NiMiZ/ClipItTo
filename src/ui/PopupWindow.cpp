@@ -569,6 +569,7 @@ void PopupWindow::showPopup(const QString& activationToken)
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
     }
     show();
+    showOverFullScreen(this); // macOS: in the user's Space, also over a full-screen app
     // The view had no size while hidden, so scrolling then did not stick; once laid out it
     // had scrolled to the selected Recent copy and hid the Groups row above it.
     m_view->keepTopVisible();
@@ -576,6 +577,7 @@ void PopupWindow::showPopup(const QString& activationToken)
     raise();
     activateWindow();
     bringAppToFront(); // macOS: a menu-bar app must activate itself to take keyboard focus
+    makeKeyWindow(this);
     m_search->setFocus();
 }
 
@@ -1088,6 +1090,15 @@ void PopupWindow::askPasswordNote(qint64 id, const QString& suggestion)
         refreshSelecting(Selection{Kind::Entry, id, {}});
         if (!wasVisible) {
             hidePopup();
+        } else {
+            // While the box was open a focus loss did not close the popup; if the focus never comes back (the user
+            // stayed in another, maybe full-screen, app) no later event will. The focus returns from the closed box
+            // a moment later, so look again then.
+            QTimer::singleShot(kFocusBackMs, this, [this] {
+                if (isVisible() && !isActiveWindow() && m_hideOnFocusLoss && m_modalDepth == 0 && !m_namingPassword) {
+                    hidePopup();
+                }
+            });
         }
     });
 }

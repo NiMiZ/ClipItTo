@@ -86,7 +86,9 @@ how to keep them. Once you set a master password in Settings › *Passwords*:
   copied, ClipItTo opens with a box to name it. The app it came from is suggested as grey
   text that goes away when you type; leave the box empty (or cancel) to keep that name. The
   window closes again afterwards if it wasn't open. (On Windows the window may not take the
-  focus when it opens by itself.)
+  focus when it opens by itself.) The box does not block ClipItTo: the tray / menu-bar menu, Quit included, keeps
+  working while it is open, and it closes by itself after a minute (the copy keeps the suggested name). On macOS it opens
+  in the Space you are in, also over a full-screen app.
 
 **Moving a copy into the Passwords group** (Ctrl+G, or right-click › Group) makes it a password copy at the same time,
 so there is no need to move it *and* mark it. It needs a master password (or the no-master mode): without one the copy is

@@ -1,5 +1,7 @@
 #include "Prompts.h"
 
+#include "MacApp.h"
+
 #include "PasswordPolicy.h"
 #include "QrImage.h"
 
@@ -8,6 +10,7 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QEventLoop>
 #include <QFormLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -235,9 +238,13 @@ NamePrompt defaultNamePrompt()
         auto* edit = new QLineEdit(&dialog);
         edit->setPlaceholderText(suggestion); // grey; gone as soon as something is typed
         edit->setInputMethodHints(Qt::ImhNoPredictiveText);
-        auto* hint = new QLabel(suggestion.isEmpty() ? QString()
-                                                     : tr("Left empty, it is named after the app it came from."),
+        // Says how it ends by itself: a box nobody answers must not look like it waits forever.
+        auto* hint = new QLabel(suggestion.isEmpty()
+                                    ? tr("This box closes by itself after a minute.")
+                                    : tr("Left empty, it is named after the app it came from. This box closes by "
+                                         "itself after a minute."),
                                 &dialog);
+        hint->setWordWrap(true);
         hint->setEnabled(false); // dim
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         auto* layout = new QVBoxLayout(&dialog);
@@ -251,6 +258,10 @@ NamePrompt defaultNamePrompt()
         // This box opens on its own after a copy, often while the user is in another (maybe
         // full-screen) app. It must be on top and take the keyboard, or it sits there unreachable
         // while it blocks the popup; and it must not hold the app hostage if nobody answers.
+        // It is not modal: an application-modal box blocks the tray / menu-bar menu (Quit included), and on macOS,
+        // where a menu-bar app has no Dock icon and no Cmd+Q, a box the user cannot reach left only Force Quit.
+        // The popup stays usable meanwhile; naming a copy deleted in the meantime fails quietly in the caller.
+        dialog.setWindowModality(Qt::NonModal);
         dialog.setWindowFlag(Qt::WindowStaysOnTopHint, true);
         QTimer giveUp;
         giveUp.setSingleShot(true);
@@ -261,18 +272,34 @@ NamePrompt defaultNamePrompt()
         });
         giveUp.start(60 * 1000); // the copy keeps its default note
         dialog.show();
-        dialog.raise();
+        showOverFullScreen(&dialog); // macOS: in the user's Space, also over a full-screen app
+        dialog.raise(); // above the popup, which is on top too
         dialog.activateWindow();
+        bringAppToFront(); // macOS: a menu-bar app must activate itself, now that the box exists
+        makeKeyWindow(&dialog);
         edit->setFocus();
-        // Some window managers (Wayland/GNOME focus-stealing prevention, Windows foreground lock) refuse
-        // to bring it forward: then ask for attention (taskbar flash) and say so in the log.
+        // Some window managers (Wayland/GNOME focus-stealing prevention, Windows foreground lock, macOS cooperative
+        // activation) refuse to bring it forward: try once more, then ask for attention (taskbar flash, urgency hint;
+        // nothing on macOS, where the menu-bar app has no Dock icon) and say so in the log.
         QTimer::singleShot(700, &dialog, [&dialog] {
-            if (!dialog.isActiveWindow()) {
-                qCInfo(lcPrompts) << "name box: could not be brought to the front, asking for attention";
-                QApplication::alert(&dialog, 0);
+            if (dialog.isActiveWindow()) {
+                return;
             }
+            bringAppToFront();
+            makeKeyWindow(&dialog);
+            dialog.activateWindow();
+            qCInfo(lcPrompts) << "name box: could not be brought to the front, asking for attention";
+            QApplication::alert(&dialog, 0);
         });
-        if (dialog.exec() != QDialog::Accepted) {
+        // Wait for an answer here, but without a modal session: a local loop, ended by the box (or by quitting,
+        // which ends every loop: then it counts as cancelled).
+        QEventLoop wait;
+        QObject::connect(&dialog, &QDialog::finished, &wait, &QEventLoop::quit);
+        QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, &wait, &QEventLoop::quit);
+        if (dialog.isVisible()) {
+            wait.exec();
+        }
+        if (dialog.result() != QDialog::Accepted) {
             return std::nullopt;
         }
         return edit->text();
