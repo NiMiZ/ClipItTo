@@ -13,7 +13,7 @@ NSWindow* nativeWindow(QWidget* window)
     if (!window || !window->windowHandle()) {
         return nil; // not created yet: nothing to change
     }
-    NSView* view = reinterpret_cast<NSView*>(window->winId());
+    NSView* view = (__bridge NSView*)reinterpret_cast<void*>(window->winId()); // ARC: a bridged cast, not a plain one
     return view ? view.window : nil;
 }
 
