@@ -1,7 +1,4 @@
-    // Only on the real Cocoa platform: with another one (the tests use "offscreen") winId() is not an NSView.
-    if (!window || !window->windowHandle() || QGuiApplication::platformName() != QLatin1String("cocoa")) {
-        return nil; // not created yet, or not a Mac window: nothing to change
-    }#import <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 
 #include "MacApp.h"
 
@@ -14,8 +11,9 @@ namespace {
 
 NSWindow* nativeWindow(QWidget* window)
 {
-    if (!window || !window->windowHandle()) {
-        return nil; // not created yet: nothing to change
+    // Only on the real Cocoa platform: with another one (the tests use "offscreen") winId() is not an NSView.
+    if (!window || !window->windowHandle() || QGuiApplication::platformName() != QLatin1String("cocoa")) {
+        return nil; // not created yet, or not a Mac window: nothing to change
     }
     NSView* view = (__bridge NSView*)reinterpret_cast<void*>(window->winId()); // ARC: a bridged cast, not a plain one
     return view ? view.window : nil;
