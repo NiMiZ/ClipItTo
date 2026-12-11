@@ -43,7 +43,7 @@ public:
     // The last password search found nothing while locked: an unlock may find more.
     bool passwordSearchNeedsUnlock() const { return m_needsUnlock; }
     void refresh(); // re-run the current query now
-    bool isPending() const { return m_debounce.isActive() || m_scan != nullptr; }
+    bool isPending() const { return m_debounce.isActive() || m_scan != nullptr || m_hashRunning; } // a locked password search waits for its hash
     // Suspended: no queries at all (pending ones are dropped) until resumed.
     void setSuspended(bool suspended);
 
