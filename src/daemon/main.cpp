@@ -74,7 +74,7 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName(QStringLiteral("clipitto"));
     QApplication::setApplicationDisplayName(QStringLiteral("ClipItTo"));
     QApplication::setApplicationVersion(QStringLiteral(CLIPITTO_VERSION));
-    app.setProperty(clipitto::kBuildIdProperty, QStringLiteral(CLIPITTO_BUILD_ID)); // shown after the version; empty for a release
+    app.setProperty(clipitto::kBuildIdProperty, QString::fromLatin1(clipitto::buildId())); // shown after the version; empty for a release
     QApplication::setDesktopFileName(QStringLiteral("io.github.nimiz.ClipItTo")); // Wayland app_id
     QApplication::setWindowIcon(clipitto::ui::appIcon());
     clipitto::ui::onThemeApplied(

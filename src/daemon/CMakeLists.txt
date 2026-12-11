@@ -24,8 +24,8 @@ if(WIN32)
     clipitto_add_windows_resource(clipitto-daemon "ClipItTo clipboard history")
 endif()
 target_link_libraries(clipitto-daemon PRIVATE clipitto_daemon_lib Qt6::Widgets)
-target_compile_definitions(clipitto-daemon PRIVATE CLIPITTO_VERSION="${PROJECT_VERSION}"
-                                                   CLIPITTO_BUILD_ID="${CLIPITTO_BUILD_ID}")
+target_compile_definitions(clipitto-daemon PRIVATE CLIPITTO_VERSION="${PROJECT_VERSION}")
+clipitto_add_build_id(clipitto-daemon) # the commit, read at build time (cmake/BuildId.cmake)
 # Windows Hello for password copies (see WindowsHello.h): C++/WinRT on Windows.
 target_sources(clipitto_daemon_lib PRIVATE WindowsHello.h)
 if(WIN32)

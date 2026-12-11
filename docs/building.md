@@ -55,7 +55,9 @@ Search benchmark: `build/debug/tests/bench_search`.
 A build that is not a release (any commit but a `vX.Y.Z` tag) shows its commit after the version, in Settings and
 in the *Check this installation* report: `ClipItTo 0.19.0 (build 1a2b3c4)`, so a test build is not mistaken for the
 installed release. The version itself, which the update check compares, does not change. Set it by hand with
-`-DCLIPITTO_BUILD_ID=...` (empty for none); see [cmake/BuildId.cmake](../cmake/BuildId.cmake).
+`-DCLIPITTO_BUILD_ID=...` (empty for none); see [cmake/BuildId.cmake](../cmake/BuildId.cmake). The commit is read at build
+time, so committing or switching branches does not make CMake configure again; only one small generated file is
+compiled again when the commit changed.
 
 ## Windows
 

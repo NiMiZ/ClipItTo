@@ -10,6 +10,9 @@ namespace clipitto {
 // main(); empty for a release. Only shown: the update check compares applicationVersion() alone.
 inline constexpr char kBuildIdProperty[] = "clipittoBuildId";
 
+// The id itself: defined in a file generated at build time, linked into the daemon only (clipitto_add_build_id).
+const char* buildId();
+
 // "0.19.0", or "0.19.0 (build 1a2b3c4)" for a build that is not a release.
 inline QString versionText()
 {
