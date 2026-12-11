@@ -1,7 +1,11 @@
-#import <AppKit/AppKit.h>
+    // Only on the real Cocoa platform: with another one (the tests use "offscreen") winId() is not an NSView.
+    if (!window || !window->windowHandle() || QGuiApplication::platformName() != QLatin1String("cocoa")) {
+        return nil; // not created yet, or not a Mac window: nothing to change
+    }#import <AppKit/AppKit.h>
 
 #include "MacApp.h"
 
+#include <QGuiApplication>
 #include <QWidget>
 
 namespace clipitto::ui {
