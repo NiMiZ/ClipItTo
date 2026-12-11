@@ -19,6 +19,7 @@
 #include <QImage>
 #include <QPixmap>
 #include <QComboBox>
+#include <QDialog>
 #include <QEnterEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -131,6 +132,54 @@ private:
     };
 
 private slots:
+    // The name box opens by itself after a copy, maybe where the user can't reach it (a full-screen app on macOS):
+    // it must not be modal, or the tray / menu-bar menu (Quit included) is blocked while it waits.
+    void defaultNameBoxIsNotModalAndTakesAnAnswer()
+    {
+        const clipitto::ui::NamePrompt prompt = clipitto::ui::defaultNamePrompt();
+        QWidget other; // stands for the tray menu and the popup: it must stay usable
+        other.show();
+        bool modal = true;
+        bool otherBlocked = true;
+        QString hint;
+        QTimer::singleShot(50, &other, [&] {
+            for (QWidget* w : QApplication::topLevelWidgets()) {
+                auto* box = qobject_cast<QDialog*>(w);
+                if (!box || !box->isVisible()) {
+                    continue;
+                }
+                modal = box->isModal() || QApplication::activeModalWidget() != nullptr;
+                otherBlocked = QGuiApplication::modalWindow() != nullptr;
+                for (const QLabel* label : box->findChildren<QLabel*>()) {
+                    hint += label->text();
+                }
+                auto* edit = box->findChild<QLineEdit*>();
+                QVERIFY(edit);
+                edit->setText(QStringLiteral("bank"));
+                QTest::keyClick(edit, Qt::Key_Return);
+            }
+        });
+        const std::optional<QString> name = prompt(nullptr, QStringLiteral("Firefox"));
+        QVERIFY(!modal);
+        QVERIFY(!otherBlocked);
+        QVERIFY(hint.contains(QLatin1String("closes by itself")));
+        QCOMPARE(name, std::optional<QString>(QStringLiteral("bank")));
+        QVERIFY(!clipitto::ui::lastNamePromptTimedOut());
+    }
+
+    void defaultNameBoxEscapeCancels()
+    {
+        const clipitto::ui::NamePrompt prompt = clipitto::ui::defaultNamePrompt();
+        QTimer::singleShot(50, qApp, [] {
+            for (QWidget* w : QApplication::topLevelWidgets()) {
+                if (auto* box = qobject_cast<QDialog*>(w); box && box->isVisible()) {
+                    QTest::keyClick(box->findChild<QLineEdit*>(), Qt::Key_Escape);
+                }
+            }
+        });
+        QVERIFY(!prompt(nullptr, QString()).has_value());
+    }
+
     void showFocusesSearchAndSelectsFirstEntry()
     {
         Fixture f;

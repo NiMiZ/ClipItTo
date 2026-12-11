@@ -7,6 +7,7 @@ the real clipboard where it can. These need a person at the machine. Tick them o
 |---|---|---|
 | Touch ID (macOS) | turn it on, lock, unlock with a fingerprint, cancel the prompt, *Forgot it…* reset | a Mac with Touch ID |
 | macOS `.dmg` | first launch (Open Anyway), menu-bar icon, ⌘⌥V shortcut, auto-paste with the Accessibility permission, Keychain prompts after an update, start at login | a Mac |
+| Password name box over a full-screen app | with *After copying a password, ask for a name* on, put an app in full screen (green button), copy a password from a password manager: the box opens over it, takes the typing, Enter / Esc work; leave it: the menu-bar menu (Quit) still works and the box closes after a minute; also with the popup already open. Same on Windows over a full-screen game / video and on GNOME Wayland | macOS 14 and 15, Windows, GNOME |
 | Windows Hello | turn it on, unlock with face/fingerprint/PIN, cancel, *Forgot it…* reset | Windows with Hello set up |
 | Password-field copies | with the real browsers (Chrome, Edge, Firefox, Safari) and extensions (Bitwarden, 1Password), copy a revealed password and use an extension's copy button; list the formats/types on the clipboard and see whether any marker exists, and whether UI Automation `IsPassword` (Inspect.exe) or `IsSecureEventInputEnabled` would have told. KeeWeb's `net.antelle.keeweb` is from other managers' lists, not seen here | Windows, macOS |
 | Source app of a password copy | the note is the real app's name for KeePass, KeePassXC, Bitwarden, 1Password | Windows, X11, GNOME |

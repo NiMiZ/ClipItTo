@@ -224,6 +224,7 @@ public:
 
     static constexpr int kSystemMoveTimeoutMs = 30000;
     static constexpr int kSystemMoveSettleMs = 300; // after the pointer is back, for the focus
+    static constexpr int kFocusBackMs = 500; // after the name box closes, for the focus to return to the popup
 
 signals:
     void entryActivated(const clipitto::Entry& entry);
