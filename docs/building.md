@@ -52,6 +52,11 @@ The daemon runs as the `clipitto.service` systemd user unit and is also started 
 through D-Bus (`io.github.nimiz.ClipItTo`, see [the interface](../src/ipc/io.github.nimiz.ClipItTo.xml)).
 Search benchmark: `build/debug/tests/bench_search`.
 
+A build that is not a release (any commit but a `vX.Y.Z` tag) shows its commit after the version, in Settings and
+in the *Check this installation* report: `ClipItTo 0.19.0 (build 1a2b3c4)`, so a test build is not mistaken for the
+installed release. The version itself, which the update check compares, does not change. Set it by hand with
+`-DCLIPITTO_BUILD_ID=...` (empty for none); see [cmake/BuildId.cmake](../cmake/BuildId.cmake).
+
 ## Windows
 
 Needs Visual Studio 2022 or newer, or its Build Tools, with the *Desktop

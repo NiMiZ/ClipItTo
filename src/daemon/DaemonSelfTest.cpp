@@ -2,6 +2,7 @@
 // checks that need the running program (a test copy through the capture, a test paste into the Settings window's box).
 // The checks themselves and their wording are in core/SelfTestChecks.cpp.
 
+#include "BuildInfo.h"
 #include "Daemon.h"
 
 #include "CapturePipeline.h"
@@ -43,7 +44,7 @@ QString uniqueMarker(const QString& what)
 selftest::Env Daemon::selfTestEnv(const selftest::PasteBox* box)
 {
     selftest::Env env;
-    env.version = QCoreApplication::applicationVersion();
+    env.version = versionText(); // with the commit for a build that is not a release
     env.platform = QSysInfo::prettyProductName();
     env.session = m_options.session;
     env.status = status();

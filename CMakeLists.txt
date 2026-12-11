@@ -60,6 +60,7 @@ endif()
 
 include(GNUInstallDirs)
 include(cmake/Dependencies.cmake)
+include(cmake/BuildId.cmake)
 if(WIN32)
     include(cmake/WindowsVersionInfo.cmake)
 endif()
