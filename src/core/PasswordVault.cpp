@@ -360,7 +360,7 @@ void PasswordVault::setMatchKey(const QByteArray& key)
     }
 }
 
-QString PasswordVault::match(const QByteArray& plain) const
+QByteArray PasswordVault::matchKeyCopy() const
 {
     if (!m_matchLoaded) {
         m_matchLoaded = true; // asked once; a failure is reported by canMatch() / matchProblem()
@@ -369,13 +369,25 @@ QString PasswordVault::match(const QByteArray& plain) const
             m_matchKey = key;
         }
     }
-    if (m_matchKey.isEmpty()) {
+    return m_matchKey;
+}
+
+QString PasswordVault::matchWith(const QByteArray& plain, const QByteArray& key, VaultKdfCost cost)
+{
+    if (key.isEmpty()) {
         return {};
     }
     // The salt is fixed (the key is the secret part), so the same password always matches.
-    const QByteArray hash = argon2id(plain, QByteArray("clipitto-match-v1").leftJustified(16, '\0'),
-                                     m_matchCost.blocks, m_matchCost.passes, m_matchKey);
+    const QByteArray hash = argon2id(plain, QByteArray("clipitto-match-v1").leftJustified(16, '\0'), cost.blocks, cost.passes, key);
     return hash.isEmpty() ? QString() : QStringLiteral("secret:") + QString::fromLatin1(hash.toHex());
+}
+
+QString PasswordVault::match(const QByteArray& plain) const
+{
+    QByteArray key = matchKeyCopy();
+    QString result = matchWith(plain, key, m_matchCost);
+    wipe(key);
+    return result;
 }
 
 } // namespace clipitto

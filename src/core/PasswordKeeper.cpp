@@ -419,14 +419,17 @@ std::optional<qint64> PasswordKeeper::markAsPassword(qint64 id)
     }
 }
 
-std::vector<qint64> PasswordKeeper::search(const QString& typed) const
+std::vector<qint64> PasswordKeeper::searchFast(const QString& typed, bool* wholeMatchNeeded) const
 {
     std::vector<qint64> found;
+    if (wholeMatchNeeded) {
+        *wholeMatchNeeded = false;
+    }
     if (typed.isEmpty() || !isSetUp()) {
         return found;
     }
     try {
-        // By the password itself: part of it while unlocked, else only the whole password (keyed hash).
+        // Part of a password, while unlocked.
         std::unordered_set<qint64> byPassword;
         if (isUnlocked()) {
             for (auto& [id, sealed] : m_repo.allSealedSecrets()) {
@@ -441,15 +444,10 @@ std::vector<qint64> PasswordKeeper::search(const QString& typed) const
                 }
                 PasswordVault::wipe(text);
             }
-        } else {
-            QByteArray plain = typed.toUtf8();
-            const QString match = m_vault.match(plain);
-            PasswordVault::wipe(plain);
-            for (const Entry& entry : m_repo.findSecrets(match)) {
-                byPassword.insert(entry.id);
-            }
+        } else if (wholeMatchNeeded) {
+            *wholeMatchNeeded = canMatch(); // locked: only the whole password, through its keyed hash
         }
-        // And by its note (the name given to it, or the app it came from): notes are not secret, so this works locked
+        // Or its note (the name given to it, or the app it came from): notes are not secret, so this works locked
         // too. Newest first, as the notes are listed.
         const QString words = typed.simplified();
         for (const auto& [id, note] : m_repo.secretNotes()) {
@@ -461,6 +459,86 @@ std::vector<qint64> PasswordKeeper::search(const QString& typed) const
         qCWarning(lcPasswords) << "password search failed:" << e.what();
     }
     return found;
+}
+
+void PasswordKeeper::wholePasswordMatch(const QString& typed, QObject* context, std::function<void(QString match)> done) const
+{
+    QByteArray key = m_vault.matchKeyCopy(); // here: the first use may ask the keyring
+    QPointer<const PasswordKeeper> self(this);
+    if (key.isEmpty() || typed.isEmpty()) {
+        PasswordVault::wipe(key);
+        // Never answered from inside the call: the caller may still be building its list.
+        QMetaObject::invokeMethod(
+            context,
+            [self, done] {
+                if (self) {
+                    done(QString());
+                }
+            },
+            Qt::QueuedConnection);
+        return;
+    }
+    QByteArray plain = typed.toUtf8();
+    const VaultKdfCost cost = m_vault.matchCost();
+    runOffThread<QString>(
+        context,
+        [plain, key, cost]() mutable {
+            QString match = PasswordVault::matchWith(plain, key, cost);
+            PasswordVault::wipe(plain);
+            PasswordVault::wipe(key);
+            return match;
+        },
+        [self, done = std::move(done)](QString match) {
+            if (self) {
+                done(std::move(match));
+            }
+        });
+    PasswordVault::wipe(plain);
+    PasswordVault::wipe(key);
+}
+
+std::vector<qint64> PasswordKeeper::idsForMatch(const QString& match) const
+{
+    std::vector<qint64> ids;
+    try {
+        for (const Entry& entry : m_repo.findSecrets(match)) {
+            ids.push_back(entry.id);
+        }
+    } catch (const db::DbError& e) {
+        qCWarning(lcPasswords) << "password search failed:" << e.what();
+    }
+    return ids;
+}
+
+std::vector<qint64> PasswordKeeper::search(const QString& typed) const
+{
+    bool wholeMatchNeeded = false;
+    std::vector<qint64> found = searchFast(typed, &wholeMatchNeeded);
+    if (!wholeMatchNeeded) {
+        return found;
+    }
+    QByteArray plain = typed.toUtf8();
+    const QString match = m_vault.match(plain);
+    PasswordVault::wipe(plain);
+    const std::vector<qint64> whole = idsForMatch(match);
+    if (whole.empty()) {
+        return found;
+    }
+    // Merged in the order of the notes list (newest first).
+    std::unordered_set<qint64> wanted(found.begin(), found.end());
+    wanted.insert(whole.begin(), whole.end());
+    std::vector<qint64> merged;
+    try {
+        for (const auto& [id, note] : m_repo.secretNotes()) {
+            if (wanted.count(id) > 0) {
+                merged.push_back(id);
+            }
+        }
+    } catch (const db::DbError& e) {
+        qCWarning(lcPasswords) << "password search failed:" << e.what();
+        return found;
+    }
+    return merged;
 }
 
 } // namespace clipitto

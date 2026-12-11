@@ -34,7 +34,8 @@ public:
     QString query() const { return m_query; }
 
     // Password copies (may be null: none). A password search lists only them: those
-    // matching `query` (part of a password when unlocked, the whole one when locked), or
+    // matching `query` (by note; or part of a password when unlocked, the whole one when locked: that slow keyed hash
+    // runs off the GUI thread, once per text, and its match joins the list when ready), or
     // all of them while it is empty. Inactive: back to the normal query.
     void setPasswords(const PasswordKeeper* keeper) { m_passwords = keeper; }
     void setPasswordQuery(const QString& query, bool active);
@@ -88,6 +89,13 @@ private:
     bool m_passwordSearch = false;
     QString m_passwordQuery;
     bool m_needsUnlock = false;
+    // Locked password search: the keyed hash of the text (a slow, memory-hard hash) is made off the GUI thread, once per
+    // text: `m_wholeFor` is the text it was made for (wiped when it changes), `m_wholeMatch` the hash.
+    void startWholeMatch();
+    QString m_wholeFor;
+    QString m_wholeMatch;
+    bool m_hashRunning = false;
+    bool m_hashAgain = false; // the text changed while hashing: hash the new one when done
     std::unique_ptr<RegexScan> m_scan;
     QTimer m_regexTimer;
     RegexState m_regexState = RegexState::None;

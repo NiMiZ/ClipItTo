@@ -89,6 +89,13 @@ public:
     // Password copies matching `typed`: by their note (part of it, ignoring case, locked or not), or by the password:
     // part of it while unlocked (ignoring case), else only the whole password (keyed hash). Newest first.
     std::vector<qint64> search(const QString& typed) const;
+    // search() in two parts, so the slow hash never runs on the GUI thread. The fast part: notes, and parts of passwords
+    // while unlocked. `wholeMatchNeeded` is set while locked: a whole password is found only through its keyed hash.
+    std::vector<qint64> searchFast(const QString& typed, bool* wholeMatchNeeded) const;
+    // The keyed hash of `typed` ("secret:<hex>", as stored for the copy), made on the thread pool; `done` gets it on
+    // `context`'s thread, not at all when `context` or this keeper is gone first. Empty without a match key.
+    void wholePasswordMatch(const QString& typed, QObject* context, std::function<void(QString match)> done) const;
+    std::vector<qint64> idsForMatch(const QString& match) const; // the copies with that hash
 
 signals:
     void lockChanged(bool unlocked);
