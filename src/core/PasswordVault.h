@@ -117,6 +117,11 @@ public:
     // so even with the keyring at hand every guess costs real memory and time. Empty without
     // a match key.
     QString match(const QByteArray& plain) const;
+    // The same in two steps, so the slow hash can run on a worker thread: the key (fetched on first use, so on the
+    // thread that owns the vault; empty without one; wipe the copy after use) and the hash itself, safe on any thread.
+    QByteArray matchKeyCopy() const;
+    VaultKdfCost matchCost() const { return m_matchCost; }
+    static QString matchWith(const QByteArray& plain, const QByteArray& key, VaultKdfCost cost);
     void setMatchCost(VaultKdfCost cost) { m_matchCost = cost; } // tests use a tiny one
 
     static QByteArray randomBytes(int size);

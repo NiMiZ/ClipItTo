@@ -10,6 +10,9 @@
 
 #include <QLoggingCategory>
 
+#include <algorithm>
+#include <utility>
+
 Q_LOGGING_CATEGORY(lcSearch, "clipitto.search")
 
 namespace clipitto::ui {
@@ -56,12 +59,39 @@ void SearchController::setPasswordQuery(const QString& query, bool active)
     PasswordVault::wipe(m_passwordQuery);
     m_passwordSearch = active;
     m_passwordQuery = active ? query : QString();
+    if (m_wholeFor != m_passwordQuery) {
+        PasswordVault::wipe(m_wholeFor); // the hash was for another text
+        m_wholeFor.clear();
+        m_wholeMatch.clear();
+    }
     if (active && !query.isEmpty()) {
         m_debounce.start();
     } else {
         m_debounce.stop();
         run();
     }
+}
+
+void SearchController::startWholeMatch()
+{
+    if (m_hashRunning) {
+        m_hashAgain = true; // one hash at a time (each takes 16 MiB): the newest text follows this one
+        return;
+    }
+    m_hashRunning = true;
+    m_passwords->wholePasswordMatch(m_passwordQuery, this, [this, text = m_passwordQuery](QString match) mutable {
+        m_hashRunning = false;
+        if (m_passwordSearch && text == m_passwordQuery) {
+            PasswordVault::wipe(m_wholeFor);
+            m_wholeFor = text;
+            m_wholeMatch = std::move(match);
+            m_hashAgain = false;
+            run(); // the list again, now with the whole-password match
+        } else if (std::exchange(m_hashAgain, false) && m_passwordSearch && !m_passwordQuery.isEmpty()) {
+            run(); // hashes the newest text
+        }
+        PasswordVault::wipe(text);
+    });
 }
 
 void SearchController::refresh()
@@ -192,9 +222,30 @@ void SearchController::run(bool synchronous)
     try {
         if (m_passwordSearch) {
             std::vector<qint64> ids;
+            bool hashPending = false;
             if (m_passwords && !m_passwordQuery.isEmpty()) {
-                ids = m_passwords->search(m_passwordQuery);
-                m_needsUnlock = ids.empty() && !m_passwords->isUnlocked();
+                bool wholeMatchNeeded = false;
+                ids = m_passwords->searchFast(m_passwordQuery, &wholeMatchNeeded);
+                if (wholeMatchNeeded && m_wholeFor != m_passwordQuery && synchronous) {
+                    // Asked for now (refresh): hash here, once; later refreshes of the same text reuse it.
+                    QByteArray plain = m_passwordQuery.toUtf8();
+                    QString match = m_passwords->vault().match(plain);
+                    PasswordVault::wipe(plain);
+                    PasswordVault::wipe(m_wholeFor);
+                    m_wholeFor = m_passwordQuery;
+                    m_wholeMatch = std::move(match);
+                }
+                if (wholeMatchNeeded && m_wholeFor == m_passwordQuery) {
+                    for (const qint64 id : m_passwords->idsForMatch(m_wholeMatch)) {
+                        if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+                            ids.push_back(id);
+                        }
+                    }
+                } else if (wholeMatchNeeded) {
+                    hashPending = true; // the notes are listed now; the whole-password match follows
+                    startWholeMatch();
+                }
+                m_needsUnlock = ids.empty() && !hashPending && !m_passwords->isUnlocked();
             } else if (m_passwords) {
                 for (const auto& [id, sealed] : m_repo.allSealedSecrets()) {
                     ids.push_back(id);
@@ -202,12 +253,16 @@ void SearchController::run(bool synchronous)
             }
             std::vector<Entry> found;
             for (const qint64 id : ids) {
-                if (found.size() >= std::size_t(searchLimit)) {
-                    break;
-                }
                 if (auto e = m_repo.get(id)) {
                     found.push_back(std::move(*e));
                 }
+            }
+            // Notes and the whole-password match come from two lists: newest first, as everywhere.
+            std::stable_sort(found.begin(), found.end(), [](const Entry& a, const Entry& b) {
+                return a.lastUsed != b.lastUsed ? a.lastUsed > b.lastUsed : a.id > b.id;
+            });
+            if (found.size() > std::size_t(searchLimit)) {
+                found.resize(std::size_t(searchLimit));
             }
             sections.push_back({QString(), std::move(found)});
         } else if (m_query.trimmed().isEmpty()) {

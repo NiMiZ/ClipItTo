@@ -68,6 +68,8 @@ public:
                               const QString& group);
     QByteArray sealedSecret(qint64 id); // empty for other copies
     std::vector<std::pair<qint64, QByteArray>> allSealedSecrets(); // newest first
+    // Every password copy with its note (empty when it has none), newest first: the password search also looks at notes.
+    std::vector<std::pair<qint64, QString>> secretNotes();
     std::optional<Entry> findSecret(const QString& match);
     // "Mark as password": the text is replaced by the sealed copy, and wiped from the file
     // (secure_delete, search index, WAL). Returns the id that holds it: another one when the

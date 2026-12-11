@@ -150,6 +150,7 @@ the pattern is tried on, in the same way. Details:
 - Results are listed newest first, like every other search. Matches are not highlighted.
 - Password copies are never searched inside: only their note and group can match (like an ordinary search). Use `pw:` (or your password
   keyword, `p[]` by default; see *Passwords*) to search passwords: type `pw: ` with a space, then the text, which is hidden.
+  It matches the notes of password copies as well as the passwords.
   A password search is its own mode: it ignores filters and `re:`. A picture is matched by its label ("Image 1920×1080"), note and group, not by the text read from it.
 - Nothing about the pattern or the copies it matched is written to the log, only that a regex search ran and whether it
   was ok, invalid or timed out.

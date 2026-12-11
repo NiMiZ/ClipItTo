@@ -63,6 +63,36 @@ private slots:
         QVERIFY(!c.isPasswordSearch());
     }
 
+    // Locked, the whole password is found through a slow keyed hash: it runs off the GUI thread, the notes are listed at
+    // once, and the answer joins them when it comes.
+    void aLockedPasswordSearchListsNotesAtOnceAndTheWholeMatchLater()
+    {
+        TestDb t;
+        auto keys = std::make_shared<FakeKeyStore>();
+        clipitto::PasswordKeeper keeper(*t.repo, keys);
+        keeper.setKdfCost({64, 1});
+        std::optional<bool> ok;
+        keeper.setMasterPassword("master", [&ok](bool r) { ok = r; });
+        QTRY_VERIFY(ok.has_value());
+        const auto& v = keeper.vault();
+        const qint64 bank = t.repo->ingestSecret(v.seal("Correct-Horse-1"), v.match("Correct-Horse-1"), QStringLiteral("Bank"), QString()).id;
+        const qint64 other = t.repo->ingestSecret(v.seal("bank-9"), v.match("bank-9"), QStringLiteral("Mail"), QString()).id;
+
+        HistoryModel m;
+        SearchController c(*t.repo, m);
+        c.setPasswords(&keeper);
+        c.setPasswordQuery(QStringLiteral("bank"), true); // debounced, as typed
+        QTRY_COMPARE(m.rowCount(), 1);
+        QCOMPARE(m.entryAt(m.index(0, 0))->id, bank); // the note; "bank-9" is only part of a password
+        c.setPasswordQuery(QStringLiteral("bank-9"), true);
+        QTRY_VERIFY(m.rowCount() == 1 && m.entryAt(m.index(0, 0))->id == other); // the whole password, from the background hash
+        QVERIFY(!c.passwordSearchNeedsUnlock());
+        const int before = c.queriesRun();
+        c.refresh(); // e.g. after pinning: the same text is not hashed again, and the result stays
+        QCOMPARE(m.rowCount(), 1);
+        QVERIFY(c.queriesRun() > before);
+    }
+
     void aPasswordSearchWhileUnlockedFindsPartsIgnoringCaseNewestFirst()
     {
         TestDb t;

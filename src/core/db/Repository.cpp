@@ -342,6 +342,16 @@ std::vector<std::pair<qint64, QByteArray>> Repository::allSealedSecrets()
     return result;
 }
 
+std::vector<std::pair<qint64, QString>> Repository::secretNotes()
+{
+    Stmt s(m_db, "SELECT c.id, COALESCE(c.tag_or_note, '') FROM clips c WHERE c.secret = 1 ORDER BY c.last_used DESC, c.id DESC");
+    std::vector<std::pair<qint64, QString>> result;
+    while (s.step()) {
+        result.emplace_back(s.colInt(0), s.colText(1));
+    }
+    return result;
+}
+
 std::vector<Entry> Repository::findSecrets(const QString& match)
 {
     if (match.isEmpty()) {
