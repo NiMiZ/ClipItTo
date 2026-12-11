@@ -1,4 +1,5 @@
 #include "SettingsDialog.h"
+#include "BuildInfo.h"
 
 #include "Paths.h"
 
@@ -1411,7 +1412,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     body->addLayout(m_content, 1);
     layout->addLayout(body, 1);
     // Which version is running, so it's clear what the settings belong to.
-    const QString version = QCoreApplication::applicationVersion();
+    const QString version = versionText(); // "(build 1a2b3c4)" after it for a build that is not a release
     m_version->setText(version.isEmpty() ? QStringLiteral("ClipItTo") : QStringLiteral("ClipItTo %1").arg(version));
     m_version->setEnabled(false); // dim
     m_version->setTextInteractionFlags(Qt::TextSelectableByMouse);

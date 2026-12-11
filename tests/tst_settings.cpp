@@ -1,3 +1,4 @@
+#include "BuildInfo.h"
 #include "Config.h"
 #include "FakeKeyStore.h"
 #include "PasswordKeeper.h"
@@ -605,6 +606,21 @@ private slots:
         QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7"));
         SettingsDialog d(Config{}, *t.repo, {});
         QCOMPARE(d.versionLabel()->text(), QStringLiteral("ClipItTo 9.8.7"));
+        QCoreApplication::setApplicationVersion(before);
+    }
+
+    // A local or test build says which commit it is; a release shows the version alone (the update check sees only that).
+    void aBuildThatIsNotAReleaseShowsItsCommit()
+    {
+        TestDb t;
+        const QString before = QCoreApplication::applicationVersion();
+        QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7"));
+        qApp->setProperty(clipitto::kBuildIdProperty, QStringLiteral("1a2b3c4"));
+        SettingsDialog d(Config{}, *t.repo, {});
+        QCOMPARE(d.versionLabel()->text(), QStringLiteral("ClipItTo 9.8.7 (build 1a2b3c4)"));
+        QCOMPARE(QCoreApplication::applicationVersion(), QStringLiteral("9.8.7"));
+        qApp->setProperty(clipitto::kBuildIdProperty, QVariant());
+        QCOMPARE(clipitto::versionText(), QStringLiteral("9.8.7"));
         QCoreApplication::setApplicationVersion(before);
     }
 
