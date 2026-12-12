@@ -77,6 +77,14 @@ still needs a person with the hardware. The numbers are kept (code comments refe
   on macOS.
 - **Open question:** "search doesn't find custom groups" was reported once and could not be reproduced.
 
+## Known issues
+
+Reported and not fixed. The list on GitHub is the [open issues](https://github.com/NiMiZ/ClipItTo/issues).
+
+- **Linux (Wayland): a new copy can appear as the second entry**, not the first; copying it again moves it up
+  ([issue 159](https://github.com/NiMiZ/ClipItTo/issues/159), reported on 0.15.0). Not reproduced, and the capture and
+  ordering code shows no cause. Waiting for details from a current version.
+
 ## Done
 
 - **1.** Transform on paste (case, trim, JSON, URL and Base64), and **9** in part: *Paste as › Clean link*.
