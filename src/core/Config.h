@@ -101,6 +101,10 @@ struct Config {
     // Lock the password vault when the screen locks or the PC sleeps (default on: locking is the safe direction).
     bool lockOnScreenLock = true;
 
+    // Don't record ordinary copies while a game runs (a full-screen program, or zNiM says so). Passwords and pasting
+    // keep working. Windows only.
+    bool ignoreWhileGaming = true;
+
     // Parse errors, unknown keys and out-of-range values are reported in warnings (if given)
     // and never fail: the affected values keep their defaults.
     static Config fromToml(std::string_view text, QStringList* warnings = nullptr);

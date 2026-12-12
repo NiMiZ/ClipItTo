@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "CapturePipeline.h"
+#include "GameWatcher.h"
 #include "GnomeShortcut.h"
 #include "Hotkey.h"
 #include "LoginItem.h"
@@ -310,6 +311,12 @@ Daemon::StartResult Daemon::start(QString* error)
     m_pipeline->setImageLimits(m_config.maxImages, m_config.maxImageBytes);
     m_pipeline->setKeepFormatting(m_config.keepFormatting);
     m_pipeline->setAutoGrouping(m_config.autoGroup);
+    if (m_options.watchGames) {
+        m_games = std::make_unique<GameWatcher>(m_options.fullScreenProbe, m_options.znimServer);
+        connect(m_games.get(), &GameWatcher::pausedChanged, this, &Daemon::gamingPausedChanged);
+        m_pipeline->setHold([this] { return m_games->paused(); });
+        m_games->setEnabled(m_config.ignoreWhileGaming);
+    }
     if (!m_config.keepFormatting) {
         m_repo->clearAllRich(); // turned off while the daemon was down or converting: nothing stays behind
     }
@@ -1513,6 +1520,9 @@ void Daemon::reload(bool forceShortcut)
     m_pipeline->setImageLimits(m_config.maxImages, m_config.maxImageBytes);
     m_pipeline->setKeepFormatting(m_config.keepFormatting);
     m_pipeline->setAutoGrouping(m_config.autoGroup);
+    if (m_games) {
+        m_games->setEnabled(m_config.ignoreWhileGaming);
+    }
     if (m_capture.backend) {
         m_capture.backend->setMaxImageBytes(m_config.maxImageBytes);
         m_capture.backend->setReadRichText(m_config.keepFormatting);
@@ -1587,6 +1597,11 @@ QString Daemon::passwordStateText() const
     return QStringLiteral("locked");
 }
 
+bool Daemon::gamingPaused() const
+{
+    return m_games && m_games->paused();
+}
+
 QVariantMap Daemon::status() const
 {
     QVariantMap s = m_extraStatus;
@@ -1642,6 +1657,10 @@ QVariantMap Daemon::status() const
             !m_config.lockOnScreenLock ? QStringLiteral("off")
             : (m_options.screenLockWatcher && m_options.screenLockWatcher->isWatching()) ? QStringLiteral("on (watching)")
                                                                                          : QStringLiteral("on (unsupported here)");
+        s[QStringLiteral("ignore_while_gaming")] = !m_config.ignoreWhileGaming ? QStringLiteral("off")
+            : !fullScreenCheckSupported()                                     ? QStringLiteral("on (Windows only)")
+            : gamingPaused()                                                  ? QStringLiteral("on (a game is running: not recording)")
+                                                                              : QStringLiteral("on");
         const auto onOff = [](bool on) { return on ? QStringLiteral("on") : QStringLiteral("off"); };
         s[QStringLiteral("password_feature")] = QStringLiteral("ask_note %1, detect_secrets %2, detect_passwords %3, ignore built-in %6 + %7 of yours, match key %4, last name box: %5")
                                                     .arg(onOff(m_config.passwordAskNote), onOff(m_config.detectSecrets),

@@ -421,6 +421,21 @@ finds them by note, group or "image".
 
 Saving keeps your own comments and layout in `config.toml`.
 
+## Ignore while gaming
+
+While a game is running, ClipItTo does not add ordinary copies to the history (on by default; Settings › History &
+storage › *Don't record copies while a game is running*, `ignore_while_gaming` in the settings file). A game is running
+when either of these says so:
+
+- **Windows** reports a full-screen Direct3D program or a full-screen application (the same check it uses to hold back
+  notifications). A video or a browser in full screen counts too.
+- **zNiM**, if it is running, names a game it found. This holds for as long as the game runs, also while you have
+  switched to another window, unless zNiM is set to count a game only while its window is in front.
+
+Password copies are handled as usual, and pasting from the history works as usual. The tray icon's tooltip says when
+ClipItTo is not recording, and `clipitto --status` has an *ignore_while_gaming* line. Windows only: on Linux and macOS
+every copy is recorded.
+
 ## The Settings window
 
 The pages are listed down the left (use the arrow keys, or Tab and Enter, to move between them); the settings of the

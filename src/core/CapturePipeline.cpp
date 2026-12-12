@@ -132,6 +132,10 @@ void CapturePipeline::processImage(const ImageClip& image, const QStringList& mi
         emit rejected(verdict);
         return;
     }
+    if (m_hold && m_hold()) {
+        qCDebug(lcCapture) << "skipped image: a game is running";
+        return;
+    }
     if (m_paused) {
         constexpr qsizetype kMaxWaitingImages = 2; // pictures are big, and held unencrypted here
         m_waitingImages << image;
@@ -238,6 +242,10 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
     if (verdict != ClipFilter::Verdict::Accept) {
         qCDebug(lcCapture) << "skipped clip, verdict" << int(verdict);
         emit rejected(verdict);
+        return;
+    }
+    if (m_hold && m_hold()) {
+        qCDebug(lcCapture) << "skipped clip: a game is running";
         return;
     }
     // Only a version that says more than the text, and fits the same size cap as a copy.

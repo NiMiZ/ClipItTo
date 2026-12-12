@@ -5,6 +5,7 @@ add_library(clipitto_core STATIC
     ClipFilter.cpp ClipFilter.h
     Backup.cpp Backup.h
     Config.cpp Config.h
+    GameMode.cpp GameMode.h
     DebugLog.cpp DebugLog.h
     ControlChannel.h
     DesktopIntegration.h
