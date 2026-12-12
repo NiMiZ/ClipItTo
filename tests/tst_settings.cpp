@@ -440,7 +440,7 @@ private slots:
         const auto& text = d.pasteAsEditor(false);
         const auto& picture = d.pasteAsEditor(true);
         QVERIFY(text.list && picture.list);
-        QCOMPARE(text.list->count(), 17);
+        QCOMPARE(text.list->count(), 18);
         QCOMPARE(picture.list->count(), 5);
         QCOMPARE(text.list->item(0)->data(Qt::UserRole).toString(), QStringLiteral("upper"));
         QVERIFY(d.config().pasteAsText.isEmpty()); // untouched: the built-in list

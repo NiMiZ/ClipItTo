@@ -6,6 +6,7 @@ the real clipboard where it can. These need a person at the machine. Tick them o
 | Area | What to check | Where |
 |---|---|---|
 | Touch ID (macOS) | turn it on, lock, unlock with a fingerprint, cancel the prompt, *Forgot it…* reset | a Mac with Touch ID |
+| Fingerprint (Linux) | turn it on, lock, unlock with a finger, wrong finger three times, cancel, remove the reader, no enrolled finger, *Forgot it…* reset | a Linux PC with a fingerprint reader and `fprintd` (e.g. a Lenovo laptop) |
 | macOS `.dmg` | first launch (Open Anyway), menu-bar icon, ⌘⌥V shortcut, auto-paste with the Accessibility permission, Keychain prompts after an update, start at login | a Mac |
 | Password name box over a full-screen app | with *After copying a password, ask for a name* on, put an app in full screen (green button), copy a password from a password manager: the box opens over it, takes the typing, Enter / Esc work; leave it: the menu-bar menu (Quit) still works and the box closes after a minute; also with the popup already open. Same on Windows over a full-screen game / video and on GNOME Wayland | macOS 14 and 15, Windows, GNOME |
 | Windows Hello | turn it on, unlock with face/fingerprint/PIN, cancel, *Forgot it…* reset | Windows with Hello set up |

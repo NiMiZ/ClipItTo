@@ -32,7 +32,7 @@ into `~/.local` without root (needs `~/.local/bin` on `PATH`):
 
 ```bash
 cmake --preset deb && cmake --build --preset deb
-(cd build/deb && cpack) && sudo apt install ./build/deb/clipitto_1.0.0_amd64.deb
+(cd build/deb && cpack) && sudo apt install ./build/deb/clipitto_1.1.0_amd64.deb
 
 cmake --preset release -DCMAKE_INSTALL_PREFIX=$HOME/.local
 cmake --build --preset release && cmake --install build/release && clipitto-setup
@@ -53,7 +53,7 @@ through D-Bus (`io.github.nimiz.ClipItTo`, see [the interface](../src/ipc/io.git
 Search benchmark: `build/debug/tests/bench_search`.
 
 A build that is not a release (any commit but a `vX.Y.Z` tag) shows its commit after the version, in Settings and
-in the *Check this installation* report: `ClipItTo 1.0.0 (build 1a2b3c4)`, so a test build is not mistaken for the
+in the *Check this installation* report: `ClipItTo 1.1.0 (build 1a2b3c4)`, so a test build is not mistaken for the
 installed release. The version itself, which the update check compares, does not change. Set it by hand with
 `-DCLIPITTO_BUILD_ID=...` (empty for none); see [cmake/BuildId.cmake](../cmake/BuildId.cmake). The commit is read at build
 time, so committing or switching branches does not make CMake configure again; only one small generated file is

@@ -36,7 +36,7 @@ private slots:
         QCOMPARE(text.at(text.size() - 3).id, QStringLiteral("rich")); // offered only for a copy that has a formatted version
         QCOMPARE(text.at(text.size() - 2).id, QStringLiteral("number")); // offered only for a copy that is a number
         QCOMPARE(text.last().id, QStringLiteral("once")); // Paste once, a toggle
-        QCOMPARE(text.size(), 17);
+        QCOMPARE(text.size(), 18);
         QCOMPARE(pictureItems().size(), 5);
         QCOMPARE(pictureItems().last().id, QStringLiteral("once"));
     }

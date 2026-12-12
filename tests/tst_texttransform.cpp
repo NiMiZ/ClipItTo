@@ -117,10 +117,34 @@ private slots:
         QCOMPARE(layouts().size(), 3);
     }
 
+    void cleanLinkDropsTrackingOnly()
+    {
+        const auto clean = [](const QString& text) { return apply(Kind::CleanLink, text); };
+        QCOMPARE(clean(QStringLiteral("https://example.com/a?utm_source=x&id=7&fbclid=abc#top")).value(),
+                 QStringLiteral("https://example.com/a?id=7#top")); // order and #fragment stay
+        QCOMPARE(clean(QStringLiteral("  https://example.com/?utm_medium=m&gclid=1\n")).value(), QStringLiteral("https://example.com/"));
+        QCOMPARE(clean(QStringLiteral("https://example.com/p?q=a%20b&UTM_Campaign=z")).value(), QStringLiteral("https://example.com/p?q=a%20b"));
+        // "si" is tracking on YouTube and Spotify only.
+        QCOMPARE(clean(QStringLiteral("https://youtu.be/abc?si=xyz&t=5")).value(), QStringLiteral("https://youtu.be/abc?t=5"));
+        QCOMPARE(clean(QStringLiteral("https://example.com/?si=keep")).has_value(), false);
+    }
+
+    void cleanLinkSaysWhyItCannot()
+    {
+        QString why;
+        QVERIFY(!apply(Kind::CleanLink, QStringLiteral("https://example.com/a?id=7"), &why));
+        QVERIFY(!why.isEmpty());
+        why.clear();
+        QVERIFY(!apply(Kind::CleanLink, QStringLiteral("not a link utm_source=1"), &why));
+        QVERIFY(!why.isEmpty());
+        QVERIFY(!apply(Kind::CleanLink, QStringLiteral("https://example.com/?utm_source=1 and more"), &why)); // text, not a link
+        QVERIFY(!apply(Kind::CleanLink, QStringLiteral("ftp://example.com/?utm_source=1"), &why));
+    }
+
     void everyTransformHasAMnemonicLabel()
     {
         const auto list = all();
-        QCOMPARE(list.size(), 12);
+        QCOMPARE(list.size(), 13);
         QSet<QChar> keys;
         for (const Info& i : list) {
             const int at = i.label.indexOf(QLatin1Char('&'));

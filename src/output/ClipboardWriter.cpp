@@ -10,8 +10,11 @@
 #include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QImage>
+#include <QMetaType>
 #include <QMimeData>
+#include <QVariant>
 
+#include <future>
 #include <utility>
 
 namespace clipitto {
@@ -51,6 +54,42 @@ QImage clipboardPicture(QClipboard* clipboard)
     return image;
 }
 
+
+#if defined(_WIN32) || defined(__APPLE__)
+// A picture for the clipboard whose pixels are decoded elsewhere (a worker thread): the image form is handed out when a
+// program asks for it, so putting the picture on the clipboard does not wait for the decoding. The extra formats (the
+// PNG bytes) are set on it as usual.
+class PictureData : public QMimeData {
+public:
+    explicit PictureData(std::shared_future<QImage> image) : m_image(std::move(image)) {}
+
+    QStringList formats() const override
+    {
+        QStringList all = QMimeData::formats();
+        if (!all.contains(imageFormat())) {
+            all.prepend(imageFormat());
+        }
+        return all;
+    }
+    bool hasFormat(const QString& mimeType) const override
+    {
+        return mimeType == imageFormat() || QMimeData::hasFormat(mimeType);
+    }
+
+protected:
+    QVariant retrieveData(const QString& mimeType, QMetaType type) const override
+    {
+        if (mimeType == imageFormat()) {
+            return m_image.get(); // a QImage, waited for if the worker is not done yet
+        }
+        return QMimeData::retrieveData(mimeType, type);
+    }
+
+private:
+    static QString imageFormat() { return QStringLiteral("application/x-qt-image"); }
+    std::shared_future<QImage> m_image;
+};
+#endif
 } // namespace
 
 ClipboardWriter::ClipboardWriter(QClipboard* clipboard, ClipFilter& filter, DesktopIntegration* integration)
@@ -63,7 +102,17 @@ ClipboardWriter::ClipboardWriter(QClipboard* clipboard, ClipFilter& filter, Desk
 void ClipboardWriter::setImage(const QByteArray& png, const QString& pixelHash, bool once)
 {
     m_filter.noteOwnImage(pixelHash, once);
-    m_pendingImage = once ? pictureHash(QImage::fromData(png, "PNG")) : QByteArray();
+    // The pixels are decoded on a worker thread, not here: a large picture takes long enough to be felt on this one.
+    // Linux serves the stored PNG as it is, so it decodes only to tell a Paste once picture apart later.
+    std::shared_future<QImage> decoded;
+#if defined(__linux__)
+    if (once)
+#endif
+    {
+        decoded = std::async(std::launch::async, [png] { return QImage::fromData(png, "PNG"); }).share();
+    }
+    m_pendingImage = once ? std::async(std::launch::async, [decoded] { return pictureHash(decoded.get()); }).share()
+                          : std::shared_future<QByteArray>();
     if (once) {
         m_filter.ownPasswordDone(); // a password paste still waiting is no longer what the clipboard holds
     }
@@ -71,18 +120,20 @@ void ClipboardWriter::setImage(const QByteArray& png, const QString& pixelHash, 
         m_integration->setClipboardImage(png);
         return;
     }
+#if defined(_WIN32) || defined(__APPLE__)
+    // The bitmap form (CF_DIB / CF_DIBV5 on Windows, TIFF on macOS) for the many apps that only take that is made from
+    // the decoded picture when one asks for it; the standard "PNG" format keeps transparency for those that read it.
+    auto* data = new PictureData(decoded);
+#else
     auto* data = new QMimeData;
+#endif
 #if defined(_WIN32)
-    // A bitmap (CF_DIB / CF_DIBV5) for the many apps that only take that, and the standard
-    // "PNG" format, which keeps transparency for those that read it (Office, browsers).
-    data->setImageData(QImage::fromData(png, "PNG"));
     data->setData(QStringLiteral("application/x-qt-windows-mime;value=\"PNG\""), png);
 #elif defined(__linux__)
     // X11 and Wayland apps ask for image/png: the stored bytes serve as they are, nothing to decode.
     data->setData(QStringLiteral("image/png"), png);
 #elif defined(__APPLE__)
     // Qt offers the picture to Cocoa as TIFF and PNG (public.tiff, public.png).
-    data->setImageData(QImage::fromData(png, "PNG"));
     data->setData(QStringLiteral("image/png"), png);
 #else
 #error "unsupported platform"
@@ -92,7 +143,7 @@ void ClipboardWriter::setImage(const QByteArray& png, const QString& pixelHash, 
 
 void ClipboardWriter::setText(const QString& text)
 {
-    m_pendingImage.clear();
+    m_pendingImage = {};
     m_filter.ownImageDone();
     m_filter.noteOwnWrite(text);
     if (m_integration && m_integration->isAvailable()) {
@@ -104,7 +155,7 @@ void ClipboardWriter::setText(const QString& text)
 
 void ClipboardWriter::setRich(const QString& text, const QString& html)
 {
-    m_pendingImage.clear();
+    m_pendingImage = {};
     m_filter.ownImageDone();
     m_filter.noteOwnWrite(text);
     auto* data = new QMimeData;
@@ -115,7 +166,7 @@ void ClipboardWriter::setRich(const QString& text, const QString& html)
 
 ClipboardWriter::ClearResult ClipboardWriter::clearPasted()
 {
-    if (!m_pendingImage.isEmpty()) {
+    if (m_pendingImage.valid()) {
         return clearPastedImage();
     }
     // A newer copy the capture has seen ends the wait (ClipFilter forgets the password then).
@@ -155,7 +206,7 @@ ClipboardWriter::ClearResult ClipboardWriter::clearPasted()
 ClipboardWriter::ClearResult ClipboardWriter::clearAll()
 {
     // Nothing may be waiting to clear "later" any more, and no late echo of a paste of ours may be taken for a copy.
-    m_pendingImage.clear();
+    m_pendingImage = {};
     m_macChangeCount = -1;
     m_filter.ownPasswordDone();
     m_filter.ownImageDone();
@@ -182,11 +233,12 @@ ClipboardWriter::ClearResult ClipboardWriter::clearAll()
 
 ClipboardWriter::ClearResult ClipboardWriter::clearPastedImage()
 {
-    const QByteArray pasted = std::exchange(m_pendingImage, QByteArray());
+    const std::shared_future<QByteArray> pastedHash = std::exchange(m_pendingImage, {});
     // A newer copy the capture has seen ends the wait (ClipFilter forgets the picture then).
     if (!m_filter.ownImagePending()) {
         return ClearResult::NothingPending;
     }
+    const QByteArray pasted = pastedHash.valid() ? pastedHash.get() : QByteArray();
     ClearResult result = ClearResult::Cleared;
     if (m_integration && m_integration->isAvailable()) {
         m_integration->setClipboard(QString()); // cannot be read back: the capture's check above is all there is
@@ -204,7 +256,7 @@ ClipboardWriter::ClearResult ClipboardWriter::clearPastedImage()
 
 void ClipboardWriter::setPassword(const QString& text)
 {
-    m_pendingImage.clear();
+    m_pendingImage = {};
     m_filter.ownImageDone();
     m_filter.noteOwnPassword(text);
     m_macChangeCount = -1;

@@ -23,6 +23,7 @@ enum class Kind {
     UrlDecode,
     Base64Encode,
     Base64Decode,
+    CleanLink, // a copied web link without its tracking parameters (utm_*, fbclid, gclid ...)
 };
 
 struct Info {

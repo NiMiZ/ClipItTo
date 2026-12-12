@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringDecoder>
 #include <QUrl>
 
@@ -44,6 +45,61 @@ QString title(const QString& text)
     return out;
 }
 
+// Whether a query parameter only tells the site where the visitor came from. `host` is the link's, lower case: a few
+// parameters (the share id "si" of YouTube and Spotify) are tracking only there.
+bool isTrackingParameter(const QString& rawName, const QString& host)
+{
+    const QString name = QUrl::fromPercentEncoding(rawName.toUtf8()).toLower();
+    if (name.startsWith(QLatin1String("utm_")) || name.startsWith(QLatin1String("pk_")) || name.startsWith(QLatin1String("hsa_"))) {
+        return true;
+    }
+    static const QSet<QString> always = {
+        QStringLiteral("fbclid"), QStringLiteral("gclid"), QStringLiteral("gclsrc"), QStringLiteral("dclid"),
+        QStringLiteral("gbraid"), QStringLiteral("wbraid"), QStringLiteral("msclkid"), QStringLiteral("yclid"),
+        QStringLiteral("twclid"), QStringLiteral("ttclid"), QStringLiteral("li_fat_id"), QStringLiteral("igshid"),
+        QStringLiteral("igsh"), QStringLiteral("mc_eid"), QStringLiteral("mc_cid"), QStringLiteral("mkt_tok"),
+        QStringLiteral("vero_id"), QStringLiteral("wickedid"), QStringLiteral("_ga"), QStringLiteral("_gl"),
+        QStringLiteral("srsltid"), QStringLiteral("oly_enc_id"), QStringLiteral("oly_anon_id"), QStringLiteral("s_cid"),
+    };
+    if (always.contains(name)) {
+        return true;
+    }
+    return name == QLatin1String("si")
+        && (host == QLatin1String("youtu.be") || host.endsWith(QLatin1String("youtube.com"))
+            || host.endsWith(QLatin1String("spotify.com")));
+}
+
+// `link` (one http or https address, no spaces) without its tracking parameters, the rest of it exactly as it was
+// (order, encoding, the #fragment); nullopt when it is not such an address.
+std::optional<QString> withoutTracking(const QString& link)
+{
+    if (link.isEmpty() || !(link.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)
+                            || link.startsWith(QLatin1String("https://"), Qt::CaseInsensitive))) {
+        return std::nullopt;
+    }
+    for (const QChar c : link) {
+        if (c.isSpace()) {
+            return std::nullopt;
+        }
+    }
+    const qsizetype hash = link.indexOf(QLatin1Char('#'));
+    const QString fragment = hash >= 0 ? link.mid(hash) : QString();
+    const QString rest = hash >= 0 ? link.left(hash) : link;
+    const qsizetype question = rest.indexOf(QLatin1Char('?'));
+    if (question < 0) {
+        return link;
+    }
+    const QString base = rest.left(question);
+    const QString host = QUrl(base).host().toLower();
+    QStringList kept;
+    for (const QString& part : rest.mid(question + 1).split(QLatin1Char('&'), Qt::SkipEmptyParts)) {
+        if (!isTrackingParameter(part.section(QLatin1Char('='), 0, 0), host)) {
+            kept.append(part);
+        }
+    }
+    return base + (kept.isEmpty() ? QString() : QLatin1Char('?') + kept.join(QLatin1Char('&'))) + fragment;
+}
+
 } // namespace
 
 QList<Info> all()
@@ -61,6 +117,7 @@ QList<Info> all()
         {Kind::UrlDecode, QStringLiteral("url_decode"), t("URL-&decode")},
         {Kind::Base64Encode, QStringLiteral("base64_encode"), t("&Base64-encode")},
         {Kind::Base64Decode, QStringLiteral("base64_decode"), t("Base64-de&code")},
+        {Kind::CleanLink, QStringLiteral("clean_link"), t("Clean lin&k")},
     };
 }
 
@@ -110,6 +167,17 @@ std::optional<QString> apply(Kind kind, const QString& text, QString* why)
     }
     case Kind::Base64Encode:
         return QString::fromLatin1(text.toUtf8().toBase64());
+    case Kind::CleanLink: {
+        const QString link = text.trimmed();
+        const std::optional<QString> clean = withoutTracking(link);
+        if (!clean) {
+            return fail(why, t("Not a web link."));
+        }
+        if (*clean == link) {
+            return fail(why, t("No tracking found in the link."));
+        }
+        return clean;
+    }
     case Kind::Base64Decode: {
         const auto decoded = QByteArray::fromBase64Encoding(text.trimmed().toUtf8(), QByteArray::AbortOnBase64DecodingErrors);
         if (!decoded) {

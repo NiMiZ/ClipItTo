@@ -1,6 +1,9 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
+
+#include <future>
 
 class QClipboard;
 
@@ -57,7 +60,8 @@ private:
     ClipFilter& m_filter;
     DesktopIntegration* m_integration;
     ClearResult clearPastedImage();
-    QByteArray m_pendingImage; // hash of the pixels of a pasted Paste once picture; empty = none
+    // The hash of the pixels of a pasted Paste once picture, made on a worker thread; not valid = none.
+    std::shared_future<QByteArray> m_pendingImage;
     long m_macChangeCount = -1; // the pasteboard's change count after our password paste (macOS), -1 = none
 };
 
