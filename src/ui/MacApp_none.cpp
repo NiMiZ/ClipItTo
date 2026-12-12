@@ -7,5 +7,6 @@ void bringAppToFront() {}
 bool secondaryClickHeld() { return false; }
 void showOverFullScreen(QWidget*) {}
 void makeKeyWindow(QWidget*) {}
+void returnFocusIfNoWindow() {}
 
 } // namespace clipitto::ui

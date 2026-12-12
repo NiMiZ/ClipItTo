@@ -8,6 +8,7 @@
 #include "MacApp.h"
 #include "Paths.h"
 #include "PopupWindow.h"
+#include "SyntheticPaste.h"
 #include "KeyStore.h"
 #include "SystemKeyStore.h"
 #include "TranslateCheck.h"
@@ -221,6 +222,8 @@ int main(int argc, char* argv[])
     trayMenu.addAction(QObject::tr("Quit ClipItTo"),&app, &QCoreApplication::quit);
 #ifndef Q_OS_MACOS
     tray.setContextMenu(&trayMenu);
+#else
+    QObject::connect(&trayMenu, &QMenu::aboutToHide, &tray, [] { clipitto::ui::returnFocusIfNoWindow(); });
 #endif
     const auto updateTooltip = [&] {
         QString tip = hotkey.isRegistered() ? QStringLiteral("ClipItTo (%1)").arg(hotkey.shortcut())
@@ -242,6 +245,10 @@ int main(int argc, char* argv[])
                          // shows it here, and a left click opens the popup as on the other platforms.
                          // Qt reports Unknown when the click came without a mouse event (macOS 27).
                          if (reason == QSystemTrayIcon::Context || clipitto::ui::secondaryClickHeld()) {
+                             // A menu of an app that is not active stays open on a click elsewhere. The paste
+                             // target is noted first: after this the app in front is ClipItTo.
+                             clipitto::rememberPasteTarget();
+                             clipitto::ui::bringAppToFront();
                              trayMenu.popup(QCursor::pos());
                              return;
                          }

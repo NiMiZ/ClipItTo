@@ -216,6 +216,8 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     , m_namePrompt(defaultNamePrompt())
 {
     setWindowTitle(QStringLiteral("ClipItTo"));
+    // macOS would hide a tool window whenever the app loses focus, "close when focus is lost" off too.
+    setAttribute(Qt::WA_MacAlwaysShowToolWindow);
     resize(560, 480);
 
     m_moveEnd = new QTimer(this);
@@ -571,8 +573,8 @@ void PopupWindow::showPopup(const QString& activationToken)
         // Lets Qt's Wayland plugin activate us with the compositor-issued xdg-activation token.
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
     }
-    show();
     showOverFullScreen(this); // macOS: in the user's Space, also over a full-screen app
+    show();
     // The view had no size while hidden, so scrolling then did not stick; once laid out it
     // had scrolled to the selected Recent copy and hid the Groups row above it.
     m_view->keepTopVisible();
@@ -2511,6 +2513,7 @@ void PopupWindow::showEvent(QShowEvent* event)
 void PopupWindow::hideEvent(QHideEvent* event)
 {
     QWidget::hideEvent(event);
+    returnFocusIfNoWindow(); // macOS: typing goes back to the app the user came from
     m_fileThumbnails->clear(); // nothing of the files stays in memory while the popup is closed
     // Nothing of a password stays on screen or in the search box once closed.
     m_revealTimer->stop();

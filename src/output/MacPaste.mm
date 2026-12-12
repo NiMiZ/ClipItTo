@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <Carbon/Carbon.h>
 
 #include "MacPaste.h"
 
@@ -13,13 +14,47 @@ namespace {
 
 NSRunningApplication* g_target = nil; // where the paste goes
 
-constexpr CGKeyCode kKeyV = 9; // kVK_ANSI_V: the key's position, whatever the layout
+constexpr CGKeyCode kKeyV = 9; // kVK_ANSI_V, where QWERTY has V
+
+// The key that types "v" with ⌘ held in the layout in use. It is not the same key everywhere: Dvorak
+// has V elsewhere, while "Dvorak - QWERTY ⌘" and the non-Latin layouts keep it where QWERTY does.
+CGKeyCode pasteKeyCode()
+{
+    TISInputSourceRef input = TISCopyCurrentKeyboardLayoutInputSource();
+    if (!input) {
+        return kKeyV;
+    }
+    CGKeyCode found = kKeyV;
+    if (CFDataRef data = static_cast<CFDataRef>(TISGetInputSourceProperty(input, kTISPropertyUnicodeKeyLayoutData))) {
+        const UCKeyboardLayout* layout = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(data));
+        const auto typesV = [layout](CGKeyCode code) {
+            UInt32 dead = 0;
+            UniChar chars[4] = {};
+            UniCharCount length = 0;
+            return UCKeyTranslate(layout, code, kUCKeyActionDown, cmdKey >> 8, LMGetKbdType(),
+                                  kUCKeyTranslateNoDeadKeysMask, &dead, 4, &length, chars)
+                    == noErr
+                && length == 1 && (chars[0] == 'v' || chars[0] == 'V');
+        };
+        if (!typesV(kKeyV)) {
+            for (CGKeyCode code = 0; code <= 50; ++code) { // the character keys
+                if (typesV(code)) {
+                    found = code;
+                    break;
+                }
+            }
+        }
+    }
+    CFRelease(input);
+    return found;
+}
 
 void pressCommandV()
 {
+    const CGKeyCode key = pasteKeyCode();
     CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
     for (const bool down : {true, false}) {
-        CGEventRef event = CGEventCreateKeyboardEvent(source, kKeyV, down);
+        CGEventRef event = CGEventCreateKeyboardEvent(source, key, down);
         CGEventSetFlags(event, kCGEventFlagMaskCommand);
         CGEventPost(kCGHIDEventTap, event);
         CFRelease(event);

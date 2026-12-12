@@ -100,6 +100,8 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 - **17.** Paste once. **18.** Auto-forget by age and by pattern. **20.** Panic key.
 - **22.** Show similar copies. **29.** Snapshots ([design](snapshots-design.md)).
 - **28.** Receive a picture or text from a phone.
+- macOS: focus after closing, dialogs over full-screen apps, Finder file copies, paste on layouts that move V (1.2.1; still
+  to be checked on a Mac, see [untested.md](untested.md)). The global shortcut goes by the QWERTY key position.
 - **31.** *Check this installation*.
 - Paste as another keyboard layout (Hebrew, Russian, Greek), offline translation, password ignore rules, password copies
   lock with the screen, keyring prompts explained.
