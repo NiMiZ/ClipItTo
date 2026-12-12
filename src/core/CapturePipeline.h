@@ -7,6 +7,8 @@
 #include <QElapsedTimer>
 #include <QObject>
 
+#include <functional>
+
 namespace clipitto {
 
 class PasswordVault;
@@ -51,6 +53,10 @@ public:
     }
     // Keep the HTML of a copy that has formatting next to its text (keep_formatting).
     void setKeepFormatting(bool on);
+
+    // "Ignore while gaming": asked when a copy arrives; while it says true, ordinary copies and pictures are not
+    // recorded. Password copies are handled as usual. Null: never held.
+    void setHold(std::function<bool()> hold) { m_hold = std::move(hold); }
 
     // Auto grouping (auto_group, off by default): a new plain text copy that matches what was learned from the
     // user's groups is filed in the best matching group, off the GUI thread (AutoGroup.h). Never for password
@@ -124,6 +130,7 @@ private:
     bool m_autoGroup = false;
     int m_autoPending = 0;
     QString m_passwordGroup;
+    std::function<bool()> m_hold;
 };
 
 } // namespace clipitto

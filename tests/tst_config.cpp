@@ -261,6 +261,16 @@ private slots:
         QCOMPARE(more.size(), 1);
     }
 
+    void ignoreWhileGamingDefaultsOnAndRoundTrips()
+    {
+        QStringList warnings;
+        QVERIFY(Config::fromToml("", &warnings).ignoreWhileGaming); // default on
+        Config off;
+        off.ignoreWhileGaming = false;
+        QVERIFY(!Config::fromToml(off.toToml(), &warnings).ignoreWhileGaming);
+        QVERIFY(warnings.isEmpty());
+    }
+
     void lockOnScreenLockRoundTripsAndWarnsOnABadValue()
     {
         QStringList warnings;

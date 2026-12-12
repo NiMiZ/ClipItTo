@@ -29,6 +29,29 @@ class TestPipeline : public QObject {
     Q_OBJECT
 
 private slots:
+    void whileHeldOnlyPasswordCopiesAreRecorded()
+    {
+        TestDb t;
+        CapturePipeline p(*t.repo, 100, 4096);
+        clipitto::PasswordVault vault;
+        vault.load(clipitto::PasswordVault::create("master", {64, 1}));
+        vault.setMatchKey(QByteArray(32, 'm'));
+        p.setPasswords(&vault, true, QString());
+        bool held = true;
+        p.setHold([&held] { return held; });
+
+        p.process(QStringLiteral("gg wp"), {QStringLiteral("text/plain")});
+        QCOMPARE(t.repo->count(), 0); // an ordinary copy during a game is not recorded
+
+        p.process(QStringLiteral("hunter2"),
+                  {QStringLiteral("text/plain"), QStringLiteral("x-kde-passwordManagerHint")});
+        QCOMPARE(t.repo->countSecrets(), 1); // a password manager's copy is kept as always
+
+        held = false;
+        p.process(QStringLiteral("after the game"), {QStringLiteral("text/plain")});
+        QCOMPARE(t.repo->recent(10, false).front().content, QStringLiteral("after the game"));
+    }
+
     void keepsTheFormattedVersionOnlyWhenItHasFormatting()
     {
         TestDb t;

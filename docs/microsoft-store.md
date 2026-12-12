@@ -3,8 +3,8 @@
 For the maintainer. Back to the [README](../README.md) · [releasing](releasing.md).
 
 **Why:** Microsoft signs the packages it publishes, so the Store listing shows a publisher and Windows does not say "Unknown
-publisher". This is a spike: everything below is written and partly checked, but **no Store submission was made and no
-package was installed on a PC** (see [What was and was not checked](#what-was-and-was-not-checked)).
+publisher". ClipItTo is now published in the Store (version 0.19.0 was installed from it). Parts of this page date from
+before that (see [What was and was not checked](#what-was-and-was-not-checked)).
 
 The Store build is the same program as the installer build, wrapped as an **MSIX** package that runs as a *full-trust desktop
 app* (the "desktop bridge"): `clipitto-daemon.exe` is the app, the CLI `clipitto.exe` comes along, and the files are the very
@@ -215,6 +215,10 @@ fetch them from here and list the risks from what ClipItTo does, not from a poli
 
 ## What was and was not checked
 
+Since this was written the package has passed certification, is in the Store, and CI builds it for every release. What
+follows is what had been checked before the first submission; the behaviour of the installed package is on
+[untested.md](untested.md) until someone has gone through it.
+
 Checked (on the Windows PC of the development machine, from WSL, with a stand-in staged folder of two dummy `.exe` files, not a real build):
 - `scripts/make-msix.ps1` runs; the manifest passes MakeAppx's schema validation (it found and I fixed two errors: `--` inside an XML comment and the
   `ExecutionAlias` element's namespace); `makepri` writes `resources.pri` from the Assets; `makeappx pack` makes the package; `-TestSign`
@@ -231,5 +235,3 @@ Checked (on the Windows PC of the development machine, from WSL, with a stand-in
 - The startup task actually starting the daemon at sign-in (and `Enabled="true"` behavior; Windows may need the app to have run once);
   the `clipitto` alias working in a terminal with its console output.
 - The Windows Firewall prompt for Receive from phone, and a phone reaching the listener from the packaged app.
-- Whether Partner Center accepts the package, the capability justification, and certification passing (policy risks above).
-- The CI step itself (written, not run); the `windows-2022` runner's SDK has `makeappx`, `makepri` and `signtool` (normally installed under `Windows Kits\10\bin`).

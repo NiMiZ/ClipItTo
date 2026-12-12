@@ -168,6 +168,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     , m_ocrLanguages(new QLineEdit(this))
     , m_indexPictures(new QCheckBox(tr("Search inside pictures"), this))
     , m_keepFormatting(new QCheckBox(tr("Keep formatting of copied text"), this))
+    , m_ignoreWhileGaming(new QCheckBox(tr("Don't record copies while a game is running"), this))
     , m_debugLog(new QCheckBox(tr("Write a diagnostic log (for troubleshooting)"), this))
     , m_lines(new QSpinBox(this))
     , m_favorites(new QSpinBox(this))
@@ -324,6 +325,19 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                              "history file, so they are encrypted with it. Copies marked by a "
                                              "password manager never keep any.")));
     keptForm->addRow(QString(), m_keepFormatting);
+    m_ignoreWhileGaming->setChecked(config.ignoreWhileGaming);
+#ifdef Q_OS_WIN
+    m_ignoreWhileGaming->setToolTip(QStringLiteral("<p>%1</p>")
+                                        .arg(tr("While a game is running, copies are not added to the history: a full-screen "
+                                                "game or application, or a game that zNiM reports. Passwords and pasting from "
+                                                "the history keep working. The tray icon's tooltip says when this is the case.")));
+#else
+    m_ignoreWhileGaming->setText(tr("Don't record copies while a game is running (Windows only)"));
+    m_ignoreWhileGaming->setEnabled(false);
+    m_ignoreWhileGaming->setToolTip(
+        QStringLiteral("<p>%1</p>").arg(tr("ClipItTo can tell that a game is running on Windows only; here every copy is recorded.")));
+#endif
+    keptForm->addRow(QString(), m_ignoreWhileGaming);
     m_debugLog->setChecked(config.debugLog);
     m_debugLog->setToolTip(
         QStringLiteral("<p>%1</p><p>%2</p>")
@@ -1827,6 +1841,7 @@ Config SettingsDialog::config() const
     c.ocrLanguages = m_ocrLanguages->text().trimmed();
     c.indexPictures = m_indexPictures->isChecked();
     c.keepFormatting = m_keepFormatting->isChecked();
+    c.ignoreWhileGaming = m_ignoreWhileGaming->isChecked();
     c.autoGroup = m_autoGroup->isChecked();
     c.debugLog = m_debugLog->isChecked();
     c.updateCheckAuto = m_updateAuto->isChecked();

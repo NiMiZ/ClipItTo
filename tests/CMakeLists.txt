@@ -24,6 +24,7 @@ if(WIN32)
     clipitto_add_test(tst_nativeclipboard clipitto_capture) # needs CLIPITTO_TEST_REAL_CLIPBOARD=1
 endif()
 clipitto_add_test(tst_daemon clipitto_daemon_lib)
+clipitto_add_test(tst_gamewatcher clipitto_daemon_lib)
 if(UNIX)
     target_compile_definitions(tst_daemon PRIVATE CLIPITTO_FAKE_GSETTINGS="${CMAKE_CURRENT_SOURCE_DIR}/fakebin/gsettings")
 endif()

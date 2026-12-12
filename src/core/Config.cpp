@@ -461,6 +461,7 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.optionalHotkey("panic_hotkey", config.panicHotkey);
     r.autoForget("auto_forget", config.autoForget);
     r.boolean("lock_on_screen_lock", config.lockOnScreenLock);
+    r.boolean("ignore_while_gaming", config.ignoreWhileGaming);
     r.boolean("sync_enabled", config.syncEnabled);
     r.text("sync_folder", config.syncFolder, 1024);
     r.text("sync_device_name", config.syncDeviceName, 64);
@@ -621,6 +622,7 @@ std::vector<Line> lines(const Config& c)
         {"password_search_keyword", tomlString(c.passwordSearchKeyword.toStdString()),
          "typed with a space first, searches passwords"},
         {"lock_on_screen_lock", tomlBool(c.lockOnScreenLock), "lock the passwords when the screen locks or the PC sleeps"},
+        {"ignore_while_gaming", tomlBool(c.ignoreWhileGaming), "Windows: do not record copies while a game is running (passwords and pasting keep working)"},
         {"panic_key", tomlBool(c.panicKey), "the panic shortcut below works: wipes the history, locks the passwords, empties the clipboard, no question"},
         {"panic_hotkey", tomlString(c.panicHotkey.toStdString()), "the panic shortcut, e.g. \"Ctrl+Alt+Shift+Delete\"; empty = none"},
     };

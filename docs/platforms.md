@@ -19,3 +19,8 @@ most reliable option on Wayland (then remove the custom shortcut with `clipitto-
 gsettings --schemadir /usr/share/gnome-shell/extensions/clipitto@nimiz.github.io/schemas \
   set org.gnome.shell.extensions.clipitto toggle-shortcut "['<Control><Alt>v']"
 ```
+
+## Ignore while gaming
+
+The pause while a game is running (see [usage.md](usage.md#ignore-while-gaming)) is Windows only. Linux and macOS have
+no check, record every copy, and Settings says so.

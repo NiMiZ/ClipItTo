@@ -306,6 +306,7 @@ public:
     QCheckBox* passwordsInRecentBox() const { return m_passwordsInRecent; }
     QCheckBox* askNoteBox() const { return m_askNote; }
     QCheckBox* lockOnScreenLockBox() const { return m_lockOnScreenLock; }
+    QCheckBox* ignoreWhileGamingBox() const { return m_ignoreWhileGaming; }
     QSpinBox* unlockMinutesBox() const { return m_unlockMinutes; }
     QSpinBox* clearSecondsBox() const { return m_clearSeconds; }
     QSpinBox* pasteOnceClearSecondsBox() const { return m_pasteOnceClearSeconds; }
@@ -404,6 +405,7 @@ private:
     QLineEdit* m_ocrLanguages;
     QCheckBox* m_indexPictures;
     QCheckBox* m_keepFormatting;
+    QCheckBox* m_ignoreWhileGaming;
     QCheckBox* m_debugLog;
     QPushButton* m_selfTestButton = nullptr;
     QPushButton* m_phoneButton = nullptr;

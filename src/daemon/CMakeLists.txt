@@ -10,6 +10,14 @@ add_library(clipitto_daemon_lib STATIC
     Notify.cpp Notify.h
     TranslateCheck.cpp TranslateCheck.h
 )
+# "Ignore while gaming" (see GameWatcher.h): the full-screen check is Windows only.
+target_sources(clipitto_daemon_lib PRIVATE GameWatcher.cpp GameWatcher.h)
+if(WIN32)
+    target_sources(clipitto_daemon_lib PRIVATE GameWatcher_win.cpp)
+    target_link_libraries(clipitto_daemon_lib PRIVATE Shell32)
+else()
+    target_sources(clipitto_daemon_lib PRIVATE GameWatcher_none.cpp)
+endif()
 target_include_directories(clipitto_daemon_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(clipitto_daemon_lib PUBLIC clipitto_core clipitto_capture clipitto_translate clipitto_output clipitto_ui clipitto_phone Qt6::Concurrent)
 clipitto_set_warnings(clipitto_daemon_lib)

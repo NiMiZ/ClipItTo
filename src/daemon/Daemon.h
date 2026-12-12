@@ -35,6 +35,7 @@
 namespace clipitto {
 
 class CapturePipeline;
+class GameWatcher;
 class SyncService;
 class LoginItem;
 class ClipboardWriter;
@@ -90,6 +91,11 @@ struct DaemonOptions {
     // Screen lock / sleep events for lock_on_screen_lock (ScreenLockWatcher.h). Null: none here, reported as
     // unsupported (main.cpp passes the platform's; tests pass a FakeScreenLockWatcher).
     std::shared_ptr<ScreenLockWatcher> screenLockWatcher;
+    // "Ignore while gaming" (GameWatcher.h). Off unless main.cpp turns it on: tests must not depend on what runs on
+    // the computer. They pass their own probe and server name.
+    bool watchGames = false;
+    std::function<bool()> fullScreenProbe;
+    QString znimServer; // zNiM's status channel; empty: not asked
     int syncPollMs = 0; // how often the sync folder is checked; 0 = the default (a minute). Tests shorten it
     int syncDebounceMs = 3000; // after a change in the folder
     // "Receive from phone": tests shorten the timers and replace the network interfaces (null: this computer's).
@@ -131,6 +137,8 @@ public:
     // (re)applied even when unchanged, so the first save creates it.
     bool applySettings(const Config& config, QString* error = nullptr);
     QVariantMap status() const;
+    // Whether copies are not being recorded now because a game is running (the tray says so).
+    bool gamingPaused() const;
     // Adds platform details (e.g. the Windows hotkey) to status().
     void setStatusValue(const QString& key, const QVariant& value) { m_extraStatus.insert(key, value); }
     void removeStatusValue(const QString& key) { m_extraStatus.remove(key); }
@@ -188,6 +196,7 @@ public:
 
 signals:
     void configReloaded();
+    void gamingPausedChanged(bool paused);
     void encryptionFinished(bool ok, const QString& error); // after a runtime switch
     void shortcutApplied(); // after each GNOME shortcut update, whether or not it worked
     void panicShortcutApplied(); // after each GNOME update of the panic shortcut
@@ -248,6 +257,7 @@ private:
     std::unique_ptr<db::Db> m_db;
     std::unique_ptr<db::Repository> m_repo;
     std::unique_ptr<PasswordKeeper> m_passwords;
+    std::unique_ptr<GameWatcher> m_games; // before the pipeline, which asks it
     std::unique_ptr<CapturePipeline> m_pipeline;
     capture::Selection m_capture;
     std::unique_ptr<ClipboardWriter> m_writer;

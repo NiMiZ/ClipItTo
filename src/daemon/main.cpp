@@ -3,6 +3,7 @@
 #include "AppIcon.h"
 #include "Theme.h"
 #include "Daemon.h"
+#include "GameWatcher.h"
 #include "ScreenLockWatcher.h"
 #include "MacApp.h"
 #include "Paths.h"
@@ -111,6 +112,11 @@ int main(int argc, char* argv[])
     options.keyStore = std::make_shared<clipitto::AnnouncingKeyStore>(
         clipitto::createSystemKeyStore(), QStringLiteral("history"), keyringNotice);
     options.screenLockWatcher = clipitto::createScreenLockWatcher();
+    options.watchGames = true;
+    options.fullScreenProbe = clipitto::fullScreenAppRunning;
+#ifdef Q_OS_WIN
+    options.znimServer = QStringLiteral("zNiM-status-") + qEnvironmentVariable("USERNAME");
+#endif
     options.matchKeyStore = std::make_shared<clipitto::AnnouncingKeyStore>(
         clipitto::createSystemKeyStore(QStringLiteral("password-match-key")), QStringLiteral("passwords"), keyringNotice);
 
@@ -217,11 +223,16 @@ int main(int argc, char* argv[])
     tray.setContextMenu(&trayMenu);
 #endif
     const auto updateTooltip = [&] {
-        tray.setToolTip(hotkey.isRegistered() ? QStringLiteral("ClipItTo (%1)").arg(hotkey.shortcut())
-                                              : QStringLiteral("ClipItTo"));
+        QString tip = hotkey.isRegistered() ? QStringLiteral("ClipItTo (%1)").arg(hotkey.shortcut())
+                                            : QStringLiteral("ClipItTo");
+        if (daemon.gamingPaused()) {
+            tip += QObject::tr(" - not recording while a game runs");
+        }
+        tray.setToolTip(tip);
     };
     updateTooltip();
     QObject::connect(&daemon, &clipitto::Daemon::configReloaded, &tray, updateTooltip);
+    QObject::connect(&daemon, &clipitto::Daemon::gamingPausedChanged, &tray, updateTooltip);
     QObject::connect(&tray, &QSystemTrayIcon::activated, daemon.popup(),
                      [&daemon, &trayMenu](QSystemTrayIcon::ActivationReason reason) {
 #ifdef Q_OS_MACOS
