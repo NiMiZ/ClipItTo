@@ -15,7 +15,8 @@ namespace {
 
 QString uniqueName()
 {
-    return QStringLiteral("clipitto-test-znim-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    // Short: a Unix socket path holds about 100 characters, and the temporary folder on macOS already takes half.
+    return QStringLiteral("cg-") + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
 }
 
 } // namespace
