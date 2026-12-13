@@ -8,6 +8,7 @@ namespace clipitto::ui {
 //
 // ClipItTo lives in the menu bar: no Dock icon, no app menu. The activation policy is set at
 // run time, so it holds for a bare binary as well as for the .app bundle.
+// Also from here on every dialog opens in the user's Space, over a full-screen app too, and comes to the front.
 void makeBackgroundApp();
 // A background app's window doesn't get keyboard focus by itself: bring the app to the front
 // so the popup can be typed into (the previous app is activated again when pasting).
@@ -21,5 +22,8 @@ bool secondaryClickHeld();
 void showOverFullScreen(QWidget* window);
 // Makes the window the key window, so typing, Enter and Esc reach it. Call after bringAppToFront().
 void makeKeyWindow(QWidget* window);
+// After a ClipItTo window closes: with none left, the app the user came from gets the keyboard back (a
+// menu-bar app that stays active swallows what is typed). Deferred, so a window opened next counts.
+void returnFocusIfNoWindow();
 
 } // namespace clipitto::ui

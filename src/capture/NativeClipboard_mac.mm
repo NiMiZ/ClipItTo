@@ -55,6 +55,23 @@ NativeClipboardRead readNativeClipboard(bool readMarkedText)
             return result;
         }
 
+        // Finder also puts the copied files' names as text; their paths are what is recorded, as on
+        // Windows (see QtClipboardBackend::emitFiles). A marked copy keeps its own text.
+        if (!marked) {
+            NSArray* files = [pasteboard readObjectsForClasses:@[ [NSURL class] ]
+                                                       options:@{ NSPasteboardURLReadingFileURLsOnlyKey : @YES }];
+            QStringList paths;
+            for (NSURL* url in files) {
+                if (url.path.length > 0) {
+                    paths << QString::fromNSString(url.path);
+                }
+            }
+            if (!paths.isEmpty()) {
+                result.text = paths.join(QLatin1Char('\n'));
+                return result;
+            }
+        }
+
         NSString* text = [pasteboard stringForType:NSPasteboardTypeString];
         if (text.length > 0) {
             result.text = QString::fromNSString(text);

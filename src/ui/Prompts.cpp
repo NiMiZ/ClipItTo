@@ -271,8 +271,8 @@ NamePrompt defaultNamePrompt()
             dialog.reject();
         });
         giveUp.start(60 * 1000); // the copy keeps its default note
-        dialog.show();
         showOverFullScreen(&dialog); // macOS: in the user's Space, also over a full-screen app
+        dialog.show();
         dialog.raise(); // above the popup, which is on top too
         dialog.activateWindow();
         bringAppToFront(); // macOS: a menu-bar app must activate itself, now that the box exists

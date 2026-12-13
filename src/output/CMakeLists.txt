@@ -20,6 +20,7 @@ if(NOT APPLE)
 endif()
 if(APPLE)
     target_sources(clipitto_output PRIVATE MacPasteboard.mm MacPasteboard.h MacPaste.mm MacPaste.h)
-    target_link_libraries(clipitto_output PRIVATE "-framework AppKit" "-framework ApplicationServices")
+    target_link_libraries(clipitto_output PRIVATE "-framework AppKit" "-framework ApplicationServices"
+                          "-framework Carbon") # the keyboard layout: where V is
     target_compile_options(clipitto_output PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 endif()
