@@ -132,7 +132,7 @@ void CapturePipeline::processImage(const ImageClip& image, const QStringList& mi
         emit rejected(verdict);
         return;
     }
-    if (m_hold && m_hold()) {
+    if (!m_sentByUser && m_hold && m_hold()) {
         qCDebug(lcCapture) << "skipped image: a game is running";
         return;
     }
@@ -244,7 +244,7 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
         emit rejected(verdict);
         return;
     }
-    if (m_hold && m_hold()) {
+    if (!m_sentByUser && m_hold && m_hold()) {
         qCDebug(lcCapture) << "skipped clip: a game is running";
         return;
     }

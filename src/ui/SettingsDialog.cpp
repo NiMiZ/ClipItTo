@@ -329,7 +329,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
 #ifdef Q_OS_WIN
     m_ignoreWhileGaming->setToolTip(QStringLiteral("<p>%1</p>")
                                         .arg(tr("While a game is running, copies are not added to the history: a full-screen "
-                                                "game or application, or a game that zNiM reports. Passwords and pasting from "
+                                                "Direct3D game, or a game that zNiM reports. Passwords and pasting from "
                                                 "the history keep working. The tray icon's tooltip says when this is the case.")));
 #else
     m_ignoreWhileGaming->setText(tr("Don't record copies while a game is running (Windows only)"));

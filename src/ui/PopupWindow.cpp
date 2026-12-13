@@ -68,6 +68,7 @@ bool defaultTextViewer(QWidget* parent, const QString& text, bool offerPaste)
     dialog.setWindowTitle(QStringLiteral("ClipItTo"));
     auto* layout = new QVBoxLayout(&dialog);
     auto* label = new QLabel(text, &dialog);
+    label->setTextFormat(Qt::PlainText); // it can be made from a copy (a translation): never rendered as HTML
     label->setWordWrap(true);
     label->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     label->setMinimumWidth(320);
@@ -626,6 +627,7 @@ void PopupWindow::showMessage(const QString& message)
 
 void PopupWindow::historyChanged()
 {
+    QPixmapCache::clear(); // auto-forget or a sync may have removed pictures: their thumbnails go with them
     if (isBusy()) {
         return;
     }
@@ -1356,12 +1358,9 @@ QPixmap PopupWindow::hoverPicture(qint64 id, qreal ratio)
         return {};
     }
     // The stored thumbnail is 320 pixels; on a high-DPI screen the preview is made from the picture itself, scaled to
-    // 320 logical pixels. A picture that is already smaller shows as it is. Kept in the pixmap cache for the next hover.
-    const QString key = QStringLiteral("clipitto-hover-%1-%2").arg(id).arg(ratio);
+    // 320 logical pixels. A picture that is already smaller shows as it is. Not cached: a deleted picture must not stay
+    // in memory, and a hover is rare enough to read it again.
     QPixmap pixmap;
-    if (QPixmapCache::find(key, &pixmap)) {
-        return pixmap;
-    }
     try {
         const QImage image = QImage::fromData(m_repo.imageData(id), "PNG");
         if (image.isNull()) {
@@ -1378,7 +1377,6 @@ QPixmap PopupWindow::hoverPicture(qint64 id, qreal ratio)
         qCWarning(lcPopup) << "failed to read the picture for the preview:" << e.what();
         return {};
     }
-    QPixmapCache::insert(key, pixmap);
     return pixmap;
 }
 
@@ -2515,6 +2513,7 @@ void PopupWindow::hideEvent(QHideEvent* event)
     QWidget::hideEvent(event);
     returnFocusIfNoWindow(); // macOS: typing goes back to the app the user came from
     m_fileThumbnails->clear(); // nothing of the files stays in memory while the popup is closed
+    QPixmapCache::clear(); // nor of pictures: one pruned while closed must not live on as a thumbnail
     // Nothing of a password stays on screen or in the search box once closed.
     m_revealTimer->stop();
     m_model->clearRevealed();

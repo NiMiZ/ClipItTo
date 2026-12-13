@@ -17,6 +17,16 @@ Q_LOGGING_CATEGORY(lcSearch, "clipitto.search")
 
 namespace clipitto::ui {
 
+namespace {
+
+// A buffer of its own: PasswordVault::wipe() on a shared QString detaches first and zeroes only the new copy.
+QString ownCopy(const QString& text)
+{
+    return text.isEmpty() ? QString() : QString(text.constData(), text.size());
+}
+
+} // namespace
+
 SearchController::SearchController(db::Repository& repo, HistoryModel& model, QObject* parent)
     : QObject(parent)
     , m_repo(repo)
@@ -58,7 +68,7 @@ void SearchController::setPasswordQuery(const QString& query, bool active)
     cancelRegex();
     PasswordVault::wipe(m_passwordQuery);
     m_passwordSearch = active;
-    m_passwordQuery = active ? query : QString();
+    m_passwordQuery = active ? ownCopy(query) : QString();
     if (m_wholeFor != m_passwordQuery) {
         PasswordVault::wipe(m_wholeFor); // the hash was for another text
         m_wholeFor.clear();
@@ -79,11 +89,11 @@ void SearchController::startWholeMatch()
         return;
     }
     m_hashRunning = true;
-    m_passwords->wholePasswordMatch(m_passwordQuery, this, [this, text = m_passwordQuery](QString match) mutable {
+    m_passwords->wholePasswordMatch(m_passwordQuery, this, [this, text = ownCopy(m_passwordQuery)](QString match) mutable {
         m_hashRunning = false;
         if (m_passwordSearch && text == m_passwordQuery) {
             PasswordVault::wipe(m_wholeFor);
-            m_wholeFor = text;
+            m_wholeFor = ownCopy(text);
             m_wholeMatch = std::move(match);
             m_hashAgain = false;
             run(); // the list again, now with the whole-password match
@@ -232,7 +242,7 @@ void SearchController::run(bool synchronous)
                     QString match = m_passwords->vault().match(plain);
                     PasswordVault::wipe(plain);
                     PasswordVault::wipe(m_wholeFor);
-                    m_wholeFor = m_passwordQuery;
+                    m_wholeFor = ownCopy(m_passwordQuery);
                     m_wholeMatch = std::move(match);
                 }
                 if (wholeMatchNeeded && m_wholeFor == m_passwordQuery) {

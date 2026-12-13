@@ -44,6 +44,9 @@ void HistoryView::setHistoryModel(HistoryModel* model)
 {
     m_model = model;
     setModel(model);
+    // A preview of a copy that is being removed (the Delete key, a sync) does not stay on screen.
+    connect(model, &QAbstractItemModel::rowsAboutToBeRemoved, this, [this] { hideImagePreview(); });
+    connect(model, &QAbstractItemModel::modelAboutToBeReset, this, [this] { hideImagePreview(); });
 }
 
 void HistoryView::selectIndex(const QModelIndex& index)

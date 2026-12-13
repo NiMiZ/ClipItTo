@@ -47,7 +47,9 @@ StoreProbe probePipeline(CapturePipeline& pipeline, F&& call)
     const auto c2 = QObject::connect(&pipeline, &CapturePipeline::rejected, &pipeline, [&probe](ClipFilter::Verdict) { probe.rejected = true; });
     const auto c3 = QObject::connect(&pipeline, &CapturePipeline::passwordSkipped, &pipeline, [&probe] { probe.passwordSkipped = true; });
     const auto c4 = QObject::connect(&pipeline, &CapturePipeline::passwordStored, &pipeline, [&probe](qint64, const QString&) { probe.passwordKept = true; });
+    pipeline.setSentByUser(true); // a game running does not stop what comes from the phone
     call();
+    pipeline.setSentByUser(false);
     QObject::disconnect(c1);
     QObject::disconnect(c2);
     QObject::disconnect(c3);

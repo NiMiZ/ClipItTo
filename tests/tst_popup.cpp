@@ -2259,6 +2259,19 @@ private slots:
         QVERIFY(!row.data(Qt::ToolTipRole).isValid());
     }
 
+    void aCopyThatLooksLikeHtmlIsShownAsTextInItsTooltip()
+    {
+        Fixture f;
+        const QString html = QStringLiteral("<img src=\"file://host/share/x.png\">");
+        const qint64 id = f.t.repo->ingest(html).id;
+        QVERIFY(f.show());
+        const QModelIndex row = f.model()->findEntry(id);
+        QVERIFY(row.isValid());
+        const QString tip = row.data(Qt::ToolTipRole).toString();
+        QVERIFY(tip.contains(QLatin1String("x.png"))); // still readable
+        QVERIFY(!tip.contains(QLatin1String("<img")));
+    }
+
     void enterOnALockedPasswordAsksFirst()
     {
         PasswordFixture f;

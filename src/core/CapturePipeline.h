@@ -57,6 +57,8 @@ public:
     // "Ignore while gaming": asked when a copy arrives; while it says true, ordinary copies and pictures are not
     // recorded. Password copies are handled as usual. Null: never held.
     void setHold(std::function<bool()> hold) { m_hold = std::move(hold); }
+    // While on, what is processed was sent by the user on purpose (Receive from phone): the hold does not apply.
+    void setSentByUser(bool on) { m_sentByUser = on; }
 
     // Auto grouping (auto_group, off by default): a new plain text copy that matches what was learned from the
     // user's groups is filed in the best matching group, off the GUI thread (AutoGroup.h). Never for password
@@ -131,6 +133,7 @@ private:
     int m_autoPending = 0;
     QString m_passwordGroup;
     std::function<bool()> m_hold;
+    bool m_sentByUser = false;
 };
 
 } // namespace clipitto

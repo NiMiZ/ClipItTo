@@ -66,6 +66,23 @@ NativeClipboardRead readNativeClipboard(bool readMarkedText)
                     paths << QString::fromNSString(url.path);
                 }
             }
+            // A screenshot or photo app may offer the picture itself next to a temporary file of it: that file is
+            // soon gone, so the picture is what is kept.
+            bool temporary = !paths.isEmpty();
+            for (const QString& path : std::as_const(paths)) {
+                temporary = temporary
+                    && (path.startsWith(QString::fromNSString(NSTemporaryDirectory()))
+                        || path.startsWith(QLatin1String("/var/folders/")) || path.startsWith(QLatin1String("/private/var/folders/"))
+                        || path.startsWith(QLatin1String("/tmp/")) || path.startsWith(QLatin1String("/private/tmp/")));
+            }
+            if (temporary) {
+                const QByteArray png = pictureAsPng(pasteboard);
+                if (!png.isEmpty()) {
+                    result.image = png;
+                    result.imageType = QStringLiteral("image/png");
+                    return result;
+                }
+            }
             if (!paths.isEmpty()) {
                 result.text = paths.join(QLatin1Char('\n'));
                 return result;
