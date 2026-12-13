@@ -10,7 +10,7 @@
 
 namespace clipitto {
 
-// Whether a full-screen program is running, from the system (GameWatcher_win.cpp asks
+// Whether a full-screen Direct3D program is running, from the system (GameWatcher_win.cpp asks
 // SHQueryUserNotificationState). Elsewhere there is no check: always false.
 bool fullScreenAppRunning();
 bool fullScreenCheckSupported();

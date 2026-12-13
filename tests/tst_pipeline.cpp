@@ -47,6 +47,11 @@ private slots:
                   {QStringLiteral("text/plain"), QStringLiteral("x-kde-passwordManagerHint")});
         QCOMPARE(t.repo->countSecrets(), 1); // a password manager's copy is kept as always
 
+        p.setSentByUser(true); // from the phone: kept even during a game
+        p.process(QStringLiteral("from my phone"), {QStringLiteral("text/plain")});
+        QCOMPARE(t.repo->recent(10, false).front().content, QStringLiteral("from my phone"));
+        p.setSentByUser(false);
+
         held = false;
         p.process(QStringLiteral("after the game"), {QStringLiteral("text/plain")});
         QCOMPARE(t.repo->recent(10, false).front().content, QStringLiteral("after the game"));

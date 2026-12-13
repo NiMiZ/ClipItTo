@@ -1,4 +1,4 @@
-// The full-screen check on Windows: what the system itself uses to hold back notifications.
+// The full-screen check on Windows: a program holding the screen through Direct3D.
 #include "GameWatcher.h"
 
 #include <windows.h>
@@ -13,8 +13,9 @@ bool fullScreenAppRunning()
     if (FAILED(SHQueryUserNotificationState(&state))) {
         return false;
     }
-    // A full-screen Direct3D program (a game), or a full-screen application.
-    return state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_BUSY;
+    // Only that: QUNS_BUSY (any full-screen window: a browser on F11, a remote desktop, a video) would silently lose
+    // copies made at work. Borderless-window games are left to zNiM's signal.
+    return state == QUNS_RUNNING_D3D_FULL_SCREEN;
 }
 
 bool fullScreenCheckSupported()

@@ -101,7 +101,7 @@ struct Config {
     // Lock the password vault when the screen locks or the PC sleeps (default on: locking is the safe direction).
     bool lockOnScreenLock = true;
 
-    // Don't record ordinary copies while a game runs (a full-screen program, or zNiM says so). Passwords and pasting
+    // Don't record ordinary copies while a game runs (full-screen Direct3D, or zNiM says so). Passwords and pasting
     // keep working. Windows only.
     bool ignoreWhileGaming = true;
 

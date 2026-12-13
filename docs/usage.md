@@ -427,8 +427,8 @@ While a game is running, ClipItTo does not add ordinary copies to the history (o
 storage › *Don't record copies while a game is running*, `ignore_while_gaming` in the settings file). A game is running
 when either of these says so:
 
-- **Windows** reports a full-screen Direct3D program or a full-screen application (the same check it uses to hold back
-  notifications). A video or a browser in full screen counts too.
+- **Windows** reports a full-screen Direct3D program. Other full-screen windows (a browser on F11, a remote desktop, a
+  video) do not count, and neither does a game in a borderless window: copies are recorded there.
 - **zNiM**, if it is running, names a game it found. This holds for as long as the game runs, also while you have
   switched to another window, unless zNiM is set to count a game only while its window is in front.
 
