@@ -82,11 +82,21 @@ void SearchBar::onTextChanged(const QString& text)
         // Typed, or pasted in one go ("p[] hunter2"): what follows goes out of the line edit.
         m_passwordMode = true;
         m_activePrefix = entered;
-        m_secret = text.mid(entered.size());
+        startSecret();
+        QString rest = text.mid(entered.size());
+        m_secret.append(rest.constData(), rest.size());
+        clipitto::PasswordVault::wipe(rest);
         setAcceptDrops(false);
         showMasked();
         emit passwordQueryChanged(m_secret, true);
     }
+}
+
+void SearchBar::startSecret()
+{
+    // Room up front: a buffer that grows leaves its old, unwiped copy behind.
+    clipitto::PasswordVault::wipe(m_secret);
+    m_secret.reserve(1024);
 }
 
 void SearchBar::showMasked()
@@ -104,7 +114,7 @@ void SearchBar::appendSecret(const QString& typed)
     if (clean.isEmpty()) {
         return;
     }
-    m_secret += clean;
+    m_secret.append(clean.constData(), clean.size());
     clipitto::PasswordVault::wipe(clean);
     showMasked();
     emit passwordQueryChanged(m_secret, true);
@@ -149,7 +159,7 @@ void SearchBar::keyPressEvent(QKeyEvent* event)
         if (const QString entered = matchPrefix(combined); !entered.isEmpty()) {
             m_passwordMode = true;
             m_activePrefix = entered;
-            m_secret.clear();
+            startSecret();
             setAcceptDrops(false);
             m_updating = true;
             setText(m_activePrefix);
@@ -172,6 +182,7 @@ void SearchBar::keyPressEvent(QKeyEvent* event)
             if (m_secret.isEmpty()) {
                 leavePasswordMode(); // back to "p[]" / "pw:", a normal search
             } else {
+                m_secret[m_secret.size() - 1] = QChar(); // what is erased does not stay behind in the buffer
                 m_secret.chop(1);
                 showMasked();
                 emit passwordQueryChanged(m_secret, true);
