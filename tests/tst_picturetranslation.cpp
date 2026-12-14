@@ -634,9 +634,13 @@ private slots:
         Rig r;
         r.ocr->answer = hebrew("מכשול בדרך");
         const qint64 pic = r.copyPicture(10);
-        QTRY_COMPARE_WITH_TIMEOUT(int(r.ocr->calls), 1, 5000);
+        // Wait until the text read for the search is stored: storing it refreshes the list, which would drop a selection
+        // made before.
+        QTRY_VERIFY_WITH_TIMEOUT(!r.repo().search(hebrew("מכשול")).empty(), 5000);
         QVERIFY(r.show());
+        QTest::qWait(100);
         r.select(pic);
+        QVERIFY(r.popup()->view()->currentIndex().isValid());
         QSignalSpy pasted(r.popup(), &PopupWindow::textActivated);
         r.popup()->previewTranslation();
         QTRY_COMPARE_WITH_TIMEOUT(r.quiet.size(), 1, 5000);
@@ -647,7 +651,9 @@ private slots:
         // Paste chosen in that window pastes the translation.
         r.pasteChosen = true;
         QVERIFY(r.show());
+        QTest::qWait(100);
         r.select(pic);
+        QVERIFY(r.popup()->view()->currentIndex().isValid());
         r.popup()->previewTranslation();
         QTRY_COMPARE_WITH_TIMEOUT(pasted.size(), 1, 5000);
         QCOMPARE(pasted.at(0).at(0).toString(), QStringLiteral("[he-en]") + hebrew("מכשול בדרך"));

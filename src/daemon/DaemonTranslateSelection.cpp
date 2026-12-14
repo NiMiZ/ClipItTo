@@ -24,9 +24,8 @@ namespace clipitto {
 
 namespace {
 
-Q_LOGGING_CATEGORY(lcTranslateSelection, "clipitto.daemon.translateselection")
-
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+Q_LOGGING_CATEGORY(lcTranslateSelection, "clipitto.daemon.translateselection")
 constexpr int kKeysUpWaitMs = 1000; // the shortcut's keys must be let go before Ctrl+C, or it becomes Ctrl+Alt+C
 constexpr int kCopyWaitMs = 800; // how long the program in front gets to put the selection on the clipboard
 constexpr int kPollMs = 15;
