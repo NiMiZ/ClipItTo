@@ -2144,8 +2144,9 @@ void PopupWindow::previewTranslation()
             showQuiet(m_textFromPictureReason.isEmpty() ? tr("Text recognition is not available here.") : m_textFromPictureReason);
             return;
         }
+        const qint64 id = entry->id; // setBusy() refreshes the list, which frees `entry`
         setBusy(tr("Reading the text in the picture…"));
-        m_textFromPicture(entry->id, [this, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
+        m_textFromPicture(id, [this, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
             if (!self) {
                 return;
             }
