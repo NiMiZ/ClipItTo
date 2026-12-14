@@ -50,6 +50,7 @@ private:
     // case; empty when it starts with neither.
     QString matchPrefix(const QString& text) const;
     void onTextChanged(const QString& text);
+    void startSecret(); // an empty typed password, with room to grow in place
     void showMasked(); // prefix + one '*' per character, cursor at the end
     void appendSecret(const QString& typed);
 

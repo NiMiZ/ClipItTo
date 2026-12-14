@@ -232,6 +232,8 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     delegate->setThumbnails(m_fileThumbnails);
     m_view->setFileThumbnails(m_fileThumbnails);
     m_view->setPreviewSource([this](qint64 id, qreal ratio) { return hoverPicture(id, ratio); });
+    connect(m_model, &QAbstractItemModel::rowsAboutToBeRemoved, this, [this] { forgetHoverPicture(); });
+    connect(m_model, &QAbstractItemModel::modelAboutToBeReset, this, [this] { forgetHoverPicture(); });
     connect(m_fileThumbnails, &FileThumbnails::ready, m_view->viewport(), qOverload<>(&QWidget::update));
     m_view->setItemDelegate(delegate);
 
@@ -628,6 +630,7 @@ void PopupWindow::showMessage(const QString& message)
 void PopupWindow::historyChanged()
 {
     QPixmapCache::clear(); // auto-forget or a sync may have removed pictures: their thumbnails go with them
+    forgetHoverPicture();
     if (isBusy()) {
         return;
     }
@@ -1358,8 +1361,11 @@ QPixmap PopupWindow::hoverPicture(qint64 id, qreal ratio)
         return {};
     }
     // The stored thumbnail is 320 pixels; on a high-DPI screen the preview is made from the picture itself, scaled to
-    // 320 logical pixels. A picture that is already smaller shows as it is. Not cached: a deleted picture must not stay
-    // in memory, and a hover is rare enough to read it again.
+    // 320 logical pixels. A picture that is already smaller shows as it is. Only the last one is kept, and dropped when
+    // the list changes or the popup closes: a deleted picture must not stay in memory.
+    if (id == m_hoverId && ratio == m_hoverRatio && !m_hoverPixmap.isNull()) {
+        return m_hoverPixmap;
+    }
     QPixmap pixmap;
     try {
         const QImage image = QImage::fromData(m_repo.imageData(id), "PNG");
@@ -1377,7 +1383,16 @@ QPixmap PopupWindow::hoverPicture(qint64 id, qreal ratio)
         qCWarning(lcPopup) << "failed to read the picture for the preview:" << e.what();
         return {};
     }
+    m_hoverPixmap = pixmap;
+    m_hoverId = id;
+    m_hoverRatio = ratio;
     return pixmap;
+}
+
+void PopupWindow::forgetHoverPicture()
+{
+    m_hoverPixmap = QPixmap();
+    m_hoverId = 0;
 }
 
 void PopupWindow::flash(const QString& message)
@@ -2514,6 +2529,7 @@ void PopupWindow::hideEvent(QHideEvent* event)
     returnFocusIfNoWindow(); // macOS: typing goes back to the app the user came from
     m_fileThumbnails->clear(); // nothing of the files stays in memory while the popup is closed
     QPixmapCache::clear(); // nor of pictures: one pruned while closed must not live on as a thumbnail
+    forgetHoverPicture();
     // Nothing of a password stays on screen or in the search box once closed.
     m_revealTimer->stop();
     m_model->clearRevealed();

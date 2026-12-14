@@ -9,7 +9,6 @@
 #include <QLocale>
 #include <QPixmap>
 #include <QPixmapCache>
-#include <QTextDocument>
 
 namespace clipitto::ui {
 
@@ -268,7 +267,10 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
         // Pictures show a preview instead; passwords never show their text in a tooltip.
         // Escaped: Qt shows a tooltip that looks like HTML as rich text, and a copied <img> would then be loaded
         // (from a network share, on hover).
-        return e.image || e.secret ? QVariant() : QVariant(Qt::convertFromPlainText(e.content.left(2000), Qt::WhiteSpaceNormal));
+        // pre-wrap keeps spaces and indentation, and long lines still wrap.
+        return e.image || e.secret
+            ? QVariant()
+            : QVariant(QStringLiteral("<p style='white-space:pre-wrap'>%1</p>").arg(e.content.left(2000).toHtmlEscaped()));
     case SecretRole:
         return e.secret;
     case ColorRole: {

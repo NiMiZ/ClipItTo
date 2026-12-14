@@ -482,7 +482,8 @@ void PasswordKeeper::wholePasswordMatch(const QString& typed, QObject* context, 
     const VaultKdfCost cost = m_vault.matchCost();
     runOffThread<QString>(
         context,
-        [plain, key, cost]() mutable {
+        // Moved in, so that this is the only copy and wipe() zeroes the bytes themselves.
+        [plain = std::move(plain), key = std::move(key), cost]() mutable {
             QString match = PasswordVault::matchWith(plain, key, cost);
             PasswordVault::wipe(plain);
             PasswordVault::wipe(key);
