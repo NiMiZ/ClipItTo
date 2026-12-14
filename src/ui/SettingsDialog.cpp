@@ -1441,21 +1441,27 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     bottom->addStretch(1);
     bottom->addWidget(m_buttons);
     layout->addLayout(bottom);
-    setMinimumWidth(sidebarWidth + 480);
+    // The window opens on whichever screen the desktop picks (on Wayland a program cannot know or choose it), so it
+    // has to fit the narrowest and the lowest of them: a vertical screen is far narrower than the primary one.
+    int mostWidth = QWIDGETSIZE_MAX;
+    int mostHeight = QWIDGETSIZE_MAX;
+    for (const QScreen* screen : QGuiApplication::screens()) {
+        const QSize area = screen->availableGeometry().size();
+        mostWidth = qMin(mostWidth, area.width() * 95 / 100);
+        mostHeight = qMin(mostHeight, area.height() * 9 / 10);
+    }
+    setMinimumWidth(qMin(sidebarWidth + 480, mostWidth));
     // As tall as the contents need (wrapped notes included), instead of a fixed size that
     // cut text off with larger fonts.
     // The window is as tall as the tallest page, but never taller than the screen (the pages scroll).
     const int chrome = m_search->sizeHint().height() + m_buttons->sizeHint().height() + 70;
     int wantHeight = pageHint.height() + chrome;
     int wantWidth = qMax(520, pageHint.width() + 30) + sidebarWidth + 20;
-    if (const QScreen* screen = QGuiApplication::primaryScreen()) {
-        const int most = screen->availableGeometry().height() * 9 / 10;
-        if (wantHeight > most) {
-            wantHeight = most;
-            wantWidth += style()->pixelMetric(QStyle::PM_ScrollBarExtent); // room for the scroll bar
-        }
+    if (wantHeight > mostHeight) {
+        wantHeight = mostHeight;
+        wantWidth += style()->pixelMetric(QStyle::PM_ScrollBarExtent); // room for the scroll bar
     }
-    resize(wantWidth, wantHeight);
+    resize(qMin(wantWidth, mostWidth), wantHeight);
 }
 
 int SettingsDialog::pageIndex(const QString& title) const

@@ -987,6 +987,13 @@ void Daemon::openSettings()
     if (!m_popup) {
         return;
     }
+    // Asked again while it is open (it may sit behind other windows): the same window, never a second one.
+    if (m_settingsDialog) {
+        m_settingsDialog->show();
+        m_settingsDialog->raise();
+        m_settingsDialog->activateWindow();
+        return;
+    }
     if (m_converting) {
         m_popup->showMessage(tr("The history is being converted; try again in a moment."));
         return;
@@ -1041,7 +1048,10 @@ void Daemon::openSettings()
     dialog.setSelfTest(selfTestSupport());
     dialog.setPhone(phoneSupport());
     dialog.setUpdates(updateSupport());
-    if (m_popup->execDialog(dialog) == QDialog::Accepted) {
+    m_settingsDialog = &dialog;
+    const int result = m_popup->execDialog(dialog);
+    m_settingsDialog = nullptr; // before anything below can ask for Settings again
+    if (result == QDialog::Accepted) {
         QString error;
         if (!applySettings(dialog.config(), &error)) {
             qCWarning(lcDaemon).noquote() << "saving settings failed:" << error;
