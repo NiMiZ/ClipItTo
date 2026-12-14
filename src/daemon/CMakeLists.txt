@@ -3,6 +3,8 @@ add_library(clipitto_daemon_lib STATIC
     Daemon.cpp Daemon.h
     DaemonSelfTest.cpp
     DaemonPhone.cpp
+    DaemonTranslateSelection.cpp
+    SelectionCheck.h
     DaemonUpdate.cpp
     GnomeShortcut.cpp GnomeShortcut.h
     LoginItem.cpp LoginItem.h

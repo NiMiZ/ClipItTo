@@ -40,6 +40,38 @@ inline PanicShortcut panicShortcutFor(const Config& config)
     return plan;
 }
 
+// What the Translate selection shortcut should be: registered only when one is set, and never the same as the popup's
+// or (while the panic key is on) the panic key's.
+struct TranslateShortcut {
+    bool wanted = false;
+    QString shortcut; // canonical spelling, when wanted
+    QString gtkAccelerator; // GNOME's spelling, when wanted
+    QString problem; // why it cannot be registered; empty otherwise (also when none is set)
+};
+
+inline TranslateShortcut translateShortcutFor(const Config& config)
+{
+    TranslateShortcut plan;
+    if (config.translateHotkey.isEmpty()) {
+        return plan;
+    }
+    const auto parsed = parseHotkey(config.translateHotkey);
+    if (!parsed) {
+        plan.problem = QStringLiteral("not a valid shortcut: %1").arg(config.translateHotkey);
+        return plan;
+    }
+    const auto popup = parseHotkey(config.hotkey);
+    const auto panic = config.panicKey ? parseHotkey(config.panicHotkey) : std::nullopt;
+    if ((popup && popup->canonical == parsed->canonical) || (panic && panic->canonical == parsed->canonical)) {
+        plan.problem = QStringLiteral("%1 is already another ClipItTo shortcut").arg(parsed->canonical);
+        return plan;
+    }
+    plan.wanted = true;
+    plan.shortcut = parsed->canonical;
+    plan.gtkAccelerator = parsed->gtkAccelerator;
+    return plan;
+}
+
 // Registers (or unregisters) the panic shortcut with a platform hotkey (WindowsHotkey / MacHotkey, or a test double with
 // setShortcut / clear / isRegistered / shortcut). Returns what `--status` shows for "panic_hotkey": empty when the panic
 // key is off, else the shortcut, or "unavailable: why" (a conflict with another program is reported like the main one).

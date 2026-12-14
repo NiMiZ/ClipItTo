@@ -1921,7 +1921,7 @@ QMenu* PopupWindow::createPictureMenu(const Entry& picture, QWidget* parent)
             // Read the text, then translate it with a pack.
             const int before = int(target->actions().size());
             addTranslateMenu(target, label, QString(),
-                             [this, id](const QString& packId) { translatePictureAndPaste(id, packId); });
+                             [this, id](const QString& packId) { translatePictureAndPaste(id, packId); }, /*withPreview=*/true);
             action = target->actions().size() > before ? target->actions().last() : nullptr;
         } else if (itemId == QLatin1String(pasteas::kPicturePaste)) {
             const Entry copy = picture;
@@ -2138,10 +2138,53 @@ void PopupWindow::previewTranslation()
         return;
     }
     const Entry* entry = entryFor(m_view->currentIndex());
-    if (!entry || entry->image || entry->content.trimmed().isEmpty()) {
+    if (entry && entry->image) {
+        // A picture: its text is read first (off the GUI thread), then shown translated, like a text copy.
+        if (!m_textFromPicture || !m_textFromPictureAvailable) {
+            showQuiet(m_textFromPictureReason.isEmpty() ? tr("Text recognition is not available here.") : m_textFromPictureReason);
+            return;
+        }
+        setBusy(tr("Reading the text in the picture…"));
+        m_textFromPicture(entry->id, [this, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
+            if (!self) {
+                return;
+            }
+            setBusy(QString());
+            if (!error.isEmpty()) {
+                showMessage(error);
+            } else if (text.trimmed().isEmpty()) {
+                showQuiet(tr("No text found in the picture."));
+            } else {
+                showTranslationOf(text);
+            }
+        });
         return;
     }
-    const QString text = entry->content;
+    if (!entry || entry->content.trimmed().isEmpty()) {
+        return;
+    }
+    showTranslationOf(entry->content);
+}
+
+void PopupWindow::showTranslationFor(QString text)
+{
+    if (isBusy()) {
+        return;
+    }
+    if (!m_translation.builtIn || !m_translation.packsFor || !m_translation.translate) {
+        showQuiet(tr("Translation is not available in this build of ClipItTo."));
+        return;
+    }
+    if (text.trimmed().isEmpty()) {
+        showQuiet(tr("Nothing to translate: the selection is empty."));
+        return;
+    }
+    showTranslationOf(std::move(text));
+}
+
+// The text translated with the first installed pack that fits its language, shown in a window with Paste offered.
+void PopupWindow::showTranslationOf(QString text)
+{
     const QList<TranslationPackInfo> packs = m_translation.packsFor(text);
     if (packs.isEmpty()) {
         showQuiet(m_translation.packsFor(QString()).isEmpty()

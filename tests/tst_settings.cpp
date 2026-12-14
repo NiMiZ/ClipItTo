@@ -651,6 +651,44 @@ private slots:
         QCOMPARE(d.config().hotkey, Config{}.hotkey);
     }
 
+#ifdef Q_OS_WIN
+    // Windows keeps most Win key presses from the box: "+ Win" adds the key, and a saved Win shortcut shows in the box.
+    void theWinKeyCanBeAddedToTheShortcut()
+    {
+        TestDb t;
+        Config c;
+        c.hotkey = QStringLiteral("Shift+Win+V");
+        SettingsDialog d(c, *t.repo, {});
+        auto* win = d.findChild<QToolButton*>(QStringLiteral("shortcutWinKey"));
+        QVERIFY(win);
+        QVERIFY(win->isChecked());
+        QVERIFY(!d.shortcutEdit()->keySequence().isEmpty());
+        QCOMPARE(d.config().hotkey, QStringLiteral("Shift+Win+V"));
+
+        win->setChecked(false);
+        QCOMPARE(d.config().hotkey, QStringLiteral("Shift+V"));
+        win->setChecked(true);
+        QCOMPARE(d.config().hotkey, QStringLiteral("Shift+Win+V"));
+
+        // With the button on, a key pressed alone gets the Win key.
+        d.shortcutEdit()->setKeySequence(QKeySequence(Qt::Key_K));
+        QCOMPARE(d.config().hotkey, QStringLiteral("Win+K"));
+        // Taking Win away from Win+K would leave a bare key: refused, the shortcut stays.
+        win->setChecked(false);
+        QVERIFY(win->isChecked());
+        QCOMPARE(d.config().hotkey, QStringLiteral("Win+K"));
+
+        // Default does not get the Win key.
+        for (QPushButton* b : d.findChildren<QPushButton*>()) {
+            if (b->text() == QLatin1String("Default")) {
+                b->click();
+            }
+        }
+        QCOMPARE(d.config().hotkey, Config{}.hotkey);
+        QVERIFY(!win->isChecked());
+    }
+#endif
+
     void shortcutCanBeReadOnly()
     {
         TestDb t;

@@ -426,6 +426,8 @@ private slots:
         QVERIFY(warnings.isEmpty());
         // Spelled loosely, kept canonical; empty means none (no warning).
         QCOMPARE(Config::fromToml("panic_hotkey = \"ctrl+alt+shift+delete\"").panicHotkey, QStringLiteral("Ctrl+Alt+Shift+Delete"));
+        QCOMPARE(Config::fromToml("translate_hotkey = \"ctrl+alt+t\"").translateHotkey, QStringLiteral("Ctrl+Alt+T"));
+        QVERIFY(Config{}.translateHotkey.isEmpty()); // off by default
         QVERIFY(Config::fromToml("panic_hotkey = \"\"", &warnings).panicHotkey.isEmpty());
         QVERIFY(warnings.isEmpty());
     }

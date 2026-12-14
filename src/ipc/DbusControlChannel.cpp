@@ -164,6 +164,16 @@ void DbusControlChannel::ReceiveFromPhone()
     emit phoneRequested();
 }
 
+void DbusControlChannel::TranslateSelection()
+{
+    emit translateSelectionRequested();
+}
+
+void DbusControlChannel::TranslateText(const QString& text)
+{
+    emit translateTextRequested(text);
+}
+
 void DbusControlChannel::Quit()
 {
     emit quitRequested();

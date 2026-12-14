@@ -128,11 +128,20 @@ public:
     // Receive from phone (General page, roadmap 28): the button asks the daemon to open its window, owned by this dialog.
     void setPhone(PhoneSupport support);
     QPushButton* phoneButton() const { return m_phoneButton; }
-    // Support ClipItTo (General page): opens a web page in the browser, only when clicked. The opener is replaceable so
+    // Donate (General page): opens a web page in the browser, only when clicked. The opener is replaceable so
     // tests never launch a browser; the default is QDesktopServices::openUrl.
     using UrlOpener = std::function<void(const QUrl&)>;
     void setUrlOpener(UrlOpener opener) { m_openUrl = std::move(opener); }
+    // Contact support also copies the address, for when no mail program is set up. Replaceable so tests never touch the
+    // real clipboard; the default is QClipboard.
+    using TextCopier = std::function<void(const QString&)>;
+    void setTextCopier(TextCopier copier) { m_copyText = std::move(copier); }
+    // The short note shown after the address was copied (empty until then).
+    QString contactNote() const { return m_contactNote; }
     QPushButton* supportButton() const { return m_supportButton; }
+    // Contact support (General page): a mailto: link to the support address, opened with the same opener.
+    QPushButton* contactButton() const { return m_contactButton; }
+    static QUrl supportMailUrl();
     // Check for updates (General page): the button asks the daemon to run one check; nothing else here uses the network.
     void setUpdates(UpdateSupport support);
     QPushButton* updateButton() const { return m_updateButton; }
@@ -312,6 +321,7 @@ public:
     QSpinBox* pasteOnceClearSecondsBox() const { return m_pasteOnceClearSeconds; }
     QCheckBox* panicKeyBox() const { return m_panicKey; }
     QKeySequenceEdit* panicShortcutEdit() const { return m_panicShortcut; }
+    QKeySequenceEdit* translateShortcutEdit() const { return m_translateShortcut; } // null without translation
     QLabel* panicShortcutStatus() const { return m_panicStatus; }
     QPushButton* wipeNowButton() const { return m_wipeNow; }
     QCheckBox* helloBox() const { return m_hello; }
@@ -350,6 +360,11 @@ private:
     void clearHighlights();
     void onShortcutEdited();
     void onPanicShortcutEdited();
+    void onTranslateShortcutEdited();
+    void addTranslateSelectionRow(QWidget* page, QVBoxLayout* box);
+    QToolButton* makeWinKeyButton(const QString& current);
+    QString recordedShortcut(const QKeySequence& pressed, const QToolButton* winButton) const;
+    void syncWinKeyButton(QToolButton* winButton, QKeySequenceEdit* edit, const QString& kept);
     void reloadGroups(const QString& select = {});
     void createGroup(const QString& parentPath);
     void addRuleRow(const PasswordRule& rule);
@@ -389,6 +404,10 @@ private:
     db::Repository& m_repo;
     QString m_hotkey; // last valid shortcut, canonical spelling
     QString m_panicHotkey; // the panic shortcut: last valid one, canonical spelling; empty = none
+    QString m_translateHotkey; // Translate selection: last valid one, canonical spelling; empty = none
+    QKeySequenceEdit* m_translateShortcut = nullptr;
+    QToolButton* m_translateWin = nullptr; // Windows only
+    QLabel* m_translateStatus = nullptr;
     bool m_shortcutsEditable = true; // this session lets ClipItTo set shortcuts itself
     QCheckBox* m_panicKey = nullptr;
     QKeySequenceEdit* m_panicShortcut = nullptr;
@@ -414,6 +433,8 @@ private:
     QCheckBox* m_updateAuto = nullptr;
     UpdateSupport m_updates;
     UrlOpener m_openUrl;
+    TextCopier m_copyText;
+    QString m_contactNote;
     PhoneSupport m_phone;
     QPointer<SelfTestWindow> m_selfTestWindow;
     SelfTestSupport m_selfTest;
@@ -532,6 +553,9 @@ private:
     QKeySequenceEdit* m_shortcut;
     QLabel* m_shortcutStatus; // feedback on an edited shortcut; hidden while empty
     QToolButton* m_shortcutInfo;
+    QPushButton* m_contactButton = nullptr;
+    QToolButton* m_shortcutWin = nullptr; // Windows: "+ Win", adds the key Windows keeps from the shortcut box
+    QToolButton* m_panicWin = nullptr;
     QToolButton* m_encryptionInfo;
     QLabel* m_encryptionStatus; // only when something is wrong (not available, not encrypted)
     QLabel* m_version; // "ClipItTo 0.2.1", next to the buttons

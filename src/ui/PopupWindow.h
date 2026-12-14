@@ -84,6 +84,8 @@ public:
     // A warning over the popup (kept open meanwhile). Uses the notify hook (tests replace it).
     void showMessage(const QString& message);
     bool isBusy() const { return !m_busyMessage.isEmpty(); }
+    // A dialog or menu of the popup's is open (e.g. a translation shown, waiting for Paste or Close).
+    bool hasOpenDialog() const { return m_modalDepth > 0; }
 
     void setGroupPrompt(Prompt prompt) { m_groupPrompt = std::move(prompt); }
     void setEditPrompt(EditPrompt prompt) { m_editPrompt = std::move(prompt); }
@@ -183,6 +185,11 @@ public:
     // "Translate ▸" with the installed packs (those that fit `text` when given); disabled with a hint when there is none.
     void addTranslateMenu(QMenu* menu, const QString& title, const QString& text, std::function<void(const QString& packId)> chosen, bool withPreview = false);
     void previewTranslation();
+    // Translate selection (the daemon): the text translated and shown in a window, with Paste offered; works with the
+    // popup closed. showTranslationNote shows a short message in the same kind of window.
+    void showTranslationFor(QString text);
+    void showTranslationNote(const QString& text) { showQuiet(text); }
+    void showTranslationOf(QString text); // a copy: the entry it came from can go when the list refreshes
     bool showQuiet(const QString& text, bool offerPaste = false); // see setTextViewer
     // How long a translation may take before the popup stops waiting for it (tests shorten it).
     void setTranslateTimeoutMs(int ms) { m_translateTimeoutMs = ms; }

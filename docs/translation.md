@@ -32,6 +32,81 @@ ClipItTo never downloads anything by itself.
   `tesseract-ocr-chi-sim`, macOS reads it by itself.
 - A long text is translated a sentence at a time, and line breaks are kept.
 
+## Translate from anywhere
+
+Select text in any program and press a shortcut to see it translated. On **Windows and macOS** set the shortcut in
+Settings › Translation › *Translate selected text in any program*. On **Linux** ClipItTo can't add an entry to other
+programs' right-click menus (each program draws its own), so you connect a command to a key, a mouse button or your
+file manager's menu, once:
+
+| Command | What it translates |
+|---|---|
+| `clipitto --translate-selection` | the selected text (X11), or the latest copy (Wayland, where programs may not share their selection: copy the text first) |
+| `clipitto --translate-text "some text"` | the text you give it (for file manager actions and scripts) |
+
+The translation opens in a window with *Paste* and *Close*; nothing is stored or pasted unless you choose Paste.
+
+### A keyboard shortcut
+
+- **GNOME** (Ubuntu): set it in ClipItTo's Settings › Translation › *Translate selected text in any program*, as on
+  Windows; ClipItTo adds it to GNOME's custom keyboard shortcuts (as "ClipItTo: translate selection") and takes it
+  out again when you choose None. Ctrl+Alt+T is the terminal on Ubuntu: try Super+T or Ctrl+Alt+Y.
+- **KDE Plasma**: System Settings › Keyboard › Shortcuts › *Add New* › *Command or Script…*, command
+  `clipitto --translate-selection`, then set the keys.
+- **Xfce**: Settings › Keyboard › *Application Shortcuts* › *Add*, command `clipitto --translate-selection`.
+- **Cinnamon**: System Settings › Keyboard › Shortcuts › *Custom Shortcuts* › *Add custom shortcut*.
+- **From a terminal on GNOME** (only if you'd rather not use Settings; adds it next to the shortcuts you already have):
+  ```sh
+  key=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/clipitto-translate/
+  list=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings)
+  case "$list" in *"$key"*) ;; "@as []"|"[]") list="['$key']" ;; *) list="${list%]}, '$key']" ;; esac
+  gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$list"
+  schema=org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$key
+  gsettings set "$schema" name 'ClipItTo: translate selection'
+  gsettings set "$schema" command 'clipitto --translate-selection'
+  gsettings set "$schema" binding '<Super>t'
+  ```
+
+### A mouse button
+
+A mouse with extra buttons (the side buttons) can run the command too:
+
+- **KDE Plasma 6**: System Settings › Mouse & Touchpad › *Configure extra buttons*: give a button the key combination
+  of the shortcut above.
+- **Any desktop, Wayland or X11**: [Input Remapper](https://github.com/sezanzeb/input-remapper) (`sudo apt install
+  input-remapper`): map the button to the key combination of the shortcut above.
+- **X11 only**: `xbindkeys` with this in `~/.xbindkeysrc` (button 9 is usually the forward side button):
+  ```
+  "clipitto --translate-selection"
+    b:9
+  ```
+
+### Right-click on a text file in the file manager
+
+Each file manager has its own way to add an entry to its right-click menu. These show the first 10,000 characters of
+the file translated:
+
+- **Files (Nautilus)**: save this as `~/.local/share/nautilus/scripts/Translate with ClipItTo` and make it executable
+  (`chmod +x`); it appears under right-click › *Scripts*:
+  ```sh
+  #!/bin/sh
+  clipitto --translate-text "$(head -c 10000 "$1")"
+  ```
+- **Dolphin** (KDE): save this as `~/.local/share/kio/servicemenus/clipitto-translate.desktop` and make it
+  executable; it appears under right-click › *Actions*:
+  ```ini
+  [Desktop Entry]
+  Type=Service
+  MimeType=text/plain;
+  Actions=translate
+
+  [Desktop Action translate]
+  Name=Translate with ClipItTo
+  Exec=sh -c 'clipitto --translate-text "$(head -c 10000 "$1")"' sh %f
+  ```
+- **Thunar** (Xfce): Edit › *Configure custom actions…* › **+**, name `Translate with ClipItTo`, command
+  `sh -c 'clipitto --translate-text "$(head -c 10000 "$1")"' sh %f`, and on *Appearance Conditions* tick *Text Files*.
+
 ## Good to know
 
 - The first translation after starting ClipItTo takes a second or two while the model loads; the next ones are

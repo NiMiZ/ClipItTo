@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(ClipItTo
-    VERSION 1.2.5
+    VERSION 1.3.0
     DESCRIPTION "Clipboard manager with history, groups and favorites for Linux, Windows and macOS"
     LANGUAGES C CXX)
 

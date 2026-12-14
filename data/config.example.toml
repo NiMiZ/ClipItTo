@@ -144,3 +144,8 @@ panic_key = false           # PANIC KEY, off by default. true = the shortcut bel
 panic_hotkey = ""           # the panic shortcut, e.g. "Ctrl+Alt+Shift+Delete"; empty = none. It must differ from
                             # `hotkey`. Windows/macOS: ClipItTo registers it. GNOME: a second custom shortcut
                             # (removed again when the key is off). Other desktops: bind "clipitto --panic" yourself
+translate_hotkey = ""       # TRANSLATE SELECTION, e.g. "Ctrl+Alt+T"; empty = none. Select text in any program and
+                            # press it: the text is copied (like Ctrl+C, so it is also added to the history) and
+                            # shown translated with the first language pack that fits it. Windows/macOS: ClipItTo
+                            # registers it. Linux: bind "clipitto --translate-selection" in your keyboard settings
+                            # (it translates the selected text on X11, else the latest copy)

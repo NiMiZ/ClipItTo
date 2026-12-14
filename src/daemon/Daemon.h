@@ -194,6 +194,10 @@ public:
     ui::UpdateController* updates(); // made at first use
     static bool updatesDisabled(); // running as the Microsoft Store (MSIX) build: no update check at all
     ui::UpdateSupport updateSupport();
+    // Translate selection: copies the text selected in the program in front (Windows, macOS: presses Ctrl+C / ⌘C once the
+    // shortcut's keys are let go; Linux: reads the PRIMARY selection, else the latest copy) and shows it translated, with
+    // Paste offered. Nothing is pasted unless chosen there. See DaemonTranslateSelection.cpp.
+    void translateSelection();
 
 signals:
     void configReloaded();
@@ -201,6 +205,7 @@ signals:
     void encryptionFinished(bool ok, const QString& error); // after a runtime switch
     void shortcutApplied(); // after each GNOME shortcut update, whether or not it worked
     void panicShortcutApplied(); // after each GNOME update of the panic shortcut
+    void translateShortcutApplied(); // after each GNOME update of the Translate selection shortcut
 
 private:
     void startCapture();
@@ -225,6 +230,7 @@ private:
     void revertEncryptionSetting(); // after a failed runtime switch: config follows the file
     void applyDesktopShortcut();
     void applyPanicShortcut(); // GNOME: the second custom shortcut, or its removal; elsewhere only the status
+    void applyTranslateShortcut(); // GNOME: a third custom shortcut (translate selection), or its removal
     bool wipeHistory(qint64* deleted); // Clear everything's database path, plus what lives beside it
     // Password copies follow the settings and the vault: kept or not, which group, unlock time.
     void applyPasswordSettings();
@@ -295,6 +301,9 @@ private:
     std::unique_ptr<phone::PhoneServer> m_phone; // exists from the first "Receive from phone"; listens only while started
     QPointer<ui::PhoneWindow> m_phoneWindow;
     QPointer<QDialog> m_settingsDialog; // the one Settings window while it is open
+    bool m_translatingSelection = false; // a Translate selection is waiting for its copy
+    QPointer<QTimer> m_selectionPoll; // that wait; a panic stops it
+    void cancelTranslateSelection();
     bool m_reloadAfterSettings = false; // a reload was asked for while Settings was open
     std::unique_ptr<ui::UpdateController> m_updates;
     QThreadPool m_phonePool; // one thread: pictures from the phone are decoded one after another
@@ -303,6 +312,7 @@ private:
     quint64 m_panicEpoch = 0; // counts panics: an answer that was started before one is dropped
     bool m_panicAfterConversion = false; // a panic came while the file was being converted
     quint64 m_panicShortcutRequest = 0;
+    quint64 m_translateShortcutRequest = 0;
     quint64 m_shortcutRequest = 0; // results of older requests don't overwrite the status
 };
 

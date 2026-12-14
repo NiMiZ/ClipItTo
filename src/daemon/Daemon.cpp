@@ -152,6 +152,7 @@ Daemon::PanicResult Daemon::panic()
     PanicResult result;
     stopPhone(phone::PhoneServer::StopReason::Panic, /*closeWindow=*/true); // nothing listens, and what it showed is gone
     ++m_panicEpoch; // answers still on their way (a translation, a text read from a picture, a decoded picture) are dropped
+    cancelTranslateSelection(); // a Translate selection waiting to copy copies nothing
     m_clearPassword->stop(); // a clear that was waiting has nothing left to do
     if (m_passwords) {
         m_passwords->lock();
@@ -329,6 +330,12 @@ Daemon::StartResult Daemon::start(QString* error)
     }
     connect(m_control, &ControlChannel::panicRequested, this, [this] { panic(); });
     connect(m_control, &ControlChannel::phoneRequested, this, [this] { openPhone(); });
+    connect(m_control, &ControlChannel::translateSelectionRequested, this, [this] { translateSelection(); });
+    connect(m_control, &ControlChannel::translateTextRequested, this, [this](const QString& text) {
+        if (m_popup && !m_popup->isBusy() && !m_popup->hasOpenDialog()) {
+            m_popup->showTranslationFor(text);
+        }
+    });
     connect(m_control, &ControlChannel::quitRequested, this, [this] { stopPhone(phone::PhoneServer::StopReason::Quit, true); });
     connect(m_control, &ControlChannel::ingestRequested, m_pipeline.get(),
             [this](const QString& text, const QStringList& mimeTypes, const QString& html) {
@@ -482,6 +489,7 @@ Daemon::StartResult Daemon::start(QString* error)
     }
     applyDesktopShortcut();
     applyPanicShortcut();
+    applyTranslateShortcut();
     // The automatic check is a setting that is off unless the user turned it on; read when the timer fires.
     QTimer::singleShot(m_options.updateAutoDelayMs, this, [this] {
         if (m_config.updateCheckAuto && !updatesDisabled()) {
@@ -1162,6 +1170,60 @@ void Daemon::applyPanicShortcut()
     }));
 }
 
+// The Translate selection shortcut. Windows and macOS register it in-process (main.cpp); GNOME keeps it as a custom
+// keyboard shortcut running `clipitto --translate-selection`, removed again when none is set; elsewhere the user binds
+// the command. The status line "translate_hotkey" exists only while a shortcut is set.
+void Daemon::applyTranslateShortcut()
+{
+    const QString key = QStringLiteral("translate_hotkey");
+    if (m_options.session.display == SessionEnv::Display::Windows || m_options.session.display == SessionEnv::Display::MacOS) {
+        emit translateShortcutApplied();
+        return;
+    }
+    if (!m_options.session.isGnome) {
+        if (m_config.translateHotkey.isEmpty()) {
+            removeStatusValue(key);
+        } else {
+            setStatusValue(key, QStringLiteral("not set automatically: bind \"clipitto --translate-selection\" in your "
+                                               "desktop's keyboard settings"));
+        }
+        emit translateShortcutApplied();
+        return;
+    }
+    const TranslateShortcut plan = translateShortcutFor(m_config);
+    const quint64 request = ++m_translateShortcutRequest;
+    auto* watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, request, plan, key, set = !m_config.translateHotkey.isEmpty()] {
+        const QString error = watcher->result();
+        watcher->deleteLater();
+        if (request != m_translateShortcutRequest) {
+            return; // a newer request is queued behind this one
+        }
+        if (!set) {
+            removeStatusValue(key);
+        } else if (!plan.problem.isEmpty()) {
+            setStatusValue(key, QStringLiteral("unavailable: ") + plan.problem);
+        } else if (!error.isEmpty()) {
+            qCWarning(lcDaemon).noquote() << "could not set the GNOME translate shortcut:" << error;
+            setStatusValue(key, QStringLiteral("not set: ") + error);
+        } else {
+            setStatusValue(key, plan.shortcut + QStringLiteral(" (GNOME)"));
+        }
+        emit translateShortcutApplied();
+    });
+    watcher->setFuture(QtConcurrent::run(&m_shortcutPool, [accelerator = plan.wanted ? plan.gtkAccelerator : QString(),
+                                                           command = cliCommand(QStringLiteral("--translate-selection")),
+                                                           program = m_options.gsettingsProgram] {
+        QString error;
+        const QString slot = QStringLiteral("clipitto-translate");
+        const bool ok = accelerator.isEmpty()
+            ? removeGnomeShortcut(&error, program, slot) // none set, or not usable: no binding stays behind
+            : applyGnomeShortcut(accelerator, command, &error, program, slot,
+                                 QStringLiteral("ClipItTo: translate selection"));
+        return ok ? QString() : (error.isEmpty() ? QStringLiteral("gsettings failed") : error);
+    }));
+}
+
 void Daemon::applyDesktopShortcut()
 {
     // Windows and macOS register the hotkey in-process (see main.cpp, configReloaded) and
@@ -1584,6 +1646,10 @@ void Daemon::reload(bool forceShortcut)
     if (forceShortcut || m_config.hotkey != previous.hotkey || m_config.panicKey != previous.panicKey
         || m_config.panicHotkey != previous.panicHotkey) {
         applyPanicShortcut();
+    }
+    if (forceShortcut || m_config.translateHotkey != previous.translateHotkey || m_config.hotkey != previous.hotkey
+        || m_config.panicKey != previous.panicKey || m_config.panicHotkey != previous.panicHotkey) {
+        applyTranslateShortcut();
     }
     if (m_config.encryptHistory != previous.encryptHistory) {
         setEncryption(m_config.encryptHistory);

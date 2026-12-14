@@ -61,6 +61,11 @@ signals:
     void panicRequested();
     // clipitto --phone: open the "Receive from phone" window (it starts the local web server; nothing listens before this).
     void phoneRequested();
+    // clipitto --translate-selection: show the selected text (Linux: the selection, else the latest copy) translated.
+    void translateSelectionRequested();
+    // clipitto --translate-text <text>: show this text translated (a file manager's own menu entry, a script). Nothing is
+    // stored or pasted unless the user chooses Paste.
+    void translateTextRequested(const QString& text);
     void quitRequested();
 
     // Emitted by the daemon when the popup is shown or hidden; implementations forward it to clients.

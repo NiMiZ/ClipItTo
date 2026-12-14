@@ -459,6 +459,7 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.keyword("password_search_keyword", config.passwordSearchKeyword);
     r.boolean("panic_key", config.panicKey);
     r.optionalHotkey("panic_hotkey", config.panicHotkey);
+    r.optionalHotkey("translate_hotkey", config.translateHotkey);
     r.autoForget("auto_forget", config.autoForget);
     r.boolean("lock_on_screen_lock", config.lockOnScreenLock);
     r.boolean("ignore_while_gaming", config.ignoreWhileGaming);
@@ -625,6 +626,7 @@ std::vector<Line> lines(const Config& c)
         {"ignore_while_gaming", tomlBool(c.ignoreWhileGaming), "Windows: do not record copies while a game is running (passwords and pasting keep working)"},
         {"panic_key", tomlBool(c.panicKey), "the panic shortcut below works: wipes the history, locks the passwords, empties the clipboard, no question"},
         {"panic_hotkey", tomlString(c.panicHotkey.toStdString()), "the panic shortcut, e.g. \"Ctrl+Alt+Shift+Delete\"; empty = none"},
+        {"translate_hotkey", tomlString(c.translateHotkey.toStdString()), "Windows/macOS: copies the selected text in any program and shows it translated, e.g. \"Ctrl+Alt+T\"; empty = none. Linux: bind \"clipitto --translate-selection\""},
     };
 }
 

@@ -17,13 +17,60 @@ The default shortcut is **Ctrl+Alt+V** (**⌘⌥V** on a Mac).
 
 ## What it does
 
-- **History** of text and pictures, searchable by text, note and group.
-- **Pin** up to 10 clips to the top, **star** clips into Favorites, sort clips into your own
-  **groups** and sub-groups. Pinned, starred and grouped clips are never pruned.
-- **Notes** give a clip a readable title.
-- **Password copies** from password managers are kept encrypted behind a master password, never in clear.
-- **Encrypted history** on disk (optional), and **backup** of copies and settings to one file; optional **sync between your PCs** through a folder you already sync (no network of its own).
+What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detail: [Using ClipItTo](docs/usage.md).
+
+**Find and paste**
+- **History** of text and pictures. Press the shortcut, type a few letters, press Enter: the copy is pasted into the
+  window you came from. The shortcut is yours to choose (on Windows it can use the Win key).
+- **Search** by text, note, group, and the text inside pictures. Filters next to your words: `img:` `text:` `pin:`
+  `star:` `group:work` `note:todo` `today:` `since:3d`; `re:` for a regular expression; `/?` lists them all.
+- **Paste as…** (Shift+Enter) changes the text for this paste only: UPPER / lower / Title case, trim, one line, JSON
+  pretty or minified, URL and Base64 encode or decode, a number in hex, decimal or bits, text typed with the **wrong
+  keyboard layout** (`xccv` → `סבבה`), or **with formatting** (bold, links, tables) as it was copied. You choose and
+  order the items.
+- **Paste once** (Ctrl+Shift+Enter): paste a copy and forget it.
+- **Edit** a copy's text and note (Ctrl+E); **notes** give a copy a readable title.
+- **Paste keys per program**, and Shift+Insert for programs that want it.
+- **QR code** of a copy, to open it on your phone; **similar copies** finds near-duplicates and deletes them in one go,
+  with Undo.
+- Colours show a swatch, copied files show their names, and picture files a thumbnail.
+
+**Keep what matters**
+- **Pin** up to 10 copies to the top, **star** copies into Favorites, and file copies into your own **groups** and
+  sub-groups, by hand or by **auto grouping** rules. Pinned, starred and grouped copies are never pruned; deleting a
+  group moves its copies to the parent group or back to the top of Recent.
+- **Snapshots** keep a set of copies to bring back later.
+- **Recent** shows the unsaved history; each group decides whether its copies show there too. Each text is kept once: copying it again moves it to the top.
+- **Auto-forget** rules delete copies on their own: older than N days, containing a text, or looking like a secret (a token, a key, a card number).
+- **Clear** the history, with or without groups.
+
+**Pictures and translation**
+- **Pictures** are kept with their own limit. The text in them is read on your computer, so a word finds the
+  screenshot that shows it, and *Paste text from picture* pastes that text.
+- **Offline translation** of a copy or of the text in a picture, with language packs you add (Chinese ⇄ English,
+  Hebrew ⇄ English and more). **Ctrl+T** shows the translation without pasting it.
+- **Translate selected text in any program**: select text anywhere, press your shortcut, and read the translation (Paste
+  puts it in place).
+
+**Passwords and privacy**
+- **Password copies** marked by password managers are skipped, or kept only encrypted behind a **master password**
+  (Windows Hello, Touch ID or a fingerprint can unlock them). Find them with `pw:`; a pasted password leaves the clipboard; they lock with the
+  screen. Generated passwords and your own password rules can be kept the same way; paths, URLs and texts you list are never taken for passwords.
+- **Encrypted history** on disk (optional).
+- **Panic key**: one shortcut deletes the whole history, locks the passwords and empties the clipboard, at once. With
+  sync on, the other computers delete the same copies.
+- **Ignore while gaming** (Windows): copies made while a game runs are not recorded.
 - **Private:** no cloud, no telemetry, and no network use unless you ask: [Check for updates](docs/usage.md#check-for-updates) (only when you click it) or [Receive from phone](docs/usage.md#send-a-picture-or-text-from-your-phone) (local network only, a few minutes, off until you start it).
+
+**Your copies, everywhere you are**
+- **Backup** of copies, groups, settings and (encrypted) password copies to one file, and import it on another computer.
+- **Sync between your PCs** through a folder you already sync (Syncthing, Nextcloud, OneDrive, Dropbox...), encrypted with a passphrase;
+  ClipItTo has no network of its own.
+- **Receive from phone**: send a picture or text from your phone's browser over your own Wi-Fi.
+- **Linux** (X11, and Wayland with the GNOME extension), **Windows 10/11** (installer or Microsoft Store) and
+  **macOS 11+**. Light and dark themes.
+- **Check for updates** when you click it (Settings, or the tray menu); **Check this installation** and a diagnostic log (no clipboard contents)
+  when something doesn't work.
 
 ## Keys
 
@@ -56,8 +103,11 @@ The default shortcut is **Ctrl+Alt+V** (**⌘⌥V** on a Mac).
 | [Building from source](docs/building.md) | Linux, Windows, macOS |
 | [config.example.toml](data/config.example.toml) | every setting, with comments |
 
-**Support ClipItTo.** The app is free and GPL-3.0 licensed; donations are optional (the Sponsor button on this page, or
-*Settings › General › Support ClipItTo…*).
+**Donate.** The app is free and GPL-3.0 licensed; donations are optional (the Sponsor button on this page, or
+*Settings › General › Donate…*).
+
+**Support.** Write to **support@cohenzco.com** (*Settings › General › Contact support…* opens the e-mail for you), or open an
+[issue](https://github.com/NiMiZ/ClipItTo/issues).
 
 ## Privacy
 
@@ -75,7 +125,7 @@ Windows), readable by your account only; turn on [encryption](docs/passwords.md#
 protect them at rest as well. The daemon, the CLI and the GNOME extension talk to each
 other over your session's D-Bus or a local socket, never over the network. Logs never
 contain clipboard contents. Copies that password managers mark as secret are skipped, or kept
-only encrypted once you set a [master password](docs/passwords.md#password-copies). The *Support ClipItTo…* button in Settings only opens a web page in your browser when you click it; ClipItTo itself makes no connection. To erase everything, quit ClipItTo and delete those folders.
+only encrypted once you set a [master password](docs/passwords.md#password-copies). The *Donate…* button in Settings only opens a web page in your browser when you click it; ClipItTo itself makes no connection. To erase everything, quit ClipItTo and delete those folders.
 
 ## Code signing policy
 

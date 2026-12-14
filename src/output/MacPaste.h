@@ -12,5 +12,11 @@ void macRememberPasteTarget();
 bool macPasteCommandV();
 // Whether the permission is granted now (no prompt).
 bool macAccessibilityGranted();
+// Translate selection: ⌘C in the app in front (the same permission; false, and the system's prompt, without it).
+bool macCopyCommandC();
+// Whether ⌘, ⌥, ⌃ or ⇧ is held down now.
+bool macModifierKeysHeld();
+// NSPasteboard.generalPasteboard.changeCount: changes with every copy.
+long long macPasteboardChangeCount();
 
 } // namespace clipitto

@@ -110,8 +110,20 @@ If recognition is not available (for example no language data on Linux) the read
 
 **Translation.** Shift+Enter › *Translate* translates a copy, or the text in a picture, with a language pack you
 add in Settings › Translation. It runs on your computer only; see [Translation](translation.md).
-To read a translation without pasting it, press **Ctrl+T** on a copy, or choose *Show the translation only* in the *Translate*
+To read a translation without pasting it, press **Ctrl+T** on a copy or a picture (its text is read first), or choose *Show the translation only* in the *Translate*
 submenu; the result opens in a window and is pasted only if you choose *Paste* there.
+
+**Translate selected text in any program.** Settings › Translation › *Translate selected text in any program* sets a
+shortcut (`translate_hotkey`, none by default). Select text in any program and press it: ClipItTo copies the selection
+(as Ctrl+C or ⌘C would, so it is also added to the history), translates it with the first installed pack that fits its
+language, and shows the result; *Paste* there puts the translation into that program. With nothing selected it says so.
+It waits until you let go of the shortcut's keys (so they don't mix with Ctrl+C), and does nothing in a terminal, where
+Ctrl+C would stop the running program: copy the text there and use Ctrl+T in the popup. A selection a password manager
+marks is never read, shown or translated, and a panic cancels a translation that is still waiting. On macOS it needs the Accessibility permission, the
+same one pasting uses. On GNOME the same setting adds it to your keyboard shortcuts. On other Linux desktops, bind the
+command `clipitto --translate-selection` to a shortcut in your desktop's keyboard settings: it translates the selected text on X11, and on Wayland, where a program may not share its selection,
+the latest copy (copy the text first). Step by step for GNOME, KDE, Xfce and Cinnamon, a mouse button, and a right-click
+entry for text files in Files, Dolphin or Thunar: [Translate from anywhere](translation.md#translate-from-anywhere).
 
 **Search filters.** Type these next to your words to narrow the list (a filter alone works too):
 
@@ -441,7 +453,7 @@ every copy is recorded.
 ## The Settings window
 
 The pages are listed down the left (use the arrow keys, or Tab and Enter, to move between them); the settings of the
-chosen page are on the right. **General** holds the shortcut, theme, start-up, *Support ClipItTo…*, *Check this
+chosen page are on the right. **General** holds the shortcut, theme, start-up, *Donate…*, *Contact support…*, *Check this
 installation…*, *Receive from phone…*, the diagnostic log and the update check (not in the Microsoft Store build);
 **History & storage** what is kept (how many copies and pictures, formatting, letter case, reading text in pictures) and
 *Encrypt the history on disk*; **Popup & pasting** how the popup looks and opens, and what happens after you choose a copy
@@ -497,12 +509,22 @@ unless you allow the program; temporarily allowing the local network is enough.
 - *Text is empty or wrong:* take the picture straight on and in good light; the text is read by the same engine as
   *Paste text from picture* (Settings › History & storage › *Read pictures in*).
 
-## Support ClipItTo
+## Donate and contact support
 
-ClipItTo is free; donating is optional. *Settings › General › Support ClipItTo…* only opens a web page in your browser when you
+ClipItTo is free; donating is optional. *Settings › General › Donate…* only opens a web page in your browser when you
 click it; ClipItTo itself makes no connection.
 
+*Settings › General › Contact support…* opens a new e-mail to **support@cohenzco.com** in your mail program, with the ClipItTo
+version and your system in the subject. It also copies the address, and a short note says so: with no mail program set
+up, paste it into any mail. Nothing is sent until you send it yourself, and ClipItTo adds no copies, settings or
+logs; if you want to include the [diagnostic log](#when-something-does-not-work-the-diagnostic-log), attach it yourself (look
+through it first). You can also write to that address directly, or open an issue on
+[GitHub](https://github.com/NiMiZ/ClipItTo/issues).
+
 ## Check for updates
+
+Where: *Settings › General › Check for updates…*, and the tray menu on Windows, macOS and the Linux desktops that show tray
+icons (KDE, Xfce, Ubuntu's top bar). Plain GNOME shows no tray icons, so there it is in Settings.
 
 *Settings › General › Check for updates…* (on Windows and macOS also the tray / menu-bar menu) asks whether a newer ClipItTo
 exists. ClipItTo makes **no connection at all unless you click it**, or turn on *Look for a new version when ClipItTo starts*

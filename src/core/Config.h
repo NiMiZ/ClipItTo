@@ -97,6 +97,9 @@ struct Config {
     // with no question. Off by default; `panicKey` only gates the shortcut (`clipitto --panic` always works).
     bool panicKey = false;
     QString panicHotkey; // empty = none; same spelling as `hotkey`
+    // Translate selection: a shortcut that copies the text selected in any program and shows it translated (Windows and
+    // macOS register it; elsewhere bind "clipitto --translate-selection" in the desktop's keyboard settings). Empty = none.
+    QString translateHotkey;
 
     // Lock the password vault when the screen locks or the PC sleeps (default on: locking is the safe direction).
     bool lockOnScreenLock = true;

@@ -34,6 +34,8 @@ public slots: // D-Bus methods
     void SyncNow();
     void Panic();
     void ReceiveFromPhone();
+    void TranslateSelection();
+    void TranslateText(const QString& text);
     void Quit();
     QVariantMap Status();
     // The reply is sent when the checks are done (a delayed reply); the return value is not used.
