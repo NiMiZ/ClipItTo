@@ -84,6 +84,8 @@ public:
     // A warning over the popup (kept open meanwhile). Uses the notify hook (tests replace it).
     void showMessage(const QString& message);
     bool isBusy() const { return !m_busyMessage.isEmpty(); }
+    // A dialog or menu of the popup's is open (e.g. a translation shown, waiting for Paste or Close).
+    bool hasOpenDialog() const { return m_modalDepth > 0; }
 
     void setGroupPrompt(Prompt prompt) { m_groupPrompt = std::move(prompt); }
     void setEditPrompt(EditPrompt prompt) { m_editPrompt = std::move(prompt); }

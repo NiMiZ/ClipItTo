@@ -8,6 +8,7 @@
 #include "HistoryModel.h"
 #include "HistoryView.h"
 #include "PopupWindow.h"
+#include "SelectionCheck.h"
 #include "TranslateCheck.h"
 #include "Translate.h"
 #include "db/Repository.h"
@@ -668,6 +669,34 @@ private slots:
         QCOMPARE(r.quiet.size(), 2);
         QVERIFY(r.quiet[1].contains(QStringLiteral("empty")));
         QCOMPARE(r.engine->calls(), 1);
+    }
+
+    // Translate selection reads the copy with the native reader: a password manager's markers (as that reader reports
+    // them, Windows DWORDs and macOS pasteboard types included) refuse it, before any text is shown or translated.
+    void aMarkedSelectionIsRefused_data()
+    {
+        QTest::addColumn<QString>("marker");
+        QTest::newRow("windows history off") << QStringLiteral("CanIncludeInClipboardHistory=0");
+        QTest::newRow("windows cloud off") << QStringLiteral("CanUploadToCloudClipboard=0");
+        QTest::newRow("windows monitor") << QStringLiteral("ExcludeClipboardContentFromMonitorProcessing");
+        QTest::newRow("macOS concealed") << QStringLiteral("org.nspasteboard.ConcealedType");
+        QTest::newRow("macOS transient") << QStringLiteral("org.nspasteboard.TransientType");
+        QTest::newRow("KDE") << QStringLiteral("x-kde-passwordManagerHint");
+    }
+    void aMarkedSelectionIsRefused()
+    {
+        QFETCH(QString, marker);
+        clipitto::capture::NativeClipboardRead read;
+        read.status = clipitto::capture::NativeClipboardRead::Status::Ok;
+        read.formats = {QStringLiteral("text/plain"), marker};
+        read.text = QStringLiteral("secret"); // even if a reader had read it
+        QCOMPARE(clipitto::checkSelection(read), clipitto::SelectionCheck::Marked);
+        read.formats = {QStringLiteral("text/plain"), QStringLiteral("CanIncludeInClipboardHistory=1")}; // allowed
+        QCOMPARE(clipitto::checkSelection(read), clipitto::SelectionCheck::Ok);
+        read.text = QStringLiteral("  ");
+        QCOMPARE(clipitto::checkSelection(read), clipitto::SelectionCheck::Empty);
+        read.status = clipitto::capture::NativeClipboardRead::Status::Busy;
+        QCOMPARE(clipitto::checkSelection(read), clipitto::SelectionCheck::Busy);
     }
 
     void aPictureWithoutTextSaysSo()

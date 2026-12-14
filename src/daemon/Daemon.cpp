@@ -151,6 +151,7 @@ Daemon::PanicResult Daemon::panic()
     PanicResult result;
     stopPhone(phone::PhoneServer::StopReason::Panic, /*closeWindow=*/true); // nothing listens, and what it showed is gone
     ++m_panicEpoch; // answers still on their way (a translation, a text read from a picture, a decoded picture) are dropped
+    cancelTranslateSelection(); // a Translate selection waiting to copy copies nothing
     m_clearPassword->stop(); // a clear that was waiting has nothing left to do
     if (m_passwords) {
         m_passwords->lock();

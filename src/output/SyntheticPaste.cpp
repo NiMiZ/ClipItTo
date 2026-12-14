@@ -129,6 +129,15 @@ qint64 clipboardChangeCount()
     return qint64(GetClipboardSequenceNumber());
 }
 
+bool foregroundIsTerminal()
+{
+    wchar_t cls[256] = {};
+    const int length = GetClassNameW(GetForegroundWindow(), cls, int(sizeof(cls) / sizeof(cls[0])));
+    const QString name = QString::fromWCharArray(cls, length > 0 ? length : 0);
+    return name == QLatin1String("ConsoleWindowClass") || name == QLatin1String("CASCADIA_HOSTING_WINDOW_CLASS")
+        || name == QLatin1String("mintty") || name == QLatin1String("VirtualConsoleClass");
+}
+
 #elif defined(Q_OS_MACOS)
 
 void rememberPasteTarget()
@@ -161,6 +170,11 @@ bool modifierKeysHeld()
 qint64 clipboardChangeCount()
 {
     return macPasteboardChangeCount();
+}
+
+bool foregroundIsTerminal()
+{
+    return false; // ⌘C copies in a Mac terminal; it never stops a program
 }
 
 #elif defined(CLIPITTO_HAVE_XTEST)
@@ -292,6 +306,11 @@ qint64 clipboardChangeCount()
     return -1;
 }
 
+bool foregroundIsTerminal()
+{
+    return false;
+}
+
 #else
 
 void rememberPasteTarget() {}
@@ -319,6 +338,11 @@ bool modifierKeysHeld()
 qint64 clipboardChangeCount()
 {
     return -1;
+}
+
+bool foregroundIsTerminal()
+{
+    return false;
 }
 
 #endif

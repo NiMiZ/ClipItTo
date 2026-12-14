@@ -117,7 +117,9 @@ submenu; the result opens in a window and is pasted only if you choose *Paste* t
 shortcut (`translate_hotkey`, none by default). Select text in any program and press it: ClipItTo copies the selection
 (as Ctrl+C or ⌘C would, so it is also added to the history), translates it with the first installed pack that fits its
 language, and shows the result; *Paste* there puts the translation into that program. With nothing selected it says so.
-A selection a password manager marks is never shown or translated. On macOS it needs the Accessibility permission, the
+It waits until you let go of the shortcut's keys (so they don't mix with Ctrl+C), and does nothing in a terminal, where
+Ctrl+C would stop the running program: copy the text there and use Ctrl+T in the popup. A selection a password manager
+marks is never read, shown or translated, and a panic cancels a translation that is still waiting. On macOS it needs the Accessibility permission, the
 same one pasting uses. On Linux, bind the command `clipitto --translate-selection` to a shortcut in your desktop's
 keyboard settings: it translates the selected text on X11, and on Wayland, where a program may not share its selection,
 the latest copy (copy the text first).

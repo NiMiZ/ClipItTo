@@ -31,6 +31,9 @@ PasteTarget rememberedPasteTarget();
 bool copyWithSyntheticKeys();
 // Whether Ctrl, Alt, Shift or the Win (⌘) key is held down now (false where it can't be told).
 bool modifierKeysHeld();
+// Whether the window in front is a terminal, where Ctrl+C stops the running program (Windows: the console and Windows
+// Terminal; macOS: Terminal and iTerm, where ⌘C only copies, so false).
+bool foregroundIsTerminal();
 // A number that changes whenever the system clipboard does (Windows: the clipboard sequence number; macOS: the
 // pasteboard's change count); -1 where it can't be told.
 qint64 clipboardChangeCount();
