@@ -315,7 +315,7 @@ public:
     QSpinBox* pasteOnceClearSecondsBox() const { return m_pasteOnceClearSeconds; }
     QCheckBox* panicKeyBox() const { return m_panicKey; }
     QKeySequenceEdit* panicShortcutEdit() const { return m_panicShortcut; }
-    QKeySequenceEdit* translateShortcutEdit() const { return m_translateShortcut; } // null without translation or on Linux
+    QKeySequenceEdit* translateShortcutEdit() const { return m_translateShortcut; } // null without translation
     QLabel* panicShortcutStatus() const { return m_panicStatus; }
     QPushButton* wipeNowButton() const { return m_wipeNow; }
     QCheckBox* helloBox() const { return m_hello; }
@@ -399,8 +399,8 @@ private:
     QString m_hotkey; // last valid shortcut, canonical spelling
     QString m_panicHotkey; // the panic shortcut: last valid one, canonical spelling; empty = none
     QString m_translateHotkey; // Translate selection: last valid one, canonical spelling; empty = none
-    QKeySequenceEdit* m_translateShortcut = nullptr; // Windows and macOS only
-    QToolButton* m_translateWin = nullptr;
+    QKeySequenceEdit* m_translateShortcut = nullptr;
+    QToolButton* m_translateWin = nullptr; // Windows only
     QLabel* m_translateStatus = nullptr;
     bool m_shortcutsEditable = true; // this session lets ClipItTo set shortcuts itself
     QCheckBox* m_panicKey = nullptr;

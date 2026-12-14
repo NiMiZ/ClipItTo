@@ -120,8 +120,8 @@ language, and shows the result; *Paste* there puts the translation into that pro
 It waits until you let go of the shortcut's keys (so they don't mix with Ctrl+C), and does nothing in a terminal, where
 Ctrl+C would stop the running program: copy the text there and use Ctrl+T in the popup. A selection a password manager
 marks is never read, shown or translated, and a panic cancels a translation that is still waiting. On macOS it needs the Accessibility permission, the
-same one pasting uses. On Linux, bind the command `clipitto --translate-selection` to a shortcut in your desktop's
-keyboard settings: it translates the selected text on X11, and on Wayland, where a program may not share its selection,
+same one pasting uses. On GNOME the same setting adds it to your keyboard shortcuts. On other Linux desktops, bind the
+command `clipitto --translate-selection` to a shortcut in your desktop's keyboard settings: it translates the selected text on X11, and on Wayland, where a program may not share its selection,
 the latest copy (copy the text first). Step by step for GNOME, KDE, Xfce and Cinnamon, a mouse button, and a right-click
 entry for text files in Files, Dolphin or Thunar: [Translate from anywhere](translation.md#translate-from-anywhere).
 

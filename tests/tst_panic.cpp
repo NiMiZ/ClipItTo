@@ -599,6 +599,66 @@ private slots:
 #endif
     }
 
+    // Translate selection on GNOME: a third custom shortcut running `clipitto --translate-selection`, removed again when
+    // none is set; never the popup's shortcut.
+    void gnomeGetsATranslateShortcutWhileOneIsSet()
+    {
+#ifndef CLIPITTO_FAKE_GSETTINGS
+        QSKIP("needs the POSIX fake gsettings");
+#else
+        QTemporaryDir store;
+        qputenv("FAKE_GSETTINGS_DIR", QFile::encodeName(store.path()));
+        DaemonOptions o = options();
+        o.session.isGnome = true;
+        o.gsettingsProgram = QStringLiteral(CLIPITTO_FAKE_GSETTINGS);
+        writeConfig("hotkey = \"Ctrl+`\"\n");
+        const QString base = QStringLiteral("org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:"
+                                            "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/");
+        const QString list = QStringLiteral("org.gnome.settings-daemon.plugins.media-keys.custom-keybindings");
+
+        Daemon d(o, std::make_unique<FakeControl>());
+        QSignalSpy applied(&d, &Daemon::translateShortcutApplied);
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        QTRY_COMPARE(applied.count(), 1);
+        QVERIFY(!gnomeValue(store.path(), list).contains(QLatin1String("clipitto-translate")));
+        QVERIFY(!d.status().contains(QStringLiteral("translate_hotkey")));
+
+        Config c = d.config();
+        c.translateHotkey = QStringLiteral("Super+T");
+        QVERIFY(d.applySettings(c));
+        QTRY_VERIFY(d.status().value(QStringLiteral("translate_hotkey")).toString().contains(QLatin1String("(GNOME)")));
+        const QString entry = base + QStringLiteral("clipitto-translate/");
+        QTRY_VERIFY(gnomeValue(store.path(), list).contains(QLatin1String("clipitto-translate")));
+        QVERIFY(gnomeValue(store.path(), list).contains(QLatin1String("/clipitto/"))); // the popup's is still listed
+        QCOMPARE(gnomeValue(store.path(), entry + QStringLiteral(".binding")), QStringLiteral("<Super>t"));
+        QVERIFY(gnomeValue(store.path(), entry + QStringLiteral(".command")).endsWith(QLatin1String("--translate-selection")));
+
+        // The popup's shortcut: reported, and nothing stays bound.
+        c.translateHotkey = QStringLiteral("Ctrl+`");
+        QVERIFY(d.applySettings(c));
+        QTRY_VERIFY(d.status().value(QStringLiteral("translate_hotkey")).toString().startsWith(QLatin1String("unavailable")));
+        QVERIFY(!gnomeValue(store.path(), list).contains(QLatin1String("clipitto-translate")));
+
+        // Set again, then none: the binding goes.
+        c.translateHotkey = QStringLiteral("Super+T");
+        QVERIFY(d.applySettings(c));
+        QTRY_VERIFY(gnomeValue(store.path(), list).contains(QLatin1String("clipitto-translate")));
+        c.translateHotkey.clear();
+        QVERIFY(d.applySettings(c));
+        QTRY_VERIFY(!gnomeValue(store.path(), list).contains(QLatin1String("clipitto-translate")));
+        QTRY_VERIFY(!d.status().contains(QStringLiteral("translate_hotkey")));
+        QVERIFY(gnomeValue(store.path(), list).contains(QLatin1String("/clipitto/")));
+#endif
+    }
+
+    void otherDesktopsAreToldToBindTheTranslateCommand()
+    {
+        writeConfig("translate_hotkey = \"Ctrl+Alt+F9\"\n");
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        QVERIFY(d.status().value(QStringLiteral("translate_hotkey")).toString().contains(QLatin1String("clipitto --translate-selection")));
+    }
+
     void otherDesktopsAreToldToBindTheCommand()
     {
         writeConfig("panic_key = true\npanic_hotkey = \"Ctrl+Alt+Shift+F12\"\n");

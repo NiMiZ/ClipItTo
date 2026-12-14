@@ -48,14 +48,14 @@ The translation opens in a window with *Paste* and *Close*; nothing is stored or
 
 ### A keyboard shortcut
 
-- **GNOME** (Ubuntu): Settings › Keyboard › *View and Customize Shortcuts* › *Custom Shortcuts* › **+**. Name
-  `Translate selection`, command `clipitto --translate-selection`, then press the keys (e.g. Ctrl+Alt+T is the
-  terminal on Ubuntu: try Super+T or Ctrl+Alt+Y).
+- **GNOME** (Ubuntu): set it in ClipItTo's Settings › Translation › *Translate selected text in any program*, as on
+  Windows; ClipItTo adds it to GNOME's custom keyboard shortcuts (as "ClipItTo: translate selection") and takes it
+  out again when you choose None. Ctrl+Alt+T is the terminal on Ubuntu: try Super+T or Ctrl+Alt+Y.
 - **KDE Plasma**: System Settings › Keyboard › Shortcuts › *Add New* › *Command or Script…*, command
   `clipitto --translate-selection`, then set the keys.
 - **Xfce**: Settings › Keyboard › *Application Shortcuts* › *Add*, command `clipitto --translate-selection`.
 - **Cinnamon**: System Settings › Keyboard › Shortcuts › *Custom Shortcuts* › *Add custom shortcut*.
-- **From a terminal on GNOME** (adds it next to the shortcuts you already have):
+- **From a terminal on GNOME** (only if you'd rather not use Settings; adds it next to the shortcuts you already have):
   ```sh
   key=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/clipitto-translate/
   list=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings)

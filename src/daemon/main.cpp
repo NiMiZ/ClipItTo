@@ -222,16 +222,12 @@ int main(int argc, char* argv[])
             daemon.removeStatusValue(key);
             return;
         }
-        const auto parsed = clipitto::parseHotkey(c.translateHotkey);
-        const auto popup = clipitto::parseHotkey(c.hotkey);
-        const auto panic = c.panicKey ? clipitto::parseHotkey(c.panicHotkey) : std::nullopt;
+        const clipitto::TranslateShortcut plan = clipitto::translateShortcutFor(c);
         QString shown;
         QString error;
-        if (!parsed) {
-            shown = QStringLiteral("unavailable: not a valid shortcut: %1").arg(c.translateHotkey);
-        } else if ((popup && popup->canonical == parsed->canonical) || (panic && panic->canonical == parsed->canonical)) {
-            shown = QStringLiteral("unavailable: %1 is already another ClipItTo shortcut").arg(parsed->canonical);
-        } else if (!translateHotkey.setShortcut(parsed->canonical, &error)) {
+        if (!plan.wanted) {
+            shown = QStringLiteral("unavailable: ") + plan.problem;
+        } else if (!translateHotkey.setShortcut(plan.shortcut, &error)) {
             shown = QStringLiteral("unavailable: ") + error;
         } else {
             shown = translateHotkey.shortcut();

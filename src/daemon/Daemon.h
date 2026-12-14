@@ -205,6 +205,7 @@ signals:
     void encryptionFinished(bool ok, const QString& error); // after a runtime switch
     void shortcutApplied(); // after each GNOME shortcut update, whether or not it worked
     void panicShortcutApplied(); // after each GNOME update of the panic shortcut
+    void translateShortcutApplied(); // after each GNOME update of the Translate selection shortcut
 
 private:
     void startCapture();
@@ -229,6 +230,7 @@ private:
     void revertEncryptionSetting(); // after a failed runtime switch: config follows the file
     void applyDesktopShortcut();
     void applyPanicShortcut(); // GNOME: the second custom shortcut, or its removal; elsewhere only the status
+    void applyTranslateShortcut(); // GNOME: a third custom shortcut (translate selection), or its removal
     bool wipeHistory(qint64* deleted); // Clear everything's database path, plus what lives beside it
     // Password copies follow the settings and the vault: kept or not, which group, unlock time.
     void applyPasswordSettings();
@@ -309,6 +311,7 @@ private:
     quint64 m_panicEpoch = 0; // counts panics: an answer that was started before one is dropped
     bool m_panicAfterConversion = false; // a panic came while the file was being converted
     quint64 m_panicShortcutRequest = 0;
+    quint64 m_translateShortcutRequest = 0;
     quint64 m_shortcutRequest = 0; // results of older requests don't overwrite the status
 };
 

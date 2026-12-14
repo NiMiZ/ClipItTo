@@ -3193,7 +3193,8 @@ void SettingsDialog::syncWinKeyButton(QToolButton* winButton, QKeySequenceEdit* 
 }
 
 // Translate selection: the shortcut that copies the selected text in any program and shows it translated. Windows and
-// macOS register it; elsewhere the box is replaced by the command to bind in the desktop's keyboard settings.
+// macOS register it, GNOME keeps it as a custom keyboard shortcut (Daemon::applyTranslateShortcut); on other Linux desktops
+// the user binds the command, which the help text says.
 void SettingsDialog::addTranslateSelectionRow(QWidget* page, QVBoxLayout* box)
 {
     auto* title = new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Translate selected text in any program")), page);
@@ -3208,6 +3209,16 @@ void SettingsDialog::addTranslateSelectionRow(QWidget* page, QVBoxLayout* box)
     help->setText(tr("Select text in any program and press this shortcut: ClipItTo copies it (so it is also added to the "
                      "history), translates it with the first language pack that fits it, and shows the result. Paste "
                      "there puts the translation into that program."));
+#else
+    help->setText(tr("Select text in any program and press this shortcut: ClipItTo shows the selected text translated "
+                     "(on Wayland, where a program may not share its selection, copy the text first: the latest copy is "
+                     "used). On GNOME ClipItTo adds it to your keyboard shortcuts. On other desktops bind the command "
+                     "<code>clipitto --translate-selection</code> in your keyboard settings yourself; a mouse button or a "
+                     "file manager's right-click menu can run it too: see \"Translate from anywhere\" in the translation "
+                     "guide."));
+    help->setTextFormat(Qt::RichText);
+    help->setTextInteractionFlags(Qt::TextSelectableByMouse);
+#endif
     auto* row = new QHBoxLayout;
     m_translateShortcut = new QKeySequenceEdit(page);
     m_translateShortcut->setObjectName(QStringLiteral("translateShortcut"));
@@ -3250,15 +3261,6 @@ void SettingsDialog::addTranslateSelectionRow(QWidget* page, QVBoxLayout* box)
         });
     }
     setNote(m_translateStatus, m_translateHotkey.isEmpty() ? QString() : tr("Translates the selection: %1").arg(m_translateHotkey));
-#else
-    help->setText(tr("Bind the command <code>clipitto --translate-selection</code> to a shortcut in your desktop's keyboard "
-                     "settings. Select text in any program and press it: ClipItTo shows the selected text translated (on "
-                     "Wayland, where a program may not share its selection, copy the text first: the latest copy is "
-                     "used). A mouse button or a file manager's right-click menu can run it too: see \"Translate from "
-                     "anywhere\" in the translation guide."));
-    help->setTextFormat(Qt::RichText);
-    help->setTextInteractionFlags(Qt::TextSelectableByMouse);
-#endif
     box->addWidget(m_translateStatus);
 }
 
