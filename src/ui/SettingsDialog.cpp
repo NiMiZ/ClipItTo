@@ -58,6 +58,7 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QStyle>
+#include <QScopeGuard>
 #include <QToolButton>
 #include <QTimer>
 #include <QToolTip>
@@ -108,9 +109,49 @@ QString swapMacModifiers(const QString& shortcut, bool toQt)
     }
     return parts.join(QLatin1Char('+'));
 #else
-    Q_UNUSED(toQt)
-    return shortcut;
+    if (!toQt) {
+        return shortcut; // Qt's "Meta" is read as the Win (Super) key by parseHotkey
+    }
+    QStringList parts = shortcut.split(QLatin1Char('+'));
+    for (int i = 0; i + 1 < parts.size(); ++i) { // the last part is the key
+        const QString mod = parts[i].trimmed().toLower();
+        if (mod == QLatin1String("win") || mod == QLatin1String("super") || mod == QLatin1String("cmd")
+            || mod == QLatin1String("command")) {
+            parts[i] = QStringLiteral("Meta");
+        }
+    }
+    return parts.join(QLatin1Char('+'));
 #endif
+}
+
+// The shortcut with the Win key added or taken away (canonical spelling), or empty when that leaves no valid shortcut.
+QString withWinKey(const QString& shortcut, bool on)
+{
+    QStringList parts = shortcut.split(QLatin1Char('+'), Qt::SkipEmptyParts);
+    if (parts.isEmpty()) {
+        return {};
+    }
+    const QString key = parts.takeLast().trimmed();
+    QStringList kept;
+    for (const QString& part : parts) {
+        const QString mod = part.trimmed().toLower();
+        if (mod != QLatin1String("win") && mod != QLatin1String("super") && mod != QLatin1String("meta")
+            && mod != QLatin1String("cmd") && mod != QLatin1String("command")) {
+            kept << part.trimmed();
+        }
+    }
+    if (on) {
+        kept << QStringLiteral("Win");
+    }
+    kept << key;
+    const auto parsed = parseHotkey(kept.join(QLatin1Char('+')));
+    return parsed ? parsed->canonical : QString();
+}
+
+bool hasWinKey(const QString& shortcut)
+{
+    const auto parsed = parseHotkey(shortcut);
+    return parsed && (parsed->modifiers & win32::ModWin);
 }
 
 QKeySequence sequenceFor(const QString& hotkey)
@@ -561,6 +602,11 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     auto* resetShortcut = new QPushButton(tr("Default"), this);
     resetShortcut->setToolTip(kDefaultHotkey);
     shortcutRow->addWidget(m_shortcut, 1);
+#ifdef Q_OS_WIN
+    m_shortcutWin = makeWinKeyButton(config.hotkey);
+    m_shortcutWin->setObjectName(QStringLiteral("shortcutWinKey"));
+    shortcutRow->addWidget(m_shortcutWin);
+#endif
     shortcutRow->addWidget(resetShortcut);
     shortcutRow->addWidget(m_shortcutInfo);
     auto* shortcutLabel = new QLabel(tr("Shortcut:"), this);
@@ -577,8 +623,23 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     if (!shortcut.editable) {
         m_shortcut->setEnabled(false);
         resetShortcut->setEnabled(false);
+        if (m_shortcutWin) {
+            m_shortcutWin->setEnabled(false);
+        }
     }
     connect(m_shortcut, &QKeySequenceEdit::keySequenceChanged, this, &SettingsDialog::onShortcutEdited);
+    if (m_shortcutWin) {
+        connect(m_shortcutWin, &QToolButton::toggled, this, [this](bool on) {
+            const QString next = withWinKey(m_hotkey, on);
+            if (next.isEmpty()) {
+                QSignalBlocker block(m_shortcutWin);
+                m_shortcutWin->setChecked(!on);
+                setNote(m_shortcutStatus, tr("The shortcut needs Ctrl, Alt, Shift or Win. Keeping %1.").arg(m_hotkey));
+                return;
+            }
+            m_shortcut->setKeySequence(sequenceFor(next)); // checked by onShortcutEdited (e.g. against the panic key)
+        });
+    }
 
     m_encrypt->setChecked(config.encryptHistory);
     auto* encryptRow = new QHBoxLayout;
@@ -621,7 +682,13 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_encryptionStatus->setEnabled(config.encryptHistory && !encryption.active); // a warning isn't dimmed
     setNote(m_encryptionStatus, status);
     privacyForm->addRow(QString(), m_encryptionStatus);
-    connect(resetShortcut, &QPushButton::clicked, this, [this] { m_shortcut->setKeySequence(sequenceFor(kDefaultHotkey)); });
+    connect(resetShortcut, &QPushButton::clicked, this, [this] {
+        if (m_shortcutWin) {
+            QSignalBlocker block(m_shortcutWin);
+            m_shortcutWin->setChecked(hasWinKey(kDefaultHotkey)); // or the default would get the Win key added
+        }
+        m_shortcut->setKeySequence(sequenceFor(kDefaultHotkey));
+    });
 
     // --- Groups ------------------------------------------------------------------------
     auto* groupsPage = new QWidget(this);
@@ -991,6 +1058,11 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     auto* panicNone = new QPushButton(tr("None"), this);
     panicNone->setToolTip(tr("Remove the panic shortcut"));
     panicRow->addWidget(m_panicShortcut, 1);
+#ifdef Q_OS_WIN
+    m_panicWin = makeWinKeyButton(m_panicHotkey);
+    m_panicWin->setObjectName(QStringLiteral("panicWinKey"));
+    panicRow->addWidget(m_panicWin);
+#endif
     panicRow->addWidget(panicNone);
     passwordsForm->addRow(tr("Panic shortcut:"), panicRow);
     // The same action on a button (with a question, because a button is easy to press by mistake). It happens at
@@ -1018,6 +1090,9 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     const auto syncPanic = [this] {
         const bool on = m_panicKey->isChecked() && m_shortcutsEditable;
         m_panicShortcut->setEnabled(on);
+        if (m_panicWin) {
+            m_panicWin->setEnabled(on);
+        }
         if (!m_shortcutsEditable) {
             setNote(m_panicStatus, tr("Bind \"clipitto --panic\" to a shortcut in your desktop's keyboard settings."));
         } else if (m_panicKey->isChecked() && m_panicHotkey.isEmpty()) {
@@ -1033,9 +1108,28 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         m_panicHotkey.clear();
         QSignalBlocker block(m_panicShortcut);
         m_panicShortcut->clear();
+        if (m_panicWin) {
+            QSignalBlocker blockWin(m_panicWin);
+            m_panicWin->setChecked(false);
+        }
         syncPanic();
     });
     connect(m_panicShortcut, &QKeySequenceEdit::keySequenceChanged, this, [this] { onPanicShortcutEdited(); });
+    if (m_panicWin) {
+        connect(m_panicWin, &QToolButton::toggled, this, [this](bool on) {
+            const QString next = withWinKey(m_panicHotkey, on);
+            if (next.isEmpty()) {
+                if (m_panicHotkey.isEmpty() && on) {
+                    return; // stays on: added to the next key pressed in the box
+                }
+                QSignalBlocker block(m_panicWin);
+                m_panicWin->setChecked(!on);
+                setNote(m_panicStatus, tr("The shortcut needs Ctrl, Alt, Shift or Win. Keeping %1.").arg(m_panicHotkey));
+                return;
+            }
+            m_panicShortcut->setKeySequence(sequenceFor(next));
+        });
+    }
     panicNone->setEnabled(m_shortcutsEditable);
     syncPanic();
 
@@ -2997,7 +3091,8 @@ void SettingsDialog::onShortcutEdited()
         QSignalBlocker block(m_shortcut);
         m_shortcut->setKeySequence(first);
     }
-    const auto parsed = parseHotkey(swapMacModifiers(first.toString(QKeySequence::PortableText), /*toQt=*/false));
+    const auto parsed = parseHotkey(recordedShortcut(first, m_shortcutWin));
+    const auto keepWinButton = qScopeGuard([this] { syncWinKeyButton(m_shortcutWin, m_shortcut, m_hotkey); });
     if (parsed && !m_panicHotkey.isEmpty() && parsed->canonical == m_panicHotkey) {
         QSignalBlocker block(m_shortcut);
         m_shortcut->setKeySequence(sequenceFor(m_hotkey));
@@ -3009,12 +3104,58 @@ void SettingsDialog::onShortcutEdited()
     } else {
 #ifdef Q_OS_MACOS
         const QString modifiers = tr("Control, Option, Shift or Command");
+#elif defined(Q_OS_WIN)
+        const QString modifiers = tr("Ctrl, Alt, Shift or Win");
 #else
         const QString modifiers = tr("Ctrl, Alt, Shift or Super");
 #endif
         setNote(m_shortcutStatus, tr("%1 can't be used: use %2 with a letter, digit, "
                                      "F-key or ` - = [ ] ; ' , . /. Keeping %3.")
                                       .arg(first.toString(QKeySequence::NativeText), modifiers, m_hotkey));
+    }
+}
+
+#ifdef Q_OS_WIN
+QToolButton* SettingsDialog::makeWinKeyButton(const QString& current)
+{
+    auto* button = new QToolButton(this);
+    button->setText(tr("+ Win"));
+    button->setCheckable(true);
+    button->setChecked(hasWinKey(current));
+    button->setToolTip(QStringLiteral("<p>%1</p>")
+                           .arg(tr("Adds the Windows key to the shortcut. Windows keeps most Win key presses for itself, "
+                                   "so the box may not see it: turn this on and press the rest (for example Shift+V, or "
+                                   "just V). Some Win shortcuts belong to Windows, such as Win+V and Win+E, and can't be "
+                                   "used.")));
+    return button;
+}
+#endif
+
+QString SettingsDialog::recordedShortcut(const QKeySequence& pressed, const QToolButton* winButton) const
+{
+    QString text = swapMacModifiers(pressed.toString(QKeySequence::PortableText), /*toQt=*/false);
+    if (winButton && winButton->isChecked()) {
+        const QString withWin = withWinKey(text, true);
+        if (!withWin.isEmpty()) {
+            text = withWin;
+        }
+    }
+    return text;
+}
+
+// After a key was recorded (or refused): the box shows the shortcut kept, and the Win button says whether it has Win.
+void SettingsDialog::syncWinKeyButton(QToolButton* winButton, QKeySequenceEdit* edit, const QString& kept)
+{
+    if (!winButton) {
+        return;
+    }
+    if (!kept.isEmpty()) {
+        QSignalBlocker block(winButton);
+        winButton->setChecked(hasWinKey(kept));
+    }
+    if (!kept.isEmpty() && edit->keySequence() != sequenceFor(kept)) {
+        QSignalBlocker block(edit);
+        edit->setKeySequence(sequenceFor(kept));
     }
 }
 
@@ -3029,7 +3170,8 @@ void SettingsDialog::onPanicShortcutEdited()
         QSignalBlocker block(m_panicShortcut);
         m_panicShortcut->setKeySequence(first);
     }
-    const auto parsed = parseHotkey(swapMacModifiers(first.toString(QKeySequence::PortableText), /*toQt=*/false));
+    const auto parsed = parseHotkey(recordedShortcut(first, m_panicWin));
+    const auto keepWinButton = qScopeGuard([this] { syncWinKeyButton(m_panicWin, m_panicShortcut, m_panicHotkey); });
     const auto popup = parseHotkey(m_hotkey);
     QString note;
     if (!parsed) {

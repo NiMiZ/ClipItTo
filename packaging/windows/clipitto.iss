@@ -6,7 +6,7 @@
   #error Define StageDir: the directory produced by "cmake --install build/windows --prefix <absolute dir>"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.2.4"
+  #define AppVersion "1.3.0"
 #endif
 #ifndef OutputDir
   #define OutputDir "Output"

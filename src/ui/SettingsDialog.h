@@ -350,6 +350,9 @@ private:
     void clearHighlights();
     void onShortcutEdited();
     void onPanicShortcutEdited();
+    QToolButton* makeWinKeyButton(const QString& current);
+    QString recordedShortcut(const QKeySequence& pressed, const QToolButton* winButton) const;
+    void syncWinKeyButton(QToolButton* winButton, QKeySequenceEdit* edit, const QString& kept);
     void reloadGroups(const QString& select = {});
     void createGroup(const QString& parentPath);
     void addRuleRow(const PasswordRule& rule);
@@ -532,6 +535,8 @@ private:
     QKeySequenceEdit* m_shortcut;
     QLabel* m_shortcutStatus; // feedback on an edited shortcut; hidden while empty
     QToolButton* m_shortcutInfo;
+    QToolButton* m_shortcutWin = nullptr; // Windows: "+ Win", adds the key Windows keeps from the shortcut box
+    QToolButton* m_panicWin = nullptr;
     QToolButton* m_encryptionInfo;
     QLabel* m_encryptionStatus; // only when something is wrong (not available, not encrypted)
     QLabel* m_version; // "ClipItTo 0.2.1", next to the buttons

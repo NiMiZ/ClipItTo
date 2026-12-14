@@ -37,7 +37,9 @@ bool WindowsHotkey::setShortcut(const QString& shortcut, QString* error)
     // Registered for this (the GUI) thread: no window needed, WM_HOTKEY is a thread message.
     if (!RegisterHotKey(nullptr, m_id, parsed->modifiers | win32::ModNoRepeat, parsed->virtualKey)) {
         if (error) {
-            *error = QStringLiteral("%1 is already used by another application").arg(m_shortcut);
+            *error = (parsed->modifiers & win32::ModWin)
+                ? QStringLiteral("%1 is already used by Windows or another application").arg(m_shortcut)
+                : QStringLiteral("%1 is already used by another application").arg(m_shortcut);
         }
         return false;
     }
