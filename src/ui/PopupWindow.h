@@ -299,6 +299,7 @@ private:
     void placeOnScreen();
     void endSystemMove();
     QPixmap hoverPicture(qint64 id, qreal ratio); // the hover preview of a picture copy, sharp for the screen
+    void forgetHoverPicture(); // the history changed or the popup closed: nothing of a picture stays
 
     // First of all: event() reads these while the child widgets below are still being constructed (their ChildAdded
     // events reach this object before the later members exist), so they must be initialised before any of them.
@@ -306,6 +307,9 @@ private:
     bool m_pointerLeftDuringMove = false;
     db::Repository& m_repo;
     HistoryModel* m_model;
+    QPixmap m_hoverPixmap; // the last hover preview only, so that hovering it again does not decode it again
+    qint64 m_hoverId = 0;
+    qreal m_hoverRatio = 0;
     SearchController* m_controller;
     SearchBar* m_search;
     QToolButton* m_settingsButton;

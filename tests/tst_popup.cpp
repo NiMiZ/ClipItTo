@@ -30,6 +30,7 @@
 #include <QSignalSpy>
 #include <QScrollBar>
 #include <QTest>
+#include <QTextDocument>
 #include <QTimer>
 #include <functional>
 #include <QToolButton>
@@ -2264,12 +2265,21 @@ private slots:
         Fixture f;
         const QString html = QStringLiteral("<img src=\"file://host/share/x.png\">");
         const qint64 id = f.t.repo->ingest(html).id;
+        // Indentation and runs of spaces are what tell two copies of code apart.
+        const QString code = QStringLiteral("if (a)\n    b  =  1;");
+        const qint64 codeId = f.t.repo->ingest(code).id;
         QVERIFY(f.show());
         const QModelIndex row = f.model()->findEntry(id);
         QVERIFY(row.isValid());
         const QString tip = row.data(Qt::ToolTipRole).toString();
         QVERIFY(tip.contains(QLatin1String("x.png"))); // still readable
         QVERIFY(!tip.contains(QLatin1String("<img")));
+
+        const QModelIndex codeRow = f.model()->findEntry(codeId);
+        QVERIFY(codeRow.isValid());
+        QTextDocument shown;
+        shown.setHtml(codeRow.data(Qt::ToolTipRole).toString());
+        QCOMPARE(shown.toPlainText(), code);
     }
 
     void enterOnALockedPasswordAsksFirst()

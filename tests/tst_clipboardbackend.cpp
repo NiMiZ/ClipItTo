@@ -1,3 +1,4 @@
+#include "NativeClipboard.h"
 #include "QtClipboardBackend.h"
 
 #include <QGuiApplication>
@@ -332,6 +333,26 @@ private slots:
         QTRY_COMPARE(captured.size(), 1);
         QTest::qWait(200);
         QCOMPARE(images.size(), 1);
+    }
+
+    void onlyAShortLivedPictureFileGivesWayToThePicture()
+    {
+        using clipitto::capture::isShortLivedPictureCopy;
+        const QString tmp = QStringLiteral("/var/folders/ab/T/");
+        const QString home = QStringLiteral("/Users/me");
+        const QStringList png{QStringLiteral("public.file-url"), QStringLiteral("public.png")};
+        const auto is = [&](const QString& path) { return isShortLivedPictureCopy({path}, png, tmp, home); };
+
+        QVERIFY(is(tmp + QStringLiteral("shot.PNG")));
+        QVERIFY(is(QStringLiteral("/private/tmp/shot.jpeg")));
+        QVERIFY(is(home + QStringLiteral("/Library/Caches/app/shot.png")));
+        QVERIFY(is(home + QStringLiteral("/Library/Containers/com.x.app/Data/tmp/shot.png")));
+        QVERIFY(!is(home + QStringLiteral("/Pictures/shot.png"))); // a file that stays
+        QVERIFY(!is(QStringLiteral("/tmp/report.pdf")));          // not a picture file
+        // Finder's copy carries the file's icon, not its picture: the path is kept.
+        QVERIFY(!isShortLivedPictureCopy({tmp + QStringLiteral("a.png")},
+                                         png + QStringList{QStringLiteral("com.apple.icns")}, tmp, home));
+        QVERIFY(!isShortLivedPictureCopy({tmp + QStringLiteral("a.png"), tmp + QStringLiteral("b.png")}, png, tmp, home));
     }
 
     void stopDisconnects()
