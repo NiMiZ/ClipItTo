@@ -24,7 +24,8 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
   get ClipItTo's icon, with the same menu as on Windows: Open, Settings, Reload settings, Check for updates, Quit. Plain
   GNOME shows no tray icons, so there nothing changes and Check for updates stays in Settings › General.
 - **Contact support.** *Settings › General › Contact support…* opens a new e-mail to support@cohenzco.com in your mail
-  program, with the version and system in the subject. Nothing is sent until you send it.
+  program, with the version and system in the subject, and copies the address (a short note says so) for when no mail
+  program is set up. Nothing is sent until you send it.
 
 **Changed (1)**
 - *Support ClipItTo…* in Settings is now called **Donate…**. It still only opens the donation page when clicked.

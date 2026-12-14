@@ -90,7 +90,8 @@ names one desktop, that one is enough. Tick them as they pass.
 **Donate and Contact support**
 - [ ] Settings › *Donate…* opens the donation page; *Contact support…* opens the mail program (Thunderbird, Evolution,
   or a web mail set as the default) with a new mail to support@cohenzco.com and "ClipItTo 1.3.0 (Linux)" as the
-  subject. With no mail program set, note what happens (ClipItTo shows no message of its own yet).
+  subject, and a short note says the address was copied (it is on the clipboard and in the history). With no mail program
+  set, nothing opens but the address can be pasted into any mail.
 
 **1.2.5 data fixes**
 - [ ] Delete a group with copies in it: the copies move to the parent group (top-level: to the top of Recent).

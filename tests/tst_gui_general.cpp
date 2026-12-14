@@ -527,12 +527,20 @@ private slots:
         auto d = env.open(Config{});
         QList<QUrl> opened;
         d->setUrlOpener([&opened](const QUrl& url) { opened.append(url); });
+        QStringList copied;
+        d->setTextCopier([&copied](const QString& text) { copied.append(text); });
         QVERIFY(d->contactButton());
         QCOMPARE(d->contactButton()->text(), QStringLiteral("Contact support…"));
         QTest::qWait(50);
         QVERIFY(opened.isEmpty());
+        QVERIFY(copied.isEmpty());
+        QVERIFY(d->contactNote().isEmpty());
         d->contactButton()->click();
         QCOMPARE(opened.size(), 1);
+        // Also copied, for when no mail program opens, and a short note says so.
+        QCOMPARE(copied, QStringList{QStringLiteral("support@cohenzco.com")});
+        QVERIFY(d->contactNote().contains(QStringLiteral("support@cohenzco.com")));
+        QVERIFY(d->contactNote().contains(QStringLiteral("copied")));
         QCOMPARE(opened.first().scheme(), QStringLiteral("mailto"));
         QCOMPARE(opened.first().path(), QStringLiteral("support@cohenzco.com"));
         QVERIFY(opened.first().query().contains(QStringLiteral("ClipItTo")));

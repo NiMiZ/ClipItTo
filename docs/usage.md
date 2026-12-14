@@ -515,7 +515,8 @@ ClipItTo is free; donating is optional. *Settings › General › Donate…* onl
 click it; ClipItTo itself makes no connection.
 
 *Settings › General › Contact support…* opens a new e-mail to **support@cohenzco.com** in your mail program, with the ClipItTo
-version and your system in the subject. Nothing is sent until you send it yourself, and ClipItTo adds no copies, settings or
+version and your system in the subject. It also copies the address, and a short note says so: with no mail program set
+up, paste it into any mail. Nothing is sent until you send it yourself, and ClipItTo adds no copies, settings or
 logs; if you want to include the [diagnostic log](#when-something-does-not-work-the-diagnostic-log), attach it yourself (look
 through it first). You can also write to that address directly, or open an issue on
 [GitHub](https://github.com/NiMiZ/ClipItTo/issues).

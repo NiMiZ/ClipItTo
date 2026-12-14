@@ -132,6 +132,12 @@ public:
     // tests never launch a browser; the default is QDesktopServices::openUrl.
     using UrlOpener = std::function<void(const QUrl&)>;
     void setUrlOpener(UrlOpener opener) { m_openUrl = std::move(opener); }
+    // Contact support also copies the address, for when no mail program is set up. Replaceable so tests never touch the
+    // real clipboard; the default is QClipboard.
+    using TextCopier = std::function<void(const QString&)>;
+    void setTextCopier(TextCopier copier) { m_copyText = std::move(copier); }
+    // The short note shown after the address was copied (empty until then).
+    QString contactNote() const { return m_contactNote; }
     QPushButton* supportButton() const { return m_supportButton; }
     // Contact support (General page): a mailto: link to the support address, opened with the same opener.
     QPushButton* contactButton() const { return m_contactButton; }
@@ -427,6 +433,8 @@ private:
     QCheckBox* m_updateAuto = nullptr;
     UpdateSupport m_updates;
     UrlOpener m_openUrl;
+    TextCopier m_copyText;
+    QString m_contactNote;
     PhoneSupport m_phone;
     QPointer<SelfTestWindow> m_selfTestWindow;
     SelfTestSupport m_selfTest;

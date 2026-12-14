@@ -36,6 +36,7 @@
 #include <QFrame>
 #include <QPainter>
 #include <QPointer>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QScrollArea>
@@ -428,6 +429,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     });
     helpForm->addRow(QString(), m_phoneButton);
     m_openUrl = [](const QUrl& url) { QDesktopServices::openUrl(url); };
+    m_copyText = [](const QString& text) { QGuiApplication::clipboard()->setText(text); };
     m_supportButton = new QPushButton(tr("Donate…"), this);
     m_supportButton->setObjectName(QStringLiteral("supportButton"));
     m_supportButton->setToolTip(QStringLiteral("<p>%1</p>")
@@ -465,6 +467,13 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     connect(m_contactButton, &QPushButton::clicked, this, [this] {
         if (m_openUrl) {
             m_openUrl(supportMailUrl());
+        }
+        // No mail program set up shows nothing at all: the address is also on the clipboard, and a short note says so.
+        if (m_copyText) {
+            m_copyText(QString::fromLatin1(kSupportEmail));
+            m_contactNote = tr("%1 copied to the clipboard").arg(QString::fromLatin1(kSupportEmail));
+            QToolTip::showText(m_contactButton->mapToGlobal(QPoint(0, m_contactButton->height())), m_contactNote,
+                               m_contactButton, QRect(), 3000);
         }
     });
     helpForm->insertRow(1, QString(), m_contactButton);
