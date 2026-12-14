@@ -626,6 +626,32 @@ private slots:
         QCOMPARE(pasted.at(0).at(0).toString(), QStringLiteral("[he-en]") + hebrew("מכשול בדרך"));
     }
 
+    // Ctrl+T (and "Show the translation only") on a picture: its text is read, the pack follows its language, and the
+    // translation is shown, not pasted.
+    void aPicturesTextCanBeShownTranslatedWithoutPasting()
+    {
+        Rig r;
+        r.ocr->answer = hebrew("מכשול בדרך");
+        const qint64 pic = r.copyPicture(10);
+        QTRY_COMPARE_WITH_TIMEOUT(int(r.ocr->calls), 1, 5000);
+        QVERIFY(r.show());
+        r.select(pic);
+        QSignalSpy pasted(r.popup(), &PopupWindow::textActivated);
+        r.popup()->previewTranslation();
+        QTRY_COMPARE_WITH_TIMEOUT(r.quiet.size(), 1, 5000);
+        QCOMPARE(r.quiet[0], QStringLiteral("[he-en]") + hebrew("מכשול בדרך"));
+        QCOMPARE(pasted.size(), 0);
+        QVERIFY(!r.popup()->isBusy());
+
+        // Paste chosen in that window pastes the translation.
+        r.pasteChosen = true;
+        QVERIFY(r.show());
+        r.select(pic);
+        r.popup()->previewTranslation();
+        QTRY_COMPARE_WITH_TIMEOUT(pasted.size(), 1, 5000);
+        QCOMPARE(pasted.at(0).at(0).toString(), QStringLiteral("[he-en]") + hebrew("מכשול בדרך"));
+    }
+
     void aPictureWithoutTextSaysSo()
     {
         Rig r;

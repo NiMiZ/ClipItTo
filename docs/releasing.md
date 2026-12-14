@@ -15,7 +15,9 @@ Pushing a tag named `vX.Y.Z` makes GitHub Actions build every package and publis
    `docs/building.md` (a `sed 's/OLD/NEW/'` over those files does it). The Windows exe version information (`clipitto.rc.in`) is generated from
    the `CMakeLists.txt` version, and CI checks it, so nothing else changes by hand.
 3. **Release notes.** Write `docs/releases/vX.Y.Z.md`, starting with the count ("4 bug fixes, 1 improvement") and the list.
-   The release page opens with this file; GitHub's list of merged pull requests follows it.
+   The release page opens with this file; GitHub's list of merged pull requests follows it. Then run
+   `sh scripts/changelog.sh`: it rebuilds `CHANGELOG.md` (every release's notes, newest first) from these files. If
+   the release adds or changes a feature, update the feature list in the README too.
 4. **Pull request.** Push the branch, open a PR into `main`, wait for CI to be green, merge it.
 5. **Tag the merge commit.** In a clone of `main` after pulling:
    ```
