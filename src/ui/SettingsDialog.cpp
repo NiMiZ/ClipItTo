@@ -3254,7 +3254,8 @@ void SettingsDialog::addTranslateSelectionRow(QWidget* page, QVBoxLayout* box)
     help->setText(tr("Bind the command <code>clipitto --translate-selection</code> to a shortcut in your desktop's keyboard "
                      "settings. Select text in any program and press it: ClipItTo shows the selected text translated (on "
                      "Wayland, where a program may not share its selection, copy the text first: the latest copy is "
-                     "used)."));
+                     "used). A mouse button or a file manager's right-click menu can run it too: see \"Translate from "
+                     "anywhere\" in the translation guide."));
     help->setTextFormat(Qt::RichText);
     help->setTextInteractionFlags(Qt::TextSelectableByMouse);
 #endif

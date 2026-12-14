@@ -9,7 +9,9 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
 - **Translate selected text in any program.** Set a shortcut in Settings › Translation, select text anywhere and press
   it: ClipItTo copies the selection, translates it on your computer with the language pack that fits, and shows the
   result, with *Paste* to put the translation in place. On Linux, bind `clipitto --translate-selection` in your keyboard
-  settings (X11: the selected text; Wayland: the latest copy).
+  settings (X11: the selected text; Wayland: the latest copy). `clipitto --translate-text` shows a given text
+  translated, for a right-click entry in Files, Dolphin or Thunar; the translation guide shows how to set up the
+  keys, a mouse button and those menus.
 - **Shortcuts can use the Win key (Windows).** Windows keeps most Win key presses for itself, so the shortcut box never
   saw them. The new **+ Win** button next to the popup and panic shortcut boxes adds the key: turn it on and press the
   rest (Shift+V, or just V). A Win shortcut written in the config file now shows in Settings instead of an empty box,

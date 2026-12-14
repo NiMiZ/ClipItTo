@@ -125,6 +125,9 @@ int main(int argc, char* argv[])
     const QCommandLineOption translateSelection(
         QStringLiteral("translate-selection"),
         QStringLiteral("Show the selected text translated (bind this to a shortcut in your keyboard settings)."));
+    const QCommandLineOption translateText(QStringLiteral("translate-text"),
+                                           QStringLiteral("Show <text> translated (for a file manager's own menu entry)."),
+                                           QStringLiteral("text"));
     const QCommandLineOption quit(QStringLiteral("quit"), QStringLiteral("Stop the daemon."));
     const QCommandLineOption lock(QStringLiteral("lock"), QStringLiteral("Lock the password copies now."));
     const QCommandLineOption panic(QStringLiteral("panic"),
@@ -132,7 +135,8 @@ int main(int argc, char* argv[])
     const QCommandLineOption ingest(QStringLiteral("ingest"), QStringLiteral("Add <text> to the history."),
                                     QStringLiteral("text"));
     const QList<QCommandLineOption> actions = {toggle, show,    hide,     status,   reload, quit,
-                                               lock,   panic,   ingest,   syncNow,  selfTest, phone, translateSelection};
+                                               lock,   panic,   ingest,   syncNow,  selfTest, phone, translateSelection,
+                                               translateText};
     parser.addOptions(actions);
     parser.process(app);
 
@@ -162,6 +166,9 @@ int main(int argc, char* argv[])
         method = QStringLiteral("ReceiveFromPhone");
     } else if (parser.isSet(translateSelection)) {
         method = QStringLiteral("TranslateSelection");
+    } else if (parser.isSet(translateText)) {
+        method = QStringLiteral("TranslateText");
+        args << parser.value(translateText);
     } else if (parser.isSet(reload)) {
         method = QStringLiteral("ReloadConfig");
     } else if (parser.isSet(quit)) {

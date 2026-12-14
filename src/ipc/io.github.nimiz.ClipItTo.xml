@@ -62,6 +62,11 @@
          text copy. Nothing is pasted unless the user chooses Paste in the window. -->
     <method name="TranslateSelection"/>
 
+    <!-- Shows the given text translated (the CLI's translate-text option), like TranslateSelection. Nothing is stored. -->
+    <method name="TranslateText">
+      <arg name="text" type="s" direction="in"/>
+    </method>
+
     <!-- Exits the daemon. Under systemd, prefer stopping the clipitto.service user unit. -->
     <method name="Quit"/>
 

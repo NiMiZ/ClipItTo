@@ -122,7 +122,8 @@ Ctrl+C would stop the running program: copy the text there and use Ctrl+T in the
 marks is never read, shown or translated, and a panic cancels a translation that is still waiting. On macOS it needs the Accessibility permission, the
 same one pasting uses. On Linux, bind the command `clipitto --translate-selection` to a shortcut in your desktop's
 keyboard settings: it translates the selected text on X11, and on Wayland, where a program may not share its selection,
-the latest copy (copy the text first).
+the latest copy (copy the text first). Step by step for GNOME, KDE, Xfce and Cinnamon, a mouse button, and a right-click
+entry for text files in Files, Dolphin or Thunar: [Translate from anywhere](translation.md#translate-from-anywhere).
 
 **Search filters.** Type these next to your words to narrow the list (a filter alone works too):
 

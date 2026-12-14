@@ -126,6 +126,8 @@ Reply LocalControlChannel::dispatch(const Request& request)
         emit phoneRequested();
     } else if (m == QLatin1String("TranslateSelection")) {
         emit translateSelectionRequested();
+    } else if (m == QLatin1String("TranslateText")) {
+        emit translateTextRequested(firstArg);
     } else if (m == QLatin1String("Quit")) {
         // Reply first; quitting tears down this socket.
         QTimer::singleShot(0, this, &ControlChannel::quitRequested);

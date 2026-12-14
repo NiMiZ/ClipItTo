@@ -330,6 +330,11 @@ Daemon::StartResult Daemon::start(QString* error)
     connect(m_control, &ControlChannel::panicRequested, this, [this] { panic(); });
     connect(m_control, &ControlChannel::phoneRequested, this, [this] { openPhone(); });
     connect(m_control, &ControlChannel::translateSelectionRequested, this, [this] { translateSelection(); });
+    connect(m_control, &ControlChannel::translateTextRequested, this, [this](const QString& text) {
+        if (m_popup && !m_popup->isBusy() && !m_popup->hasOpenDialog()) {
+            m_popup->showTranslationFor(text);
+        }
+    });
     connect(m_control, &ControlChannel::quitRequested, this, [this] { stopPhone(phone::PhoneServer::StopReason::Quit, true); });
     connect(m_control, &ControlChannel::ingestRequested, m_pipeline.get(),
             [this](const QString& text, const QStringList& mimeTypes, const QString& html) {
