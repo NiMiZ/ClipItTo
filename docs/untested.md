@@ -43,3 +43,63 @@ the real clipboard where it can. These need a person at the machine. Tick them o
 
 Known to work on real machines: paste and Hebrew input on Linux (issue #3), the Windows installer on a
 5-monitor desktop, the `.deb` on Ubuntu.
+
+## Linux checks for 1.3.0 (and 1.2.5)
+
+Everything below builds and passes its unit tests in CI, but nobody has tried it on a real Linux desktop yet. Do each
+on **GNOME Wayland** (Ubuntu 24.04 or newer, extension installed), **GNOME on X11**, and **KDE Plasma**; where a line
+names one desktop, that one is enough. Tick them as they pass.
+
+**Tray icon and Check for updates**
+- [ ] The tray icon appears on KDE, and on GNOME with the AppIndicator extension (Ubuntu has it); without a tray
+  (plain GNOME) ClipItTo starts normally with no icon and no error.
+- [ ] Its menu: *Open* shows the popup, *Settings…*, *Reload settings*, *Check for updates…* (says up to date, or offers
+  the new version), *Quit* stops ClipItTo.
+- [ ] Clicking the icon opens the popup.
+- [ ] Settings › General › *Check for updates…* works too, also in the snap and the AppImage (note what it offers there).
+
+**Translate selection**
+- [ ] GNOME: set the shortcut in Settings › Translation › *Translate selected text in any program* (e.g. Super+T):
+  it appears in GNOME Settings › Keyboard › Custom Shortcuts as "ClipItTo: translate selection"; *None* removes it;
+  your other custom shortcuts and ClipItTo's popup / panic shortcuts stay.
+- [ ] GNOME: picking the popup's shortcut is refused in Settings; `clipitto --status` shows `translate_hotkey`.
+- [ ] X11: select text in Firefox, a terminal and LibreOffice (don't copy), press the shortcut: the window shows the
+  translation; *Paste* puts it into that program; *Close* changes nothing; nothing new is added to the history.
+- [ ] Wayland: select text and press the shortcut; if the program doesn't share its selection, the latest copy is
+  translated instead (copy first, then press it).
+- [ ] Nothing selected and nothing copied: the window says so.
+- [ ] Select a password in KeePassXC (or copy one): it is refused, never shown or translated.
+- [ ] Press the shortcut twice quickly, and while the translation window is open: only one window, *Paste* still goes
+  to the right program.
+- [ ] Panic key while a translation is on its way: nothing is shown afterwards.
+- [ ] KDE / Xfce: bind `clipitto --translate-selection` in the desktop's keyboard settings (steps in
+  docs/translation.md › *Translate from anywhere*); `clipitto --status` says to bind it.
+- [ ] The GNOME terminal script in docs/translation.md adds the shortcut without removing existing ones.
+- [ ] A mouse side button through Input Remapper (and through KDE's mouse settings) runs it.
+
+**Right-click on a text file (`clipitto --translate-text`)**
+- [ ] Files (Nautilus) script, Dolphin service menu, Thunar custom action from docs/translation.md: right-click a
+  `.txt` file › the entry › the window shows its translation.
+- [ ] A file name with spaces, Hebrew letters and quotes; a very large file (only the first 10,000 characters).
+- [ ] `clipitto --translate-text "שלום עולם"` from a terminal shows the translation; nothing is stored.
+
+**Text in a picture**
+- [ ] Copy a screenshot with Chinese or Hebrew text (`tesseract-ocr-chi-sim` / `-heb` installed), Ctrl+T on it in the
+  popup: the text is read and translated; *Show the translation only* shows it without pasting.
+
+**Donate and Contact support**
+- [ ] Settings › *Donate…* opens the donation page; *Contact support…* opens the mail program (Thunderbird, Evolution,
+  or a web mail set as the default) with a new mail to support@cohenzco.com and "ClipItTo 1.3.0 (Linux)" as the
+  subject. With no mail program set, note what happens (ClipItTo shows no message of its own yet).
+
+**1.2.5 data fixes**
+- [ ] Delete a group with copies in it: the copies move to the parent group (top-level: to the top of Recent).
+- [ ] Import a backup larger than the history size: the message says how many were left out; the newest are kept.
+- [ ] Import settings from another PC: this PC's sync folder, sync switch and name stay.
+- [ ] *Reload settings* (tray or `clipitto --reload`) while Settings is open: it waits, then asks which wins.
+- [ ] Receive from phone on a small or vertical screen: the window fits.
+
+**Look and packages**
+- [ ] The new Settings rows (translate shortcut, Contact support) look right in light and dark themes and at large
+  font sizes.
+- [ ] The `.deb`, AppImage and snap each install and do the above.
