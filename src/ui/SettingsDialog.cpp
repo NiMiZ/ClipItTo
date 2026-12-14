@@ -60,6 +60,7 @@
 #include <QStyle>
 #include <QScopeGuard>
 #include <QToolButton>
+#include <QUrlQuery>
 #include <QTimer>
 #include <QToolTip>
 #include <QTreeWidget>
@@ -69,12 +70,25 @@ namespace clipitto::ui {
 
 namespace {
 
-// Where "Support ClipItTo" can lead. Another entry is one more line here (and in the FUNDING file); with more than
+// Where "Donate" can lead. Another entry is one more line here (and in the FUNDING file); with more than
 // one the button becomes a small menu. ClipItTo contacts nothing: a link is opened only when chosen.
 struct SupportLink {
     const char* label;
     const char* url;
 };
+constexpr const char* kSupportEmail = "support@cohenzco.com";
+
+QString systemName()
+{
+#if defined(Q_OS_WIN)
+    return QStringLiteral("Windows");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("macOS");
+#else
+    return QStringLiteral("Linux");
+#endif
+}
+
 constexpr SupportLink kSupportLinks[] = {
     {QT_TRANSLATE_NOOP("SettingsDialog", "PayPal"), "https://paypal.me/cnimiz"},
 };
@@ -414,7 +428,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     });
     helpForm->addRow(QString(), m_phoneButton);
     m_openUrl = [](const QUrl& url) { QDesktopServices::openUrl(url); };
-    m_supportButton = new QPushButton(tr("Support ClipItTo…"), this);
+    m_supportButton = new QPushButton(tr("Donate…"), this);
     m_supportButton->setObjectName(QStringLiteral("supportButton"));
     m_supportButton->setToolTip(QStringLiteral("<p>%1</p>")
                                     .arg(tr("ClipItTo is free. If you want to support it, this opens a web page in your "
@@ -439,6 +453,21 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         m_supportButton->setMenu(menu);
     }
     helpForm->insertRow(0, QString(), m_supportButton); // first: easy to find
+    // Contact support: the mail program opens a new message to the support address; nothing is sent unless the user sends it.
+    // The subject names the version and system, which the user sees and can change before sending.
+    m_contactButton = new QPushButton(tr("Contact support…"), this);
+    m_contactButton->setObjectName(QStringLiteral("contactButton"));
+    m_contactButton->setToolTip(QStringLiteral("<p>%1</p>")
+                                    .arg(tr("Opens a new e-mail to %1 in your mail program, with the ClipItTo version and your "
+                                            "system in the subject. Nothing is sent until you send it yourself; ClipItTo adds "
+                                            "no copies, settings or logs. To include the diagnostic log, attach it yourself.")
+                                             .arg(QString::fromLatin1(kSupportEmail))));
+    connect(m_contactButton, &QPushButton::clicked, this, [this] {
+        if (m_openUrl) {
+            m_openUrl(supportMailUrl());
+        }
+    });
+    helpForm->insertRow(1, QString(), m_contactButton);
     m_updateButton = new QPushButton(tr("Check for updates…"), this);
     m_updateButton->setObjectName(QStringLiteral("updateButton"));
     m_updateButton->setToolTip(QStringLiteral("<p>%1</p>")
@@ -3157,6 +3186,18 @@ void SettingsDialog::syncWinKeyButton(QToolButton* winButton, QKeySequenceEdit* 
         QSignalBlocker block(edit);
         edit->setKeySequence(sequenceFor(kept));
     }
+}
+
+QUrl SettingsDialog::supportMailUrl()
+{
+    QUrl url;
+    url.setScheme(QStringLiteral("mailto"));
+    url.setPath(QString::fromLatin1(kSupportEmail));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("subject"),
+                       QStringLiteral("ClipItTo %1 (%2)").arg(QCoreApplication::applicationVersion(), systemName()));
+    url.setQuery(query);
+    return url;
 }
 
 void SettingsDialog::onPanicShortcutEdited()

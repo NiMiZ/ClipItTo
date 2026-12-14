@@ -128,11 +128,14 @@ public:
     // Receive from phone (General page, roadmap 28): the button asks the daemon to open its window, owned by this dialog.
     void setPhone(PhoneSupport support);
     QPushButton* phoneButton() const { return m_phoneButton; }
-    // Support ClipItTo (General page): opens a web page in the browser, only when clicked. The opener is replaceable so
+    // Donate (General page): opens a web page in the browser, only when clicked. The opener is replaceable so
     // tests never launch a browser; the default is QDesktopServices::openUrl.
     using UrlOpener = std::function<void(const QUrl&)>;
     void setUrlOpener(UrlOpener opener) { m_openUrl = std::move(opener); }
     QPushButton* supportButton() const { return m_supportButton; }
+    // Contact support (General page): a mailto: link to the support address, opened with the same opener.
+    QPushButton* contactButton() const { return m_contactButton; }
+    static QUrl supportMailUrl();
     // Check for updates (General page): the button asks the daemon to run one check; nothing else here uses the network.
     void setUpdates(UpdateSupport support);
     QPushButton* updateButton() const { return m_updateButton; }
@@ -535,6 +538,7 @@ private:
     QKeySequenceEdit* m_shortcut;
     QLabel* m_shortcutStatus; // feedback on an edited shortcut; hidden while empty
     QToolButton* m_shortcutInfo;
+    QPushButton* m_contactButton = nullptr;
     QToolButton* m_shortcutWin = nullptr; // Windows: "+ Win", adds the key Windows keeps from the shortcut box
     QToolButton* m_panicWin = nullptr;
     QToolButton* m_encryptionInfo;

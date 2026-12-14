@@ -439,7 +439,7 @@ every copy is recorded.
 ## The Settings window
 
 The pages are listed down the left (use the arrow keys, or Tab and Enter, to move between them); the settings of the
-chosen page are on the right. **General** holds the shortcut, theme, start-up, *Support ClipItTo…*, *Check this
+chosen page are on the right. **General** holds the shortcut, theme, start-up, *Donate…*, *Contact support…*, *Check this
 installation…*, *Receive from phone…*, the diagnostic log and the update check (not in the Microsoft Store build);
 **History & storage** what is kept (how many copies and pictures, formatting, letter case, reading text in pictures) and
 *Encrypt the history on disk*; **Popup & pasting** how the popup looks and opens, and what happens after you choose a copy
@@ -495,12 +495,21 @@ unless you allow the program; temporarily allowing the local network is enough.
 - *Text is empty or wrong:* take the picture straight on and in good light; the text is read by the same engine as
   *Paste text from picture* (Settings › History & storage › *Read pictures in*).
 
-## Support ClipItTo
+## Donate and contact support
 
-ClipItTo is free; donating is optional. *Settings › General › Support ClipItTo…* only opens a web page in your browser when you
+ClipItTo is free; donating is optional. *Settings › General › Donate…* only opens a web page in your browser when you
 click it; ClipItTo itself makes no connection.
 
+*Settings › General › Contact support…* opens a new e-mail to **support@cohenzco.com** in your mail program, with the ClipItTo
+version and your system in the subject. Nothing is sent until you send it yourself, and ClipItTo adds no copies, settings or
+logs; if you want to include the [diagnostic log](#when-something-does-not-work-the-diagnostic-log), attach it yourself (look
+through it first). You can also write to that address directly, or open an issue on
+[GitHub](https://github.com/NiMiZ/ClipItTo/issues).
+
 ## Check for updates
+
+Where: *Settings › General › Check for updates…*, and the tray menu on Windows, macOS and the Linux desktops that show tray
+icons (KDE, Xfce, Ubuntu's top bar). Plain GNOME shows no tray icons, so there it is in Settings.
 
 *Settings › General › Check for updates…* (on Windows and macOS also the tray / menu-bar menu) asks whether a newer ClipItTo
 exists. ClipItTo makes **no connection at all unless you click it**, or turn on *Look for a new version when ClipItTo starts*

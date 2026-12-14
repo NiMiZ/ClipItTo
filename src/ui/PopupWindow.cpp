@@ -2165,7 +2165,7 @@ void PopupWindow::previewTranslation()
 }
 
 // The text translated with the first installed pack that fits its language, shown in a window with Paste offered.
-void PopupWindow::showTranslationOf(const QString& text)
+void PopupWindow::showTranslationOf(QString text)
 {
     const QList<TranslationPackInfo> packs = m_translation.packsFor(text);
     if (packs.isEmpty()) {

@@ -509,7 +509,7 @@ private slots:
         QList<QUrl> opened;
         d->setUrlOpener([&opened](const QUrl& url) { opened.append(url); });
         QVERIFY(d->supportButton());
-        QCOMPARE(d->supportButton()->text(), QStringLiteral("Support ClipItTo…"));
+        QCOMPARE(d->supportButton()->text(), QStringLiteral("Donate…"));
         QVERIFY(d->supportButton()->toolTip().contains(QStringLiteral("web page in your browser")));
         QTest::qWait(50);
         QVERIFY(opened.isEmpty()); // nothing on its own
@@ -517,6 +517,25 @@ private slots:
         QCOMPARE(opened.size(), 1);
         QCOMPARE(opened.first(), QUrl(QStringLiteral("https://paypal.me/cnimiz")));
         QVERIFY(d->config() == Config{}); // no setting involved
+    }
+
+    // Contact support opens a new e-mail to the support address (nothing is sent by ClipItTo), only when clicked.
+    void contactSupportOpensAnEmailOnlyWhenClicked()
+    {
+        DialogEnv env(false);
+        auto d = env.open(Config{});
+        QList<QUrl> opened;
+        d->setUrlOpener([&opened](const QUrl& url) { opened.append(url); });
+        QVERIFY(d->contactButton());
+        QCOMPARE(d->contactButton()->text(), QStringLiteral("Contact support…"));
+        QTest::qWait(50);
+        QVERIFY(opened.isEmpty());
+        d->contactButton()->click();
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.first().scheme(), QStringLiteral("mailto"));
+        QCOMPARE(opened.first().path(), QStringLiteral("support@cohenzco.com"));
+        QVERIFY(opened.first().query().contains(QStringLiteral("ClipItTo")));
+        QVERIFY(!opened.first().query().contains(QStringLiteral("body"))); // no copies, settings or logs
     }
 
     void aFreshDaemonStartsWithTheDefaultsAndAPopup()

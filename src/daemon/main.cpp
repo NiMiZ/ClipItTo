@@ -47,6 +47,12 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QSystemTrayIcon>
+#endif
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+#include <QMenu>
+#include <QSystemTrayIcon>
+
+#include <memory>
 
 #endif
 
@@ -262,6 +268,31 @@ int main(int argc, char* argv[])
                      });
     tray.show();
     clipitto::setNotifyTray(&tray); // edited-text notices use the tray where the desktop has one
+#else
+    // Linux: plain GNOME shows no tray icons, so ClipItTo needs none (the shortcut and the popup do it all). Where the desktop
+    // does show them (KDE, Xfce, Ubuntu's top bar with its AppIndicator extension), an icon gives the same menu as on
+    // Windows, so Check for updates is not only in Settings. Notices keep using the desktop's notification service.
+    std::unique_ptr<QSystemTrayIcon> linuxTray;
+    QMenu linuxTrayMenu;
+    if (QSystemTrayIcon::isSystemTrayAvailable()) {
+        linuxTray = std::make_unique<QSystemTrayIcon>(clipitto::ui::appIcon(clipitto::ui::currentThemeIsDark()));
+        QSystemTrayIcon* const icon = linuxTray.get();
+        clipitto::ui::onThemeApplied([icon] { icon->setIcon(clipitto::ui::appIcon(clipitto::ui::currentThemeIsDark())); });
+        linuxTrayMenu.addAction(QObject::tr("Open ClipItTo"), daemon.popup(), [&daemon] { daemon.popup()->showPopup(); });
+        linuxTrayMenu.addAction(QObject::tr("Settings…"), &daemon, [&daemon] { daemon.openSettings(); });
+        linuxTrayMenu.addAction(QObject::tr("Reload settings"), &daemon, &clipitto::Daemon::reloadConfig);
+        linuxTrayMenu.addAction(QObject::tr("Check for updates…"), &daemon, [&daemon] { daemon.checkForUpdates(); }); // only on click
+        linuxTrayMenu.addSeparator();
+        linuxTrayMenu.addAction(QObject::tr("Quit ClipItTo"), &app, &QCoreApplication::quit);
+        icon->setContextMenu(&linuxTrayMenu);
+        icon->setToolTip(QStringLiteral("ClipItTo"));
+        QObject::connect(icon, &QSystemTrayIcon::activated, daemon.popup(), [&daemon](QSystemTrayIcon::ActivationReason reason) {
+            if (reason == QSystemTrayIcon::Trigger) {
+                daemon.popup()->togglePopup();
+            }
+        });
+        icon->show();
+    }
 #endif
 
     // However long shutting down takes (a translation stuck in the engine cannot be stopped, and Qt waits for its thread),

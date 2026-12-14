@@ -67,7 +67,7 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
 - **Receive from phone**: send a picture or text from your phone's browser over your own Wi-Fi.
 - **Linux** (X11, and Wayland with the GNOME extension), **Windows 10/11** (installer or Microsoft Store) and
   **macOS 11+**. Light and dark themes.
-- **Check for updates** when you click it; **Check this installation** and a diagnostic log (no clipboard contents)
+- **Check for updates** when you click it (Settings, or the tray menu); **Check this installation** and a diagnostic log (no clipboard contents)
   when something doesn't work.
 
 ## Keys
@@ -101,8 +101,11 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
 | [Building from source](docs/building.md) | Linux, Windows, macOS |
 | [config.example.toml](data/config.example.toml) | every setting, with comments |
 
-**Support ClipItTo.** The app is free and GPL-3.0 licensed; donations are optional (the Sponsor button on this page, or
-*Settings › General › Support ClipItTo…*).
+**Donate.** The app is free and GPL-3.0 licensed; donations are optional (the Sponsor button on this page, or
+*Settings › General › Donate…*).
+
+**Support.** Write to **support@cohenzco.com** (*Settings › General › Contact support…* opens the e-mail for you), or open an
+[issue](https://github.com/NiMiZ/ClipItTo/issues).
 
 ## Privacy
 
@@ -120,7 +123,7 @@ Windows), readable by your account only; turn on [encryption](docs/passwords.md#
 protect them at rest as well. The daemon, the CLI and the GNOME extension talk to each
 other over your session's D-Bus or a local socket, never over the network. Logs never
 contain clipboard contents. Copies that password managers mark as secret are skipped, or kept
-only encrypted once you set a [master password](docs/passwords.md#password-copies). The *Support ClipItTo…* button in Settings only opens a web page in your browser when you click it; ClipItTo itself makes no connection. To erase everything, quit ClipItTo and delete those folders.
+only encrypted once you set a [master password](docs/passwords.md#password-copies). The *Donate…* button in Settings only opens a web page in your browser when you click it; ClipItTo itself makes no connection. To erase everything, quit ClipItTo and delete those folders.
 
 ## Code signing policy
 

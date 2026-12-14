@@ -183,7 +183,7 @@ public:
     // "Translate ▸" with the installed packs (those that fit `text` when given); disabled with a hint when there is none.
     void addTranslateMenu(QMenu* menu, const QString& title, const QString& text, std::function<void(const QString& packId)> chosen, bool withPreview = false);
     void previewTranslation();
-    void showTranslationOf(const QString& text);
+    void showTranslationOf(QString text); // a copy: the entry it came from can go when the list refreshes
     bool showQuiet(const QString& text, bool offerPaste = false); // see setTextViewer
     // How long a translation may take before the popup stops waiting for it (tests shorten it).
     void setTranslateTimeoutMs(int ms) { m_translateTimeoutMs = ms; }
