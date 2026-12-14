@@ -1666,8 +1666,10 @@ void PopupWindow::deleteGroup(const QString& path)
     bool confirmed = false;
     {
         ModalGuard guard(m_modalDepth);
-        confirmed = m_confirm(this, tr("Delete the group %1 and its sub-groups?\nTheir copies stay in the history.")
-                                        .arg(groups::display(path)));
+        confirmed = m_confirm(this, groups::parent(path).isEmpty()
+                ? tr("Delete the group %1 and its sub-groups?\nTheir copies go back to the top of Recent.").arg(groups::display(path))
+                : tr("Delete the group %1 and its sub-groups?\nTheir copies move to %2.")
+                      .arg(groups::display(path), groups::display(groups::parent(path))));
     }
     if (confirmed) {
         try {

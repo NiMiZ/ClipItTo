@@ -756,6 +756,30 @@ private slots:
         QVERIFY(ids(t.repo->recentUnpinned(10)).contains(deep));
     }
 
+    // Deleting a group never leaves its copies to be pruned first: they move to the parent group, or, for a top-level
+    // group, to the top of Recent.
+    void deletingAGroupKeepsItsCopies()
+    {
+        TestDb t;
+        const auto old = t.repo->ingest(QStringLiteral("old snippet")).id;
+        const auto sub = t.repo->ingest(QStringLiteral("sub snippet")).id;
+        t.repo->setGroup(old, QStringLiteral("Top"));
+        t.repo->setGroup(sub, QStringLiteral("Top/Sub"));
+        for (int i = 0; i < 5; ++i) {
+            t.repo->ingest(QStringLiteral("newer %1").arg(i));
+        }
+
+        t.repo->deleteGroup(QStringLiteral("Top/Sub"));
+        QCOMPARE(t.repo->get(sub)->group, QStringLiteral("Top")); // still filed
+
+        t.repo->deleteGroup(QStringLiteral("Top"));
+        QVERIFY(t.repo->get(old)->group.isEmpty());
+        // At the top of Recent now: pruning to 2 keeps them and removes the older unfiled copies.
+        t.repo->prune(2);
+        QVERIFY(t.repo->get(old));
+        QVERIFY(t.repo->get(sub));
+    }
+
     void takingACopyOffRecentKeepsItFiledUntilCopiedAgain()
     {
         TestDb t;

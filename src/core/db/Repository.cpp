@@ -1195,9 +1195,20 @@ void Repository::deleteGroup(const QString& path)
     if (normalized.isEmpty()) {
         return;
     }
+    // The copies stay where the user can still find them, and are not the first to be pruned: in the parent group (still
+    // filed), or, for a top-level group, at the top of Recent (their old last-used times put them at the bottom, where the
+    // next copy over the history limit deleted them).
+    const QString parent = groups::parent(normalized);
     Transaction tx(m_db);
+    {
+        Stmt move(m_db, parent.isEmpty()
+                            ? "UPDATE clips SET group_name = NULL, auto_filed = 0, off_recent = 0, last_used = ?3 "
+                              "WHERE group_name = ?1 OR group_name LIKE ?2 ESCAPE '\\'"
+                            : "UPDATE clips SET group_name = ?3, auto_filed = 0 WHERE group_name = ?1 OR group_name LIKE ?2 ESCAPE '\\'");
+        move.bindText(1, normalized).bindText(2, descendantsPattern(normalized)).bindText(3, parent.isEmpty() ? now() : parent);
+        move.run();
+    }
     for (const char* sql : {
-             "UPDATE clips SET group_name = NULL, auto_filed = 0 WHERE group_name = ?1 OR group_name LIKE ?2 ESCAPE '\\'",
              "DELETE FROM auto_examples WHERE group_name = ?1 OR group_name LIKE ?2 ESCAPE '\\'",
              "DELETE FROM auto_tokens WHERE group_name = ?1 OR group_name LIKE ?2 ESCAPE '\\'",
              "DELETE FROM groups WHERE path = ?1 OR path LIKE ?2 ESCAPE '\\'",
