@@ -107,6 +107,33 @@ private slots:
         QCOMPARE(b.repo->count(), 7);
     }
 
+    // An import never makes room by deleting: copies in no group beyond this PC's limit are left out (the most recently
+    // used are kept), and the user's own copies stay.
+    void anImportLeavesOutWhatDoesNotFit()
+    {
+        TestDb a;
+        for (int i = 0; i < 5; ++i) {
+            a.repo->ingest(QStringLiteral("from backup %1").arg(i)); // 4 is the most recently used
+        }
+        const auto filed = a.repo->ingest(QStringLiteral("filed in backup")).id;
+        a.repo->setGroup(filed, QStringLiteral("Work"));
+        QString error;
+        QVERIFY2(backup::exportTo(file(), *a.repo, clipitto::Config{}, nullptr, {true, false}, {}, &error), qPrintable(error));
+
+        TestDb b;
+        const auto mine = b.repo->ingest(QStringLiteral("my own copy")).id;
+        const auto report = backup::importFrom(file(), {true, false}, *b.repo, nullptr, {}, &error, backup::Limits{3, 10});
+        QVERIFY2(report, qPrintable(error));
+        QCOMPARE(report->added, 3); // 2 unfiled (room for 2 next to mine) + the filed one
+        QCOMPARE(report->leftOut, 3);
+        QVERIFY(b.repo->get(mine));
+        QCOMPARE(b.repo->search(QStringLiteral("from backup 4")).size(), 1u);
+        QCOMPARE(b.repo->search(QStringLiteral("from backup 0")).size(), 0u);
+        QCOMPARE(b.repo->search(QStringLiteral("filed in backup")).size(), 1u);
+        b.repo->prune(3);
+        QVERIFY(b.repo->get(mine)); // nothing is over the limit: the next copy deletes nothing
+    }
+
     void settingsRoundTripAndPartsAreChosen()
     {
         TestDb a;

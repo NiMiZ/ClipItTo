@@ -9,7 +9,8 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
 - **Translate selected text in any program.** Set a shortcut in Settings › Translation, select text anywhere and press
   it: ClipItTo copies the selection, translates it on your computer with the language pack that fits, and shows the
   result, with *Paste* to put the translation in place. On Linux, bind `clipitto --translate-selection` in your keyboard
-  settings (X11: the selected text; Wayland: the latest copy). `clipitto --translate-text` shows a given text
+  settings (X11: the selected text; Wayland: the latest copy); on GNOME the shortcut set in Settings is added to the
+  keyboard shortcuts for you. `clipitto --translate-text` shows a given text
   translated, for a right-click entry in Files, Dolphin or Thunar; the translation guide shows how to set up the
   keys, a mouse button and those menus.
 - **Shortcuts can use the Win key (Windows).** Windows keeps most Win key presses for itself, so the shortcut box never
@@ -30,6 +31,22 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
 
 **Docs (1)**
 - The README lists every feature in one place, and [CHANGELOG.md](CHANGELOG.md) collects the notes of every release.
+
+## ClipItTo 1.2.5: 6 bug fixes (keeping your copies safe)
+
+**Bug fixes (6)**
+- Deleting a group keeps its copies: they move to the parent group, or, for a top-level group, back to the top of Recent.
+  Before, they went to the bottom of Recent with their old dates, and the next copy could delete them once the history
+  was full.
+- Importing a backup no longer adds more copies than the history keeps: what doesn't fit is left out, the most recently
+  used are kept, and the message says how many. Before, the next copy deleted the oldest ones, yours included.
+- Import and export say what went wrong when the history can't be read or written, instead of closing ClipItTo.
+- Importing settings from another computer keeps this computer's sync folder, sync switch and name.
+- Reload settings while Settings is open waits until it closes, and then asks whether Settings or the file wins.
+- Receive from phone fits a small or vertical screen.
+
+**Docs (1)**
+- The panic key's help and the user guide say that, with sync on, the other computers delete the same copies too.
 
 ## ClipItTo 1.2.4: 2 bug fixes (Settings on a vertical screen)
 

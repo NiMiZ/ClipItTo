@@ -304,6 +304,7 @@ private:
     bool m_translatingSelection = false; // a Translate selection is waiting for its copy
     QPointer<QTimer> m_selectionPoll; // that wait; a panic stops it
     void cancelTranslateSelection();
+    bool m_reloadAfterSettings = false; // a reload was asked for while Settings was open
     std::unique_ptr<ui::UpdateController> m_updates;
     QThreadPool m_phonePool; // one thread: pictures from the phone are decoded one after another
     quint64 m_phoneSession = 0; // counts stops: results of an earlier session are dropped

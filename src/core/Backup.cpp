@@ -4,6 +4,7 @@
 #include "PasswordKeeper.h"
 #include "PasswordVault.h"
 #include "db/Repository.h"
+#include "db/Sqlite.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -11,8 +12,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSet>
 
 #include <algorithm>
+#include <vector>
 
 namespace clipitto::backup {
 
@@ -85,8 +88,10 @@ std::optional<QJsonObject> readFile(const QString& path, QString* error)
 
 } // namespace
 
-bool exportTo(const QString& path, db::Repository& repo, const Config& config, PasswordKeeper* keeper, Parts parts,
-              const QByteArray& password, QString* error, PasswordExport passwordMode)
+namespace {
+
+bool exportUnguarded(const QString& path, db::Repository& repo, const Config& config, PasswordKeeper* keeper, Parts parts,
+                     const QByteArray& password, QString* error, PasswordExport passwordMode)
 {
     if (!parts.any()) {
         return fail(error, QObject::tr("Nothing is chosen to export."));
@@ -197,6 +202,18 @@ bool exportTo(const QString& path, db::Repository& repo, const Config& config, P
     return true;
 }
 
+} // namespace
+
+bool exportTo(const QString& path, db::Repository& repo, const Config& config, PasswordKeeper* keeper, Parts parts,
+              const QByteArray& password, QString* error, PasswordExport passwordMode)
+{
+    try {
+        return exportUnguarded(path, repo, config, keeper, parts, password, error, passwordMode);
+    } catch (const db::DbError& e) {
+        return fail(error, QObject::tr("The history could not be read: %1").arg(QString::fromUtf8(e.what())));
+    }
+}
+
 Info inspect(const QString& path)
 {
     Info info;
@@ -257,14 +274,15 @@ bool passwordOpens(const QString& path, const QByteArray& password)
     return ok;
 }
 
-std::optional<Report> importFrom(const QString& path, Parts parts, db::Repository& repo, PasswordKeeper* keeper,
-                                 const QByteArray& password, QString* error)
+namespace {
+
+std::optional<Report> importUnguarded(const QString& path, Parts parts, db::Repository& repo, PasswordKeeper* keeper,
+                                      const QByteArray& password, QString* error, const Limits& limits, Report& report)
 {
     const auto root = readFile(path, error);
     if (!root) {
         return std::nullopt;
     }
-    Report report;
     if (parts.settings && root->contains(QStringLiteral("settings"))) {
         report.settings = Config::fromToml(root->value(QStringLiteral("settings")).toString().toStdString());
     }
@@ -302,10 +320,46 @@ std::optional<Report> importFrom(const QString& path, Parts parts, db::Repositor
         }
     };
 
-    for (const QJsonValue& v : copies.value(QStringLiteral("items")).toArray()) {
-        const QJsonObject o = v.toObject();
+    // Copies in no group (not starred or pinned either) count against this PC's limits. Only as many as there is room
+    // for are imported, the most recently used first: adding more would make the next copy prune the oldest ones, the
+    // user's own copies included, right after the report said they were added.
+    const QJsonArray itemList = copies.value(QStringLiteral("items")).toArray();
+    QSet<int> fits;
+    for (const bool images : {false, true}) {
+        const int limit = images ? limits.maxImages : limits.maxHistory;
+        std::vector<std::pair<QDateTime, int>> unsaved;
+        for (int i = 0; i < itemList.size(); ++i) {
+            const QJsonObject o = itemList.at(i).toObject();
+            const bool image = o.value(QStringLiteral("kind")).toString() == QLatin1String("image");
+            const bool filed = !o.value(QStringLiteral("group")).toString().trimmed().isEmpty()
+                || o.value(QStringLiteral("favorite")).toBool() || o.value(QStringLiteral("pin")).toInt(-1) >= 0;
+            if (image == images && !filed) {
+                const QDateTime used = parseStamp(o.value(QStringLiteral("last_used")));
+                unsaved.emplace_back(used.isValid() ? used : parseStamp(o.value(QStringLiteral("created"))), i);
+            }
+        }
+        std::stable_sort(unsaved.begin(), unsaved.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        const qint64 room = limit < 0 ? qint64(unsaved.size()) : std::max<qint64>(0, limit - repo.syncOldestUnsaved(images).second);
+        for (size_t k = 0; k < unsaved.size(); ++k) {
+            if (qint64(k) < room) {
+                fits.insert(unsaved[k].second);
+            }
+        }
+        report.leftOut += int(std::max<qint64>(0, qint64(unsaved.size()) - room));
+    }
+    const auto unsavedFits = [&](int i, const QJsonObject& o) {
+        const bool filed = !o.value(QStringLiteral("group")).toString().trimmed().isEmpty()
+            || o.value(QStringLiteral("favorite")).toBool() || o.value(QStringLiteral("pin")).toInt(-1) >= 0;
+        return filed || fits.contains(i);
+    };
+
+    for (int index = 0; index < itemList.size(); ++index) {
+        const QJsonObject o = itemList.at(index).toObject();
         if (o.value(QStringLiteral("once")).toBool()) {
             continue; // a Paste once copy is never imported (this program writes none)
+        }
+        if (!unsavedFits(index, o)) {
+            continue; // counted in report.leftOut
         }
         if (o.value(QStringLiteral("kind")).toString() == QLatin1String("image")) {
             ImageClip image;
@@ -379,6 +433,23 @@ std::optional<Report> importFrom(const QString& path, Parts parts, db::Repositor
         repo.setPinned(id, true); // as many as the pin limit allows, in the backup's order
     }
     return report;
+}
+
+} // namespace
+
+std::optional<Report> importFrom(const QString& path, Parts parts, db::Repository& repo, PasswordKeeper* keeper,
+                                 const QByteArray& password, QString* error, const Limits& limits)
+{
+    Report report;
+    try {
+        return importUnguarded(path, parts, repo, keeper, password, error, limits, report);
+    } catch (const db::DbError& e) {
+        // What was added before the error stays (each copy is written on its own): say how far it got.
+        fail(error, QObject::tr("The import stopped after %1 copies were added: %2")
+                        .arg(report.added + report.passwordsAdded)
+                        .arg(QString::fromUtf8(e.what())));
+        return std::nullopt;
+    }
 }
 
 } // namespace clipitto::backup

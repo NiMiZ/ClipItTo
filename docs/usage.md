@@ -380,7 +380,9 @@ password copies, pictures and the formatted versions; what auto grouping learned
 overwritten and the database's log folded in, so nothing is left in the file. A pending Paste once *Undo* and a clear still waiting
 on the clipboard are dropped too. *What stays:* your groups (now empty), your settings, the *Passwords* vault itself and the master
 password: the vault is only **locked**, and the master password unlocks it again (there are no password copies left in it). In the
-"no master password" mode there is nothing to lock, and its password copies are deleted with the rest. *The clipboard* is emptied
+"no master password" mode there is nothing to lock, and its password copies are deleted with the rest. *With sync on*, the wipe is
+shared like *Clear everything*: every other computer in the sync folder deletes the same copies at its next sync, pinned, starred
+and grouped ones too (a copy used there after the panic stays). *The clipboard* is emptied
 whatever it holds (text, a picture, files, something another program copied, a password); on X11 the primary selection too. Where a
 system does not let ClipItTo empty it (Wayland without the GNOME extension or focus), the log says so, in words only, never the
 contents. After a panic the popup (if open) closes and shows an empty history; whatever was being translated or read from a picture
