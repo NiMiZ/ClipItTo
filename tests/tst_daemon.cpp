@@ -8,6 +8,7 @@
 #include "db/Sqlite.h"
 #include "GroupPath.h"
 #include "HistoryModel.h"
+#include "SettingsDialog.h"
 #include "HistoryView.h"
 #include "PasswordKeeper.h"
 #include "PopupWindow.h"
@@ -26,6 +27,8 @@
 #include <QFile>
 #include <QLoggingCategory>
 #include <QApplication>
+#include <QScreen>
+#include <QTimer>
 #include <QGuiApplication>
 #include <QPalette>
 #include <QStyle>
@@ -333,6 +336,33 @@ private slots:
         QCOMPARE(error, QStringLiteral("fake refusal"));
         QVERIFY(!d.repository());
         QVERIFY(!QFile::exists(options().databasePath));
+    }
+
+    // Issue 193: asking for Settings again while it is open stacked one window on another; and it must fit the screen.
+    void settingsOpensOnceAndFitsTheScreen()
+    {
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        int windows = 0;
+        int width = 0;
+        QTimer::singleShot(0, this, [&] {
+            d.openSettings(); // asked again, from inside the open dialog's event loop
+            const auto top = QApplication::topLevelWidgets();
+            for (QWidget* widget : top) {
+                if (auto* dialog = qobject_cast<clipitto::ui::SettingsDialog*>(widget); dialog && dialog->isVisible()) {
+                    ++windows;
+                    width = dialog->width();
+                }
+            }
+            for (QWidget* widget : top) {
+                if (auto* dialog = qobject_cast<clipitto::ui::SettingsDialog*>(widget)) {
+                    dialog->reject();
+                }
+            }
+        });
+        d.openSettings();
+        QCOMPARE(windows, 1);
+        QVERIFY(width <= QGuiApplication::primaryScreen()->availableGeometry().width());
     }
 
     void ingestRequestStoresText()
