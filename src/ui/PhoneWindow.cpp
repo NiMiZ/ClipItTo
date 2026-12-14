@@ -4,11 +4,13 @@
 
 #include <QComboBox>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QTimer>
 #include <QUrl>
@@ -93,7 +95,13 @@ PhoneWindow::PhoneWindow(QWidget* parent)
     layout->addWidget(m_notice);
     layout->addWidget(m_status);
     layout->addWidget(scroll, 1);
-    resize(560, 760);
+    // It must fit the screen it opens on (on Wayland the desktop picks it): the smallest one is the safe size.
+    QSize wanted(560, 760);
+    for (const QScreen* screen : QGuiApplication::screens()) {
+        const QSize area = screen->availableGeometry().size();
+        wanted = wanted.boundedTo(QSize(area.width() * 95 / 100, area.height() * 9 / 10));
+    }
+    resize(wanted);
 
     connect(close, &QPushButton::clicked, this, &QDialog::close);
     connect(m_stop, &QPushButton::clicked, this, &PhoneWindow::stopRequested);

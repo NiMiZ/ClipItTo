@@ -33,6 +33,7 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QRandomGenerator>
+#include <QMessageBox>
 #include <QSaveFile>
 #include <QGuiApplication>
 #include <QLoggingCategory>
@@ -777,6 +778,12 @@ void Daemon::applyDebugLog()
 
 void Daemon::reloadConfig()
 {
+    if (m_settingsDialog) {
+        // The open window holds the values from before the edit: applying the file now and then pressing OK there would
+        // save those over it. Done when Settings closes (see openSettings).
+        m_reloadAfterSettings = true;
+        return;
+    }
     reload(false);
 }
 
@@ -1051,6 +1058,20 @@ void Daemon::openSettings()
     m_settingsDialog = &dialog;
     const int result = m_popup->execDialog(dialog);
     m_settingsDialog = nullptr; // before anything below can ask for Settings again
+    if (std::exchange(m_reloadAfterSettings, false)) {
+        const bool keep = result == QDialog::Accepted
+            && QMessageBox::question(m_popup.get(), tr("Settings"),
+                                     tr("The settings file was reloaded while Settings was open. Save what is in Settings "
+                                        "over it? No keeps the file as it is now."))
+                == QMessageBox::Yes;
+        if (!keep) {
+            reload(false); // the file wins
+            if (result != QDialog::Accepted && dialog.groupsChanged()) {
+                m_popup->refresh();
+            }
+            return;
+        }
+    }
     if (result == QDialog::Accepted) {
         QString error;
         if (!applySettings(dialog.config(), &error)) {

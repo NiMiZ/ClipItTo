@@ -980,7 +980,9 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     const QString panicHelp = tr("Pressing the panic shortcut deletes the whole history (also pinned, starred, grouped and "
                                  "password copies, like \"Clear everything, also in groups\"), locks the password copies "
                                  "and empties the system clipboard, at once and WITHOUT asking. It cannot be undone. Your "
-                                 "groups, settings and master password stay. Off by default. The command "
+                                 "groups, settings and master password stay. With sync on, the other computers in the "
+                                 "sync folder delete the same copies at their next sync, pinned, starred and grouped ones "
+                                 "too. Off by default. The command "
                                  "\"clipitto --panic\" does the same and works whatever this box says.");
     m_panicKey->setToolTip(panicHelp);
     passwordsForm->addRow(QString(), m_panicKey);
@@ -2149,7 +2151,9 @@ void SettingsDialog::finishImport(const QString& path, const backup::Info& info,
     }
 
     QString error;
-    const auto report = backup::importFrom(path, parts, m_repo, keeper, backupPassword, &error);
+    const Config here = config();
+    const auto report = backup::importFrom(path, parts, m_repo, keeper, backupPassword, &error,
+                                           backup::Limits{here.maxHistory, here.maxImages});
     PasswordVault::wipe(backupPassword);
     if (!report) {
         m_notify(this, error);
@@ -2166,6 +2170,10 @@ void SettingsDialog::finishImport(const QString& path, const backup::Info& info,
         if (report->passwordsSkipped > 0) {
             lines << tr("%n password copies skipped", nullptr, report->passwordsSkipped);
         }
+        if (report->leftOut > 0) {
+            lines << tr("%n left out: the history is full (raise the limit in History & storage to import them)", nullptr,
+                        report->leftOut);
+        }
         reloadGroups();
         // The Passwords group's rule may have come with the copies.
         m_passwordsInRecent->setChecked(m_repo.groups().contains(PasswordKeeper::passwordsGroup()) &&
@@ -2181,6 +2189,10 @@ void SettingsDialog::finishImport(const QString& path, const backup::Info& info,
         merged.backend = mine.backend;
         merged.encryptHistory = mine.encryptHistory;
         merged.windowsHello = mine.windowsHello;
+        // Sync belongs to this computer too: its folder path, whether it is on, and its name in the other PCs' lists.
+        merged.syncEnabled = mine.syncEnabled;
+        merged.syncFolder = mine.syncFolder;
+        merged.syncDeviceName = mine.syncDeviceName;
         m_imported = merged;
         lines << tr("settings imported");
     }
@@ -3177,8 +3189,10 @@ void SettingsDialog::deleteSelectedGroup()
 {
     const QString path = selectedGroup();
     if (path.isEmpty()
-        || !m_confirm(this, tr("Delete the group %1 and its sub-groups?\nTheir copies stay in the history.")
-                                .arg(groups::display(path)))) {
+        || !m_confirm(this, groups::parent(path).isEmpty()
+                ? tr("Delete the group %1 and its sub-groups?\nTheir copies go back to the top of Recent.").arg(groups::display(path))
+                : tr("Delete the group %1 and its sub-groups?\nTheir copies move to %2.")
+                      .arg(groups::display(path), groups::display(groups::parent(path))))) {
         return;
     }
     try {

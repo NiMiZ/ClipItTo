@@ -295,6 +295,7 @@ private:
     std::unique_ptr<phone::PhoneServer> m_phone; // exists from the first "Receive from phone"; listens only while started
     QPointer<ui::PhoneWindow> m_phoneWindow;
     QPointer<QDialog> m_settingsDialog; // the one Settings window while it is open
+    bool m_reloadAfterSettings = false; // a reload was asked for while Settings was open
     std::unique_ptr<ui::UpdateController> m_updates;
     QThreadPool m_phonePool; // one thread: pictures from the phone are decoded one after another
     quint64 m_phoneSession = 0; // counts stops: results of an earlier session are dropped

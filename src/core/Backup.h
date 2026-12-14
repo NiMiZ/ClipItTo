@@ -61,14 +61,22 @@ struct Report {
     int alreadyThere = 0; // left as they are
     int passwordsAdded = 0;
     int passwordsSkipped = 0; // no master password here, or the backup's password is wrong
+    int leftOut = 0; // copies in no group, not starred or pinned, that did not fit within this PC's history limits
     std::optional<Config> settings; // when asked for: the file's settings, to be applied by the caller
 };
 
 // Merges the chosen `parts` of the file into the history. A copy that is already there is
 // left alone. Password copies are re-sealed to this machine's vault: they need a master
 // password set here (`keeper`) and the backup's `password`.
+// This PC's limits on copies in no group (Config::maxHistory, maxImages; negative: none). An import never makes room
+// by deleting: copies that don't fit are left out, the newest are kept, and the report says how many.
+struct Limits {
+    int maxHistory = -1;
+    int maxImages = -1;
+};
+
 std::optional<Report> importFrom(const QString& path, Parts parts, db::Repository& repo, PasswordKeeper* keeper,
-                                 const QByteArray& password, QString* error);
+                                 const QByteArray& password, QString* error, const Limits& limits = {});
 
 } // namespace backup
 } // namespace clipitto
