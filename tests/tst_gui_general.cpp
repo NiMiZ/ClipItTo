@@ -274,7 +274,7 @@ const std::set<QString>& fileOnlyKeys()
     static const std::set<QString> keys = {
         "saved_cap",        "show_saved_on_top", "max_item_bytes",   "max_image_bytes",    "capture_primary",
         "click_to_copy",     "hide_on_focus_loss", "search_debounce_ms", "backend",
-        "translate_timeout", "windows_hello",
+        "translate_timeout", "windows_hello",     "translate_hotkey", // its box is on the Translation page, only in builds with translation
     };
     return keys;
 }
@@ -293,6 +293,7 @@ Config fileOnlyConfig()
     c.searchDebounceMs = 250;
     c.backend = clipitto::BackendChoice::QtClipboard;
     c.translateTimeout = 8;
+    c.translateHotkey = QStringLiteral("Ctrl+Alt+F9");
     return c;
 }
 
@@ -417,7 +418,7 @@ private slots:
             {"sync_enabled", "false"},    {"sync_folder", "\"\""},     {"sync_max_copies", "2000"}, {"sync_pictures", "true"},
             {"sync_picture_max_kb", "2048"}, {"sync_tombstone_days", "30"}, {"password_search_keyword", "\"p[]\""}, {"backend", "\"auto\""},
             {"lock_on_screen_lock", "true"}, {"ignore_while_gaming", "true"},
-            {"panic_key", "false"},       {"panic_hotkey", "\"\""},
+            {"panic_key", "false"},       {"panic_hotkey", "\"\""},   {"translate_hotkey", "\"\""},
         };
         for (const auto& [key, expected] : rows) {
             QTest::newRow(key) << QString::fromLatin1(key) << QString::fromLatin1(expected);
@@ -728,7 +729,7 @@ private slots:
     void settingsWithoutAControlSurviveTheDialog()
     {
         const Config odd = fileOnlyConfig();
-        QCOMPARE(changedKeys(Config{}, odd).size(), 10); // every file-only key (but windows_hello) differs
+        QCOMPARE(changedKeys(Config{}, odd).size(), 11); // every file-only key (but windows_hello) differs
         DialogEnv env;
         auto d = env.open(odd);
         QVERIFY(d->config() == odd);

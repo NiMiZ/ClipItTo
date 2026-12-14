@@ -2164,6 +2164,22 @@ void PopupWindow::previewTranslation()
     showTranslationOf(entry->content);
 }
 
+void PopupWindow::showTranslationFor(QString text)
+{
+    if (isBusy()) {
+        return;
+    }
+    if (!m_translation.builtIn || !m_translation.packsFor || !m_translation.translate) {
+        showQuiet(tr("Translation is not available in this build of ClipItTo."));
+        return;
+    }
+    if (text.trimmed().isEmpty()) {
+        showQuiet(tr("Nothing to translate: the selection is empty."));
+        return;
+    }
+    showTranslationOf(std::move(text));
+}
+
 // The text translated with the first installed pack that fits its language, shown in a window with Paste offered.
 void PopupWindow::showTranslationOf(QString text)
 {

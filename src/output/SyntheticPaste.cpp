@@ -102,6 +102,33 @@ bool pasteWithSyntheticKeys(PasteKeys keys)
     return SendInput(n, inputs, sizeof(INPUT)) == n;
 }
 
+bool copyWithSyntheticKeys()
+{
+    INPUT inputs[4] = {};
+    const WORD keys[4] = {VK_CONTROL, 'C', 'C', VK_CONTROL};
+    for (int i = 0; i < 4; ++i) {
+        inputs[i].type = INPUT_KEYBOARD;
+        inputs[i].ki.wVk = keys[i];
+        inputs[i].ki.dwFlags = i >= 2 ? KEYEVENTF_KEYUP : 0;
+    }
+    return SendInput(4, inputs, sizeof(INPUT)) == 4;
+}
+
+bool modifierKeysHeld()
+{
+    for (const int vk : {VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN}) {
+        if (GetAsyncKeyState(vk) & 0x8000) {
+            return true;
+        }
+    }
+    return false;
+}
+
+qint64 clipboardChangeCount()
+{
+    return qint64(GetClipboardSequenceNumber());
+}
+
 #elif defined(Q_OS_MACOS)
 
 void rememberPasteTarget()
@@ -119,6 +146,21 @@ PasteTarget rememberedPasteTarget()
 bool pasteWithSyntheticKeys(PasteKeys)
 {
     return macPasteCommandV(); // always ⌘V: Ctrl+V / Shift+Insert are not Mac paste keys
+}
+
+bool copyWithSyntheticKeys()
+{
+    return macCopyCommandC();
+}
+
+bool modifierKeysHeld()
+{
+    return macModifierKeysHeld();
+}
+
+qint64 clipboardChangeCount()
+{
+    return macPasteboardChangeCount();
 }
 
 #elif defined(CLIPITTO_HAVE_XTEST)
@@ -234,6 +276,22 @@ bool pasteWithSyntheticKeys(PasteKeys keys)
     return true;
 }
 
+// Linux reads the selection itself (the PRIMARY selection): no keys are pressed for it.
+bool copyWithSyntheticKeys()
+{
+    return false;
+}
+
+bool modifierKeysHeld()
+{
+    return false;
+}
+
+qint64 clipboardChangeCount()
+{
+    return -1;
+}
+
 #else
 
 void rememberPasteTarget() {}
@@ -246,6 +304,21 @@ PasteTarget rememberedPasteTarget()
 bool pasteWithSyntheticKeys(PasteKeys)
 {
     return false;
+}
+
+bool copyWithSyntheticKeys()
+{
+    return false;
+}
+
+bool modifierKeysHeld()
+{
+    return false;
+}
+
+qint64 clipboardChangeCount()
+{
+    return -1;
 }
 
 #endif

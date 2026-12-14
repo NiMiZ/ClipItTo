@@ -15,9 +15,42 @@ namespace {
 NSRunningApplication* g_target = nil; // where the paste goes
 
 constexpr CGKeyCode kKeyV = 9; // kVK_ANSI_V, where QWERTY has V
+constexpr CGKeyCode kKeyC = 8; // kVK_ANSI_C
 
 // The key that types "v" with ⌘ held in the layout in use. It is not the same key everywhere: Dvorak
 // has V elsewhere, while "Dvorak - QWERTY ⌘" and the non-Latin layouts keep it where QWERTY does.
+// The key that types `letter` ("v" or "c") with ⌘ held, as pasteKeyCode() below does for "v".
+CGKeyCode commandKeyCode(UniChar letter, CGKeyCode qwerty)
+{
+    TISInputSourceRef input = TISCopyCurrentKeyboardLayoutInputSource();
+    if (!input) {
+        return qwerty;
+    }
+    CGKeyCode found = qwerty;
+    if (CFDataRef data = static_cast<CFDataRef>(TISGetInputSourceProperty(input, kTISPropertyUnicodeKeyLayoutData))) {
+        const UCKeyboardLayout* layout = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(data));
+        const auto types = [layout, letter](CGKeyCode code) {
+            UInt32 dead = 0;
+            UniChar chars[4] = {};
+            UniCharCount length = 0;
+            return UCKeyTranslate(layout, code, kUCKeyActionDown, cmdKey >> 8, LMGetKbdType(),
+                                  kUCKeyTranslateNoDeadKeysMask, &dead, 4, &length, chars)
+                    == noErr
+                && length == 1 && (chars[0] == letter || chars[0] == UniChar(letter - u'a' + u'A'));
+        };
+        if (!types(qwerty)) {
+            for (CGKeyCode code = 0; code <= 50; ++code) {
+                if (types(code)) {
+                    found = code;
+                    break;
+                }
+            }
+        }
+    }
+    CFRelease(input);
+    return found;
+}
+
 CGKeyCode pasteKeyCode()
 {
     TISInputSourceRef input = TISCopyCurrentKeyboardLayoutInputSource();
@@ -49,9 +82,8 @@ CGKeyCode pasteKeyCode()
     return found;
 }
 
-void pressCommandV()
+void pressCommand(CGKeyCode key)
 {
-    const CGKeyCode key = pasteKeyCode();
     CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
     for (const bool down : {true, false}) {
         CGEventRef event = CGEventCreateKeyboardEvent(source, key, down);
@@ -64,7 +96,34 @@ void pressCommandV()
     }
 }
 
+void pressCommandV()
+{
+    pressCommand(pasteKeyCode());
+}
+
 } // namespace
+
+bool macCopyCommandC()
+{
+    if (!AXIsProcessTrusted()) {
+        NSDictionary* options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES};
+        AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+        return false;
+    }
+    pressCommand(commandKeyCode(u'c', kKeyC)); // to the app in front: the shortcut does not change it
+    return true;
+}
+
+bool macModifierKeysHeld()
+{
+    const CGEventFlags flags = CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState);
+    return (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate | kCGEventFlagMaskControl | kCGEventFlagMaskShift)) != 0;
+}
+
+long long macPasteboardChangeCount()
+{
+    return (long long)[NSPasteboard generalPasteboard].changeCount;
+}
 
 void macRememberPasteTarget()
 {

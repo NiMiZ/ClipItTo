@@ -58,6 +58,10 @@
     <!-- Opens the "Receive from phone" window (the CLI's phone option). The local web server starts then, not before. -->
     <method name="ReceiveFromPhone"/>
 
+    <!-- Shows the selected text translated (the CLI's translate-selection option): the PRIMARY selection, else the latest
+         text copy. Nothing is pasted unless the user chooses Paste in the window. -->
+    <method name="TranslateSelection"/>
+
     <!-- Exits the daemon. Under systemd, prefer stopping the clipitto.service user unit. -->
     <method name="Quit"/>
 

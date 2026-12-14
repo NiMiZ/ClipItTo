@@ -315,6 +315,7 @@ public:
     QSpinBox* pasteOnceClearSecondsBox() const { return m_pasteOnceClearSeconds; }
     QCheckBox* panicKeyBox() const { return m_panicKey; }
     QKeySequenceEdit* panicShortcutEdit() const { return m_panicShortcut; }
+    QKeySequenceEdit* translateShortcutEdit() const { return m_translateShortcut; } // null without translation or on Linux
     QLabel* panicShortcutStatus() const { return m_panicStatus; }
     QPushButton* wipeNowButton() const { return m_wipeNow; }
     QCheckBox* helloBox() const { return m_hello; }
@@ -353,6 +354,8 @@ private:
     void clearHighlights();
     void onShortcutEdited();
     void onPanicShortcutEdited();
+    void onTranslateShortcutEdited();
+    void addTranslateSelectionRow(QWidget* page, QVBoxLayout* box);
     QToolButton* makeWinKeyButton(const QString& current);
     QString recordedShortcut(const QKeySequence& pressed, const QToolButton* winButton) const;
     void syncWinKeyButton(QToolButton* winButton, QKeySequenceEdit* edit, const QString& kept);
@@ -395,6 +398,10 @@ private:
     db::Repository& m_repo;
     QString m_hotkey; // last valid shortcut, canonical spelling
     QString m_panicHotkey; // the panic shortcut: last valid one, canonical spelling; empty = none
+    QString m_translateHotkey; // Translate selection: last valid one, canonical spelling; empty = none
+    QKeySequenceEdit* m_translateShortcut = nullptr; // Windows and macOS only
+    QToolButton* m_translateWin = nullptr;
+    QLabel* m_translateStatus = nullptr;
     bool m_shortcutsEditable = true; // this session lets ClipItTo set shortcuts itself
     QCheckBox* m_panicKey = nullptr;
     QKeySequenceEdit* m_panicShortcut = nullptr;

@@ -49,6 +49,8 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
   screenshot that shows it, and *Paste text from picture* pastes that text.
 - **Offline translation** of a copy or of the text in a picture, with language packs you add (Chinese ⇄ English,
   Hebrew ⇄ English and more). **Ctrl+T** shows the translation without pasting it.
+- **Translate selected text in any program**: select text anywhere, press your shortcut, and read the translation (Paste
+  puts it in place).
 
 **Passwords and privacy**
 - **Password copies** marked by password managers are skipped, or kept only encrypted behind a **master password**

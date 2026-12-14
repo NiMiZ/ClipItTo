@@ -25,4 +25,14 @@ void rememberPasteTarget();
 //   elsewhere, builds without XTest: unsupported
 PasteTarget rememberedPasteTarget();
 
+// Translate selection: presses the copy shortcut (Ctrl+C; ⌘C on macOS) in the focused window. Call it only once
+// modifierKeysHeld() is false, or the keys of the shortcut that asked for it would mix in (Ctrl+Alt+C). Returns false
+// where synthetic keys are not available (Linux uses the selection instead; macOS without the Accessibility permission).
+bool copyWithSyntheticKeys();
+// Whether Ctrl, Alt, Shift or the Win (⌘) key is held down now (false where it can't be told).
+bool modifierKeysHeld();
+// A number that changes whenever the system clipboard does (Windows: the clipboard sequence number; macOS: the
+// pasteboard's change count); -1 where it can't be told.
+qint64 clipboardChangeCount();
+
 } // namespace clipitto

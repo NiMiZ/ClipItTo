@@ -652,6 +652,24 @@ private slots:
         QCOMPARE(pasted.at(0).at(0).toString(), QStringLiteral("[he-en]") + hebrew("מכשול בדרך"));
     }
 
+    // Translate selection (the shortcut, or clipitto --translate-selection) shows the text translated with the popup closed;
+    // nothing is pasted unless Paste is chosen, and an empty selection is said, not translated.
+    void aSelectionIsShownTranslatedWithThePopupClosed()
+    {
+        Rig r;
+        QSignalSpy pasted(r.popup(), &PopupWindow::textActivated);
+        QVERIFY(!r.popup()->isVisible());
+        r.popup()->showTranslationFor(hebrew("מכשול"));
+        QTRY_COMPARE_WITH_TIMEOUT(r.quiet.size(), 1, 3000);
+        QCOMPARE(r.quiet[0], QStringLiteral("[he-en]") + hebrew("מכשול"));
+        QCOMPARE(pasted.size(), 0);
+
+        r.popup()->showTranslationFor(QStringLiteral("   "));
+        QCOMPARE(r.quiet.size(), 2);
+        QVERIFY(r.quiet[1].contains(QStringLiteral("empty")));
+        QCOMPARE(r.engine->calls(), 1);
+    }
+
     void aPictureWithoutTextSaysSo()
     {
         Rig r;

@@ -1071,6 +1071,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     // Panic key: off by default. The shortcut wipes everything at once, with no question.
     m_shortcutsEditable = shortcut.editable;
     m_panicHotkey = config.panicHotkey;
+    m_translateHotkey = config.translateHotkey;
     m_panicKey = new QCheckBox(tr("Panic key: wipe everything without asking"), this);
     m_panicKey->setChecked(config.panicKey);
     const QString panicHelp = tr("Pressing the panic shortcut deletes the whole history (also pinned, starred, grouped and "
@@ -1462,6 +1463,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         connect(m_packList, &QListWidget::currentRowChanged, this,
                 [this](int row) { m_removePack->setEnabled(row >= 0); });
         reloadPacks();
+        addTranslateSelectionRow(page, box);
         addPage(page, tr("Translation"));
     }
     // Group edits are already saved, so Cancel would promise an undo it can't give: the
@@ -2042,6 +2044,7 @@ Config SettingsDialog::config() const
     c.pasteOnceClearSeconds = m_pasteOnceClearSeconds->value();
     c.panicKey = m_panicKey->isChecked();
     c.panicHotkey = m_panicHotkey;
+    c.translateHotkey = m_translateHotkey;
     c.windowsHello = m_passwordSupport.keeper && m_passwordSupport.keeper->helloEnabled();
     c.syncEnabled = m_syncEnabled->isChecked();
     c.syncFolder = m_syncFolder->text().trimmed();
@@ -2301,6 +2304,7 @@ void SettingsDialog::finishImport(const QString& path, const backup::Info& info,
         merged.hotkey = mine.hotkey;
         merged.panicKey = mine.panicKey; // a file never turns the panic key on
         merged.panicHotkey = mine.panicHotkey;
+        merged.translateHotkey = mine.translateHotkey;
         merged.backend = mine.backend;
         merged.encryptHistory = mine.encryptHistory;
         merged.windowsHello = mine.windowsHello;
@@ -3186,6 +3190,114 @@ void SettingsDialog::syncWinKeyButton(QToolButton* winButton, QKeySequenceEdit* 
         QSignalBlocker block(edit);
         edit->setKeySequence(sequenceFor(kept));
     }
+}
+
+// Translate selection: the shortcut that copies the selected text in any program and shows it translated. Windows and
+// macOS register it; elsewhere the box is replaced by the command to bind in the desktop's keyboard settings.
+void SettingsDialog::addTranslateSelectionRow(QWidget* page, QVBoxLayout* box)
+{
+    auto* title = new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Translate selected text in any program")), page);
+    box->addWidget(title);
+    auto* help = new QLabel(page);
+    help->setWordWrap(true);
+    box->addWidget(help);
+    m_translateStatus = new QLabel(page);
+    m_translateStatus->setWordWrap(true);
+    m_translateStatus->setEnabled(false); // dim
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    help->setText(tr("Select text in any program and press this shortcut: ClipItTo copies it (so it is also added to the "
+                     "history), translates it with the first language pack that fits it, and shows the result. Paste "
+                     "there puts the translation into that program."));
+    auto* row = new QHBoxLayout;
+    m_translateShortcut = new QKeySequenceEdit(page);
+    m_translateShortcut->setObjectName(QStringLiteral("translateShortcut"));
+    m_translateShortcut->setKeySequence(sequenceFor(m_translateHotkey));
+    row->addWidget(new QLabel(tr("Shortcut:"), page));
+    row->addWidget(m_translateShortcut, 1);
+#ifdef Q_OS_WIN
+    m_translateWin = makeWinKeyButton(m_translateHotkey);
+    m_translateWin->setObjectName(QStringLiteral("translateWinKey"));
+    row->addWidget(m_translateWin);
+#endif
+    auto* none = new QPushButton(tr("None"), page);
+    none->setAutoDefault(false);
+    none->setToolTip(tr("Remove the shortcut"));
+    row->addWidget(none);
+    box->addLayout(row);
+    connect(m_translateShortcut, &QKeySequenceEdit::keySequenceChanged, this, [this] { onTranslateShortcutEdited(); });
+    connect(none, &QPushButton::clicked, this, [this] {
+        m_translateHotkey.clear();
+        QSignalBlocker block(m_translateShortcut);
+        m_translateShortcut->clear();
+        if (m_translateWin) {
+            QSignalBlocker blockWin(m_translateWin);
+            m_translateWin->setChecked(false);
+        }
+        setNote(m_translateStatus, tr("No shortcut."));
+    });
+    if (m_translateWin) {
+        connect(m_translateWin, &QToolButton::toggled, this, [this](bool on) {
+            const QString next = withWinKey(m_translateHotkey, on);
+            if (next.isEmpty()) {
+                if (m_translateHotkey.isEmpty() && on) {
+                    return; // stays on: added to the next key pressed in the box
+                }
+                QSignalBlocker block(m_translateWin);
+                m_translateWin->setChecked(!on);
+                return;
+            }
+            m_translateShortcut->setKeySequence(sequenceFor(next));
+        });
+    }
+    setNote(m_translateStatus, m_translateHotkey.isEmpty() ? QString() : tr("Translates the selection: %1").arg(m_translateHotkey));
+#else
+    help->setText(tr("Bind the command <code>clipitto --translate-selection</code> to a shortcut in your desktop's keyboard "
+                     "settings. Select text in any program and press it: ClipItTo shows the selected text translated (on "
+                     "Wayland, where a program may not share its selection, copy the text first: the latest copy is "
+                     "used)."));
+    help->setTextFormat(Qt::RichText);
+    help->setTextInteractionFlags(Qt::TextSelectableByMouse);
+#endif
+    box->addWidget(m_translateStatus);
+}
+
+void SettingsDialog::onTranslateShortcutEdited()
+{
+    const QKeySequence sequence = m_translateShortcut->keySequence();
+    if (sequence.isEmpty()) {
+        return;
+    }
+    const QKeySequence first(sequence[0]);
+    if (sequence.count() > 1) {
+        QSignalBlocker block(m_translateShortcut);
+        m_translateShortcut->setKeySequence(first);
+    }
+    const auto parsed = parseHotkey(recordedShortcut(first, m_translateWin));
+    const auto keepWinButton =
+        qScopeGuard([this] { syncWinKeyButton(m_translateWin, m_translateShortcut, m_translateHotkey); });
+    const auto popup = parseHotkey(m_hotkey);
+    const auto panic = parseHotkey(m_panicHotkey);
+    const QString keeping = m_translateHotkey.isEmpty() ? tr("none") : m_translateHotkey;
+    QString note;
+    if (!parsed) {
+        note = tr("%1 can't be used as a shortcut. Keeping %2.").arg(first.toString(QKeySequence::NativeText), keeping);
+    } else if (popup && popup->canonical == parsed->canonical) {
+        note = tr("%1 already opens the popup. Keeping %2.").arg(parsed->canonical, keeping);
+    } else if (panic && panic->canonical == parsed->canonical) {
+        note = tr("%1 is the panic shortcut. Keeping %2.").arg(parsed->canonical, keeping);
+    }
+    if (!note.isEmpty()) {
+        QSignalBlocker block(m_translateShortcut);
+        if (m_translateHotkey.isEmpty()) {
+            m_translateShortcut->clear();
+        } else {
+            m_translateShortcut->setKeySequence(sequenceFor(m_translateHotkey));
+        }
+        setNote(m_translateStatus, note);
+        return;
+    }
+    m_translateHotkey = parsed->canonical;
+    setNote(m_translateStatus, tr("Translates the selection: %1").arg(m_translateHotkey));
 }
 
 QUrl SettingsDialog::supportMailUrl()

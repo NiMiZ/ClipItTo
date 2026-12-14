@@ -15,4 +15,19 @@ bool macAccessibilityGranted()
     return false;
 }
 
+bool macCopyCommandC()
+{
+    return false;
+}
+
+bool macModifierKeysHeld()
+{
+    return false;
+}
+
+long long macPasteboardChangeCount()
+{
+    return -1;
+}
+
 } // namespace clipitto

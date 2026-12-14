@@ -194,6 +194,10 @@ public:
     ui::UpdateController* updates(); // made at first use
     static bool updatesDisabled(); // running as the Microsoft Store (MSIX) build: no update check at all
     ui::UpdateSupport updateSupport();
+    // Translate selection: copies the text selected in the program in front (Windows, macOS: presses Ctrl+C / ⌘C once the
+    // shortcut's keys are let go; Linux: reads the PRIMARY selection, else the latest copy) and shows it translated, with
+    // Paste offered. Nothing is pasted unless chosen there. See DaemonTranslateSelection.cpp.
+    void translateSelection();
 
 signals:
     void configReloaded();
@@ -295,6 +299,8 @@ private:
     std::unique_ptr<phone::PhoneServer> m_phone; // exists from the first "Receive from phone"; listens only while started
     QPointer<ui::PhoneWindow> m_phoneWindow;
     QPointer<QDialog> m_settingsDialog; // the one Settings window while it is open
+    bool m_translatingSelection = false; // a Translate selection is waiting for its copy
+    void showSelectionTranslated(const QString& text, const QStringList& formats);
     std::unique_ptr<ui::UpdateController> m_updates;
     QThreadPool m_phonePool; // one thread: pictures from the phone are decoded one after another
     quint64 m_phoneSession = 0; // counts stops: results of an earlier session are dropped

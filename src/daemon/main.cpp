@@ -211,6 +211,41 @@ int main(int argc, char* argv[])
     // Queued: the wipe runs from the event loop, not from inside the native hotkey dispatch.
     QObject::connect(&panicHotkey, &clipitto::GlobalHotkey::activated, &daemon, [&daemon] { daemon.panic(); },
                      Qt::QueuedConnection);
+
+    // Translate selection: registered while a shortcut is set; never the popup's or the panic key's.
+    clipitto::GlobalHotkey translateHotkey(nullptr, 3);
+    const auto registerTranslateHotkey = [&] {
+        const clipitto::Config& c = daemon.config();
+        const QString key = QStringLiteral("translate_hotkey");
+        if (c.translateHotkey.isEmpty()) {
+            translateHotkey.clear();
+            daemon.removeStatusValue(key);
+            return;
+        }
+        const auto parsed = clipitto::parseHotkey(c.translateHotkey);
+        const auto popup = clipitto::parseHotkey(c.hotkey);
+        const auto panic = c.panicKey ? clipitto::parseHotkey(c.panicHotkey) : std::nullopt;
+        QString shown;
+        QString error;
+        if (!parsed) {
+            shown = QStringLiteral("unavailable: not a valid shortcut: %1").arg(c.translateHotkey);
+        } else if ((popup && popup->canonical == parsed->canonical) || (panic && panic->canonical == parsed->canonical)) {
+            shown = QStringLiteral("unavailable: %1 is already another ClipItTo shortcut").arg(parsed->canonical);
+        } else if (!translateHotkey.setShortcut(parsed->canonical, &error)) {
+            shown = QStringLiteral("unavailable: ") + error;
+        } else {
+            shown = translateHotkey.shortcut();
+        }
+        if (shown.startsWith(QLatin1String("unavailable"))) {
+            translateHotkey.clear();
+            qWarning().noquote() << "translate hotkey:" << shown;
+        }
+        daemon.setStatusValue(key, shown);
+    };
+    registerTranslateHotkey();
+    QObject::connect(&daemon, &clipitto::Daemon::configReloaded, &translateHotkey, registerTranslateHotkey);
+    QObject::connect(&translateHotkey, &clipitto::GlobalHotkey::activated, &daemon, [&daemon] { daemon.translateSelection(); },
+                     Qt::QueuedConnection);
 #endif
 
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)

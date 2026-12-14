@@ -113,6 +113,15 @@ add in Settings › Translation. It runs on your computer only; see [Translation
 To read a translation without pasting it, press **Ctrl+T** on a copy or a picture (its text is read first), or choose *Show the translation only* in the *Translate*
 submenu; the result opens in a window and is pasted only if you choose *Paste* there.
 
+**Translate selected text in any program.** Settings › Translation › *Translate selected text in any program* sets a
+shortcut (`translate_hotkey`, none by default). Select text in any program and press it: ClipItTo copies the selection
+(as Ctrl+C or ⌘C would, so it is also added to the history), translates it with the first installed pack that fits its
+language, and shows the result; *Paste* there puts the translation into that program. With nothing selected it says so.
+A selection a password manager marks is never shown or translated. On macOS it needs the Accessibility permission, the
+same one pasting uses. On Linux, bind the command `clipitto --translate-selection` to a shortcut in your desktop's
+keyboard settings: it translates the selected text on X11, and on Wayland, where a program may not share its selection,
+the latest copy (copy the text first).
+
 **Search filters.** Type these next to your words to narrow the list (a filter alone works too):
 
 | Filter | Shows |
