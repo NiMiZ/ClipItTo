@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QKeyEvent>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
@@ -673,10 +674,14 @@ private slots:
         // With the button on, a key pressed alone gets the Win key.
         d.shortcutEdit()->setKeySequence(QKeySequence(Qt::Key_K));
         QCOMPARE(d.config().hotkey, QStringLiteral("Win+K"));
-        // Taking Win away from Win+K would leave a bare key: refused, the shortcut stays.
+        // Taking Win away from Win+K would leave a bare key: the shortcut stays until another one is pressed, which is
+        // then recorded without Win (or there would be no way back from Win+K).
         win->setChecked(false);
-        QVERIFY(win->isChecked());
+        QVERIFY(!win->isChecked());
         QCOMPARE(d.config().hotkey, QStringLiteral("Win+K"));
+        d.shortcutEdit()->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
+        QCOMPARE(d.config().hotkey, QStringLiteral("Ctrl+Alt+L"));
+        QVERIFY(!win->isChecked());
 
         // Default does not get the Win key.
         for (QPushButton* b : d.findChildren<QPushButton*>()) {
@@ -688,6 +693,109 @@ private slots:
         QVERIFY(!win->isChecked());
     }
 #endif
+
+#ifdef Q_OS_WIN
+    // The key on the keyboard counts, not what the active layout types: V with a Hebrew layout arrives as U+05D4.
+    void aShortcutCanBeRecordedWithAHebrewLayout()
+    {
+        TestDb t;
+        Config c;
+        c.hotkey = QStringLiteral("Ctrl+K");
+        SettingsDialog d(c, *t.repo, {});
+        const auto press = [&d](int key, Qt::KeyboardModifiers mods, quint32 vk, const QString& text) {
+            QKeyEvent down(QEvent::KeyPress, key, mods, 0, vk, 0, text);
+            QApplication::sendEvent(d.shortcutEdit(), &down);
+            QKeyEvent up(QEvent::KeyRelease, key, mods, 0, vk, 0, text);
+            QApplication::sendEvent(d.shortcutEdit(), &up);
+        };
+        press(0x05D4, Qt::MetaModifier | Qt::AltModifier, 'V', QString(QChar(0x05D4)));
+        QTRY_COMPARE(d.config().hotkey, QStringLiteral("Alt+Win+V"));
+        // Shown as the keyboard names it, never Qt's "Meta".
+        auto* line = d.shortcutEdit()->findChild<QLineEdit*>();
+        QVERIFY(line);
+        QVERIFY2(line->text().contains(QLatin1String("Win+")), qPrintable(line->text()));
+        QVERIFY2(!line->text().contains(QLatin1String("Meta")), qPrintable(line->text()));
+        QVERIFY(!d.shortcutStatus()->text().contains(QLatin1String("Meta")));
+    }
+#endif
+
+    // Win+V: asked first; "no" keeps the shortcut, "yes" takes it, and another one later says Windows gets it back.
+    void winVIsTakenOnlyAfterAQuestion()
+    {
+#ifdef Q_OS_MACOS
+        QSKIP("Windows only");
+#endif
+        TestDb t;
+        Config c;
+        c.hotkey = QStringLiteral("Ctrl+K");
+        ShortcutSupport support;
+        support.canTakeWinV = true;
+        support.problem = [](const QString& shortcut) {
+            return shortcut == QLatin1String("Win+V") ? QStringLiteral("Taken by Windows.") : QString();
+        };
+        SettingsDialog d(c, *t.repo, support);
+        int asked = 0;
+        bool answer = false;
+        d.setConfirmPrompt([&](QWidget*, const QString& text) {
+            ++asked;
+            return text.contains(QLatin1String("Win+V")) && answer;
+        });
+        const QKeySequence winV(QStringLiteral("Meta+V"));
+        d.shortcutEdit()->setKeySequence(winV);
+        QTRY_COMPARE(asked, 1);
+        QCOMPARE(d.config().hotkey, QStringLiteral("Ctrl+K"));
+        answer = true;
+        d.shortcutEdit()->setKeySequence(winV);
+        QTRY_COMPARE(asked, 2);
+        QCOMPARE(d.config().hotkey, QStringLiteral("Win+V"));
+        QCOMPARE(d.shortcutEdit()->keySequence(), winV);
+        QVERIFY(d.shortcutStatus()->text().contains(QLatin1String("sign out")));
+        QVERIFY(d.shortcutStatus()->text().contains(QLatin1String("Ctrl+K"))); // what works until then
+        QVERIFY(!d.shortcutStatus()->isHidden());
+
+        // Opened again before the sign-out: the note is still there. Once Win+V works, it is gone.
+        c.hotkey = QStringLiteral("Win+V");
+        support.untilWinV = QStringLiteral("Ctrl+K");
+        {
+            SettingsDialog waiting(c, *t.repo, support);
+            QVERIFY(waiting.shortcutStatus()->text().contains(QLatin1String("sign out")));
+            QVERIFY(waiting.shortcutStatus()->text().contains(QLatin1String("Ctrl+K")));
+            QVERIFY(!waiting.shortcutStatus()->isHidden());
+        }
+        support.untilWinV.clear();
+        SettingsDialog later(c, *t.repo, support);
+        QVERIFY(later.shortcutStatus()->text().isEmpty());
+        if (auto* win = later.findChild<QToolButton*>(QStringLiteral("shortcutWinKey"))) {
+            win->setChecked(false); // Windows only
+        }
+        later.shortcutEdit()->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
+        QCOMPARE(later.config().hotkey, QStringLiteral("Ctrl+Alt+L"));
+        QVERIFY(later.shortcutStatus()->text().contains(QLatin1String("Win+V back")));
+    }
+
+    // A shortcut the system won't give is refused when it is chosen, with the reason: the working one stays.
+    void aTakenShortcutIsRefusedWithTheReason()
+    {
+        TestDb t;
+        Config c;
+        c.hotkey = QStringLiteral("Ctrl+K");
+        ShortcutSupport support;
+        QStringList asked;
+        support.problem = [&asked](const QString& shortcut) {
+            asked << shortcut;
+            return shortcut == QLatin1String("Ctrl+Alt+J") ? QStringLiteral("Taken by a test.") : QString();
+        };
+        SettingsDialog d(c, *t.repo, support);
+        QVERIFY(asked.isEmpty());
+        d.shortcutEdit()->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+J")));
+#ifndef Q_OS_MACOS // Qt swaps Ctrl and Cmd there
+        QCOMPARE(d.config().hotkey, QStringLiteral("Ctrl+K"));
+        QVERIFY(d.shortcutStatus()->text().contains(QLatin1String("Taken by a test.")));
+        QCOMPARE(d.shortcutEdit()->keySequence(), QKeySequence(QStringLiteral("Ctrl+K")));
+        d.shortcutEdit()->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
+        QCOMPARE(d.config().hotkey, QStringLiteral("Ctrl+Alt+L"));
+#endif
+    }
 
     void shortcutCanBeReadOnly()
     {

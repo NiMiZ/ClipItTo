@@ -44,6 +44,14 @@ the real clipboard where it can. These need a person at the machine. Tick them o
 Known to work on real machines: paste and Hebrew input on Linux (issue #3), the Windows installer on a
 5-monitor desktop, the `.deb` on Ubuntu.
 
+## Windows checks for 1.3.1
+
+- [ ] Choose Win+V in Settings › General (+ Win, then V), say yes, press OK: the old shortcut still opens the popup. Sign out
+  and in: Win+V opens ClipItTo, not Windows' clipboard history; other Win shortcuts (Win+E, Win+Shift+S) still work.
+- [ ] Choose another shortcut, OK, sign out and in: Win+V opens Windows' clipboard history again.
+- [ ] With Win+V chosen, uninstall ClipItTo, sign out and in: Win+V is Windows' again.
+- [ ] Choose a shortcut with the Hebrew layout active.
+
 ## Linux checks for 1.3.0 (and 1.2.5)
 
 Everything below builds and passes its unit tests in CI, but nobody has tried it on a real Linux desktop yet. Do each

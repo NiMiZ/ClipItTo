@@ -1016,6 +1016,26 @@ void Daemon::openSettings()
     ui::ShortcutSupport support;
     if (m_options.session.display == SessionEnv::Display::Windows || m_options.session.display == SessionEnv::Display::MacOS) {
         support.note = tr("ClipItTo registers this shortcut itself.");
+        support.canTakeWinV = m_options.canTakeWinV;
+        support.untilWinV = m_untilWinV;
+        if (m_options.shortcutFree) {
+            support.problem = [this](const QString& shortcut) {
+                // ClipItTo's own are registered already: they may be swapped between its settings.
+                for (const QString& own : {m_config.hotkey, m_config.panicHotkey, m_config.translateHotkey}) {
+                    const auto parsed = parseHotkey(own);
+                    // (Not Win+V: Windows gets it back as soon as it no longer opens the popup.)
+                    if (parsed && parsed->canonical == shortcut && shortcut != QLatin1String("Win+V")) {
+                        return QString();
+                    }
+                }
+                if (m_options.shortcutFree(shortcut)) {
+                    return QString();
+                }
+                return shortcut == QLatin1String("Win+V")
+                    ? tr("Win+V is taken by Windows, for its own clipboard history.")
+                    : tr("%1 is already used by Windows or another program.").arg(shortcut);
+            };
+        }
     } else if (m_options.session.isGnome) {
         support.note = tr("Saved as the GNOME keyboard shortcut for ClipItTo.");
     } else {

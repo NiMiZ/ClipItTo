@@ -75,6 +75,8 @@ struct DaemonOptions {
     SessionEnv session;
     QString wlPasteProgram = QStringLiteral("wl-paste");
     QString gsettingsProgram = QStringLiteral("gsettings"); // GNOME shortcut updates
+    std::function<bool(const QString&)> shortcutFree; // whether another program owns it (Windows); null: can't be told
+    bool canTakeWinV = false; // Windows' own Win+V can be turned off (not in the Store build: its registry writes are private)
     QString loginItemPath; // macOS launch agent; empty: ~/Library/LaunchAgents (tests set one)
     std::shared_ptr<KeyStore> keyStore; // holds the history key; null: encryption unavailable
     std::shared_ptr<KeyStore> matchKeyStore; // password copies' match key; null: no keyring
@@ -143,6 +145,8 @@ public:
     // Adds platform details (e.g. the Windows hotkey) to status().
     void setStatusValue(const QString& key, const QVariant& value) { m_extraStatus.insert(key, value); }
     void removeStatusValue(const QString& key) { m_extraStatus.remove(key); }
+    // Win+V waits for the next sign-in to Windows; this shortcut opens the popup until then (empty: not waiting).
+    void setUntilWinV(const QString& shortcut) { m_untilWinV = shortcut; }
 
     // The panic key (roadmap 20): one action, no question. Locks the password copies, empties the system clipboard
     // (unconditionally), and wipes the history exactly as "Clear everything, also in groups" does (pinned, starred and
@@ -273,6 +277,7 @@ private:
     DesktopIntegration* m_integration = nullptr; // child of this; may be null
     std::optional<bool> m_wlDataControl; // probed lazily, once
     QVariantMap m_extraStatus;
+    QString m_untilWinV;
     bool m_encrypted = false;
     int m_debugLogOn = -1; // -1: not applied yet
     bool m_decodingImage = false; // an IngestImage picture is being decoded

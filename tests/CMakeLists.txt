@@ -22,6 +22,7 @@ clipitto_add_test(tst_backendselector clipitto_capture)
 clipitto_add_test(tst_imagecodec clipitto_capture)
 if(WIN32)
     clipitto_add_test(tst_nativeclipboard clipitto_capture) # needs CLIPITTO_TEST_REAL_CLIPBOARD=1
+    clipitto_add_test(tst_winclipboardkey clipitto_daemon_lib)
 endif()
 clipitto_add_test(tst_daemon clipitto_daemon_lib)
 clipitto_add_test(tst_gamewatcher clipitto_daemon_lib)

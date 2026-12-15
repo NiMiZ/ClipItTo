@@ -19,6 +19,8 @@ public:
     // Replaces the current shortcut; spelled like the `hotkey` config key ("Ctrl+Alt+V").
     // Fails if it does not parse or another application already owns it.
     bool setShortcut(const QString& shortcut, QString* error = nullptr);
+    // Whether the shortcut could be registered now (it is, for a moment). False too for one this process holds.
+    static bool isFree(const QString& shortcut);
     QString shortcut() const { return m_shortcut; }
     bool isRegistered() const { return m_registered; }
     // Unregisters and forgets the shortcut (the panic key turned off).
