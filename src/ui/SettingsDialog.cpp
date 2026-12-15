@@ -174,6 +174,77 @@ QKeySequence sequenceFor(const QString& hotkey)
     return QKeySequence::fromString(swapMacModifiers(hotkey, /*toQt=*/true), QKeySequence::PortableText);
 }
 
+// Qt calls the Windows key "Meta" (as Linux toolkits do); the keyboard says Win (Super on Linux).
+QString withKeyboardNames(QString text)
+{
+#ifdef Q_OS_WIN
+    text.replace(QLatin1String("Meta+"), QLatin1String("Win+"));
+#elif !defined(Q_OS_MACOS)
+    text.replace(QLatin1String("Meta+"), QLatin1String("Super+"));
+#endif
+    return text;
+}
+
+QString shownSequence(const QKeySequence& sequence)
+{
+    return withKeyboardNames(sequence.toString(QKeySequence::NativeText));
+}
+
+// A box that records a shortcut. Two differences from QKeySequenceEdit: the Windows key is shown by its name, and on
+// Windows the key is the one on the keyboard whatever layout is active. With a Hebrew layout V arrives as "ה", which no
+// shortcut can use; the shortcut is registered by its virtual key, so that is what is recorded.
+class ShortcutEdit : public QKeySequenceEdit {
+public:
+    explicit ShortcutEdit(QWidget* parent) : QKeySequenceEdit(parent)
+    {
+        if (auto* line = findChild<QLineEdit*>()) {
+            connect(line, &QLineEdit::textChanged, line, [line](const QString& text) {
+                const QString named = withKeyboardNames(text);
+                if (named != text) {
+                    line->setText(named);
+                }
+            });
+        }
+    }
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (const int key = keyboardKey(*event)) {
+            QKeyEvent mapped(event->type(), key, event->modifiers(), QString(), event->isAutoRepeat());
+            QKeySequenceEdit::keyPressEvent(&mapped);
+            event->setAccepted(mapped.isAccepted());
+            return;
+        }
+        QKeySequenceEdit::keyPressEvent(event);
+    }
+    void keyReleaseEvent(QKeyEvent* event) override
+    {
+        if (const int key = keyboardKey(*event)) {
+            QKeyEvent mapped(event->type(), key, event->modifiers(), QString(), event->isAutoRepeat());
+            QKeySequenceEdit::keyReleaseEvent(&mapped);
+            event->setAccepted(mapped.isAccepted());
+            return;
+        }
+        QKeySequenceEdit::keyReleaseEvent(event);
+    }
+
+private:
+    // The letter or digit of the key itself, or 0 to take the event as it is.
+    static int keyboardKey(const QKeyEvent& event)
+    {
+#ifdef Q_OS_WIN
+        const quint32 vk = event.nativeVirtualKey(); // VK_A..VK_Z and VK_0..VK_9 equal Qt's Key_A.. and Key_0..
+        if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) {
+            return int(vk);
+        }
+#else
+        Q_UNUSED(event)
+#endif
+        return 0;
+    }
+};
+
 // An (i) icon whose explanation shows as a tooltip on hover, or right away on click, so
 // longer notes don't take room in the window. `html` may hold simple markup.
 QToolButton* makeInfoButton(QWidget* parent)
@@ -243,7 +314,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     , m_passwordsPerNote(new QCheckBox(tr("Keep the same password separately when its note differs"), this))
     , m_tabs(new QTabWidget(this))
     , m_buttons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))
-    , m_shortcut(new QKeySequenceEdit(this))
+    , m_shortcut(new ShortcutEdit(this))
     , m_shortcutStatus(new QLabel(this))
     , m_shortcutInfo(makeInfoButton(this))
     , m_encryptionInfo(makeInfoButton(this))
@@ -1079,6 +1150,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
 
     // Panic key: off by default. The shortcut wipes everything at once, with no question.
     m_shortcutsEditable = shortcut.editable;
+    m_shortcutProblem = shortcut.problem;
     m_panicHotkey = config.panicHotkey;
     m_translateHotkey = config.translateHotkey;
     m_panicKey = new QCheckBox(tr("Panic key: wipe everything without asking"), this);
@@ -1093,7 +1165,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_panicKey->setToolTip(panicHelp);
     passwordsForm->addRow(QString(), m_panicKey);
     auto* panicRow = new QHBoxLayout;
-    m_panicShortcut = new QKeySequenceEdit(this);
+    m_panicShortcut = new ShortcutEdit(this);
     m_panicShortcut->setKeySequence(sequenceFor(m_panicHotkey));
     m_panicShortcut->setToolTip(panicHelp);
     auto* panicNone = new QPushButton(tr("None"), this);
@@ -3152,6 +3224,10 @@ void SettingsDialog::onShortcutEdited()
         m_shortcut->setKeySequence(sequenceFor(m_hotkey));
         setNote(m_shortcutStatus, tr("%1 is the panic shortcut: choose another one. Keeping %2.")
                                       .arg(parsed->canonical, m_hotkey));
+    } else if (const QString problem = parsed ? shortcutProblem(parsed->canonical, m_hotkey) : QString(); !problem.isEmpty()) {
+        QSignalBlocker block(m_shortcut);
+        m_shortcut->setKeySequence(sequenceFor(m_hotkey));
+        setNote(m_shortcutStatus, tr("%1 Keeping %2.").arg(problem, m_hotkey));
     } else if (parsed) {
         m_hotkey = parsed->canonical;
         setNote(m_shortcutStatus, tr("Opens the popup: %1").arg(m_hotkey));
@@ -3165,7 +3241,7 @@ void SettingsDialog::onShortcutEdited()
 #endif
         setNote(m_shortcutStatus, tr("%1 can't be used: use %2 with a letter, digit, "
                                      "F-key or ` - = [ ] ; ' , . /. Keeping %3.")
-                                      .arg(first.toString(QKeySequence::NativeText), modifiers, m_hotkey));
+                                      .arg(shownSequence(first), modifiers, m_hotkey));
     }
 }
 
@@ -3184,6 +3260,12 @@ QToolButton* SettingsDialog::makeWinKeyButton(const QString& current)
     return button;
 }
 #endif
+
+// Why the system won't give ClipItTo this shortcut, or empty. The one already kept is not asked about.
+QString SettingsDialog::shortcutProblem(const QString& shortcut, const QString& kept) const
+{
+    return m_shortcutProblem && shortcut != kept ? m_shortcutProblem(shortcut) : QString();
+}
 
 QString SettingsDialog::recordedShortcut(const QKeySequence& pressed, const QToolButton* winButton) const
 {
@@ -3241,7 +3323,7 @@ void SettingsDialog::addTranslateSelectionRow(QWidget* page, QVBoxLayout* box)
     help->setTextInteractionFlags(Qt::TextSelectableByMouse);
 #endif
     auto* row = new QHBoxLayout;
-    m_translateShortcut = new QKeySequenceEdit(page);
+    m_translateShortcut = new ShortcutEdit(page);
     m_translateShortcut->setObjectName(QStringLiteral("translateShortcut"));
     m_translateShortcut->setKeySequence(sequenceFor(m_translateHotkey));
     row->addWidget(new QLabel(tr("Shortcut:"), page));
@@ -3304,11 +3386,13 @@ void SettingsDialog::onTranslateShortcutEdited()
     const QString keeping = m_translateHotkey.isEmpty() ? tr("none") : m_translateHotkey;
     QString note;
     if (!parsed) {
-        note = tr("%1 can't be used as a shortcut. Keeping %2.").arg(first.toString(QKeySequence::NativeText), keeping);
+        note = tr("%1 can't be used as a shortcut. Keeping %2.").arg(shownSequence(first), keeping);
     } else if (popup && popup->canonical == parsed->canonical) {
         note = tr("%1 already opens the popup. Keeping %2.").arg(parsed->canonical, keeping);
     } else if (panic && panic->canonical == parsed->canonical) {
         note = tr("%1 is the panic shortcut. Keeping %2.").arg(parsed->canonical, keeping);
+    } else if (const QString problem = shortcutProblem(parsed->canonical, m_translateHotkey); !problem.isEmpty()) {
+        note = tr("%1 Keeping %2.").arg(problem, keeping);
     }
     if (!note.isEmpty()) {
         QSignalBlocker block(m_translateShortcut);
@@ -3352,11 +3436,13 @@ void SettingsDialog::onPanicShortcutEdited()
     const auto popup = parseHotkey(m_hotkey);
     QString note;
     if (!parsed) {
-        note = tr("%1 can't be used as a shortcut. Keeping %2.").arg(first.toString(QKeySequence::NativeText),
+        note = tr("%1 can't be used as a shortcut. Keeping %2.").arg(shownSequence(first),
                                                                     m_panicHotkey.isEmpty() ? tr("none") : m_panicHotkey);
     } else if (popup && popup->canonical == parsed->canonical) {
         note = tr("%1 already opens the popup: choose another shortcut for the panic key. Keeping %2.")
                    .arg(parsed->canonical, m_panicHotkey.isEmpty() ? tr("none") : m_panicHotkey);
+    } else if (const QString problem = shortcutProblem(parsed->canonical, m_panicHotkey); !problem.isEmpty()) {
+        note = tr("%1 Keeping %2.").arg(problem, m_panicHotkey.isEmpty() ? tr("none") : m_panicHotkey);
     }
     if (!note.isEmpty()) {
         QSignalBlocker block(m_panicShortcut);

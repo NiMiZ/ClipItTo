@@ -75,6 +75,7 @@ struct DaemonOptions {
     SessionEnv session;
     QString wlPasteProgram = QStringLiteral("wl-paste");
     QString gsettingsProgram = QStringLiteral("gsettings"); // GNOME shortcut updates
+    std::function<bool(const QString&)> shortcutFree; // whether another program owns it (Windows); null: can't be told
     QString loginItemPath; // macOS launch agent; empty: ~/Library/LaunchAgents (tests set one)
     std::shared_ptr<KeyStore> keyStore; // holds the history key; null: encryption unavailable
     std::shared_ptr<KeyStore> matchKeyStore; // password copies' match key; null: no keyring

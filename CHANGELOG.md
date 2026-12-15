@@ -3,6 +3,16 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.3.1: 3 bug fixes (choosing a shortcut on Windows)
+
+**Bug fixes (3)**
+- A shortcut can be chosen while a Hebrew (or another non-Latin) keyboard layout is active. Before, the V key arrived as
+  "ה" and was refused with a message about Ctrl, Alt, Shift or Win.
+- The Windows key is called Win in the shortcut boxes and their messages, not "Meta" (Super on Linux).
+- A shortcut that Windows or another program already uses is refused when you choose it, with the reason, and the one that
+  works stays. Before, Settings accepted Win+V, which belongs to Windows' own clipboard history, and then no shortcut
+  opened the popup.
+
 ## ClipItTo 1.3.0: translate selected text in any program, the Win key in shortcuts, a Linux tray icon, and Contact support
 
 **New (5)**

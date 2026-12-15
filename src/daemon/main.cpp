@@ -120,6 +120,9 @@ int main(int argc, char* argv[])
         clipitto::createSystemKeyStore(), QStringLiteral("history"), keyringNotice);
     options.screenLockWatcher = clipitto::createScreenLockWatcher();
     options.watchGames = true;
+#ifdef Q_OS_WIN
+    options.shortcutFree = clipitto::WindowsHotkey::isFree;
+#endif
     options.fullScreenProbe = clipitto::fullScreenAppRunning;
 #ifdef Q_OS_WIN
     options.znimServer = QStringLiteral("zNiM-status-") + qEnvironmentVariable("USERNAME");

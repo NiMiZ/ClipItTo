@@ -47,6 +47,17 @@ bool WindowsHotkey::setShortcut(const QString& shortcut, QString* error)
     return true;
 }
 
+bool WindowsHotkey::isFree(const QString& shortcut)
+{
+    constexpr int kProbeId = 0xC1F; // not the id of a real one
+    const auto parsed = parseHotkey(shortcut);
+    if (!parsed || !RegisterHotKey(nullptr, kProbeId, parsed->modifiers | win32::ModNoRepeat, parsed->virtualKey)) {
+        return false;
+    }
+    UnregisterHotKey(nullptr, kProbeId);
+    return true;
+}
+
 void WindowsHotkey::clear()
 {
     unregister();
