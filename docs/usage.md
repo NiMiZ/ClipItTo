@@ -425,7 +425,7 @@ finds them by note, group or "image".
   **Win+V (Windows)** belongs to Windows' own clipboard history. Choose it and ClipItTo asks, then turns that one off for
   your Windows user (the letter V in the registry value `DisabledHotkeys` under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`). Sign out of Windows and in again; until then
-  the shortcut you had keeps working. Choosing another shortcut (turn *+ Win* off, then press it) or uninstalling ClipItTo gives Win+V back to Windows, again
+  the shortcut you had keeps working, and a note under the shortcut box says so. Choosing another shortcut (turn *+ Win* off, then press it) or uninstalling ClipItTo gives Win+V back to Windows, again
   from the next sign-in. `hotkey = "Win+V"` in the config file does the same without asking. Not in the Microsoft Store version.
 - **Start on:** where the selection starts when the popup opens and after a search (the first
   pinned copy, the first copy in a group, or the first unsaved one).

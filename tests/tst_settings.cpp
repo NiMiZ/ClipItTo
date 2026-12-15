@@ -750,9 +750,21 @@ private slots:
         QCOMPARE(d.config().hotkey, QStringLiteral("Win+V"));
         QCOMPARE(d.shortcutEdit()->keySequence(), winV);
         QVERIFY(d.shortcutStatus()->text().contains(QLatin1String("sign out")));
+        QVERIFY(d.shortcutStatus()->text().contains(QLatin1String("Ctrl+K"))); // what works until then
+        QVERIFY(!d.shortcutStatus()->isHidden());
 
+        // Opened again before the sign-out: the note is still there. Once Win+V works, it is gone.
         c.hotkey = QStringLiteral("Win+V");
+        support.untilWinV = QStringLiteral("Ctrl+K");
+        {
+            SettingsDialog waiting(c, *t.repo, support);
+            QVERIFY(waiting.shortcutStatus()->text().contains(QLatin1String("sign out")));
+            QVERIFY(waiting.shortcutStatus()->text().contains(QLatin1String("Ctrl+K")));
+            QVERIFY(!waiting.shortcutStatus()->isHidden());
+        }
+        support.untilWinV.clear();
         SettingsDialog later(c, *t.repo, support);
+        QVERIFY(later.shortcutStatus()->text().isEmpty());
         if (auto* win = later.findChild<QToolButton*>(QStringLiteral("shortcutWinKey"))) {
             win->setChecked(false); // Windows only
         }

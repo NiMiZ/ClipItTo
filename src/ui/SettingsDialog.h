@@ -55,6 +55,8 @@ struct ShortcutSupport {
     // Windows: its own Win+V can be turned off for this user, after a question. The daemon does it when the settings are
     // saved, and turns it on again when another shortcut is chosen.
     bool canTakeWinV = false;
+    // Win+V is chosen but Windows holds it until the next sign-in: the shortcut that opens the popup until then.
+    QString untilWinV = {};
 };
 
 // Whether the history can be encrypted here (build support + a reachable system keyring).
@@ -370,6 +372,8 @@ private:
     QString shortcutProblem(const QString& shortcut, const QString& kept) const;
     std::function<QString(const QString&)> m_shortcutProblem;
     bool m_canTakeWinV = false;
+    QString m_untilWinV; // what opens the popup until Windows lets go of Win+V
+    void showWinVSignOutNote(bool saved);
     QString m_hotkeyAtOpen;
     void askForWinV();
     void addTranslateSelectionRow(QWidget* page, QVBoxLayout* box);

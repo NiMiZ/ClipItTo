@@ -1017,6 +1017,7 @@ void Daemon::openSettings()
     if (m_options.session.display == SessionEnv::Display::Windows || m_options.session.display == SessionEnv::Display::MacOS) {
         support.note = tr("ClipItTo registers this shortcut itself.");
         support.canTakeWinV = m_options.canTakeWinV;
+        support.untilWinV = m_untilWinV;
         if (m_options.shortcutFree) {
             support.problem = [this](const QString& shortcut) {
                 // ClipItTo's own are registered already: they may be swapped between its settings.

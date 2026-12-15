@@ -1158,6 +1158,10 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_shortcutProblem = shortcut.problem;
     m_canTakeWinV = shortcut.canTakeWinV;
     m_hotkeyAtOpen = config.hotkey;
+    m_untilWinV = shortcut.untilWinV.isEmpty() ? config.hotkey : shortcut.untilWinV;
+    if (!shortcut.untilWinV.isEmpty()) {
+        showWinVSignOutNote(true);
+    }
     m_panicHotkey = config.panicHotkey;
     m_translateHotkey = config.translateHotkey;
     m_panicKey = new QCheckBox(tr("Panic key: wipe everything without asking"), this);
@@ -3289,7 +3293,7 @@ void SettingsDialog::askForWinV()
     if (!m_confirm(this, tr("Use Win+V for ClipItTo?\n\nWindows uses Win+V for its own clipboard history. ClipItTo can turn "
                             "that shortcut off for your Windows user. It comes back when you choose another shortcut here, or "
                             "uninstall ClipItTo.\n\nAfter you press OK in Settings, sign out of Windows and in again. Until "
-                            "then, %1 keeps opening ClipItTo.").arg(m_hotkeyAtOpen))) {
+                            "then, %1 keeps opening ClipItTo.").arg(m_untilWinV))) {
         return;
     }
     m_hotkey = QStringLiteral("Win+V");
@@ -3298,7 +3302,17 @@ void SettingsDialog::askForWinV()
         m_shortcut->setKeySequence(sequenceFor(m_hotkey));
     }
     syncWinKeyButton(m_shortcutWin, m_shortcut, m_hotkey);
-    setNote(m_shortcutStatus, tr("Opens the popup: %1, after you press OK, sign out of Windows and sign in again.").arg(m_hotkey));
+    showWinVSignOutNote(false);
+}
+
+// Under the shortcut box, from choosing Win+V until it works (also when Settings is opened again meanwhile).
+void SettingsDialog::showWinVSignOutNote(bool saved)
+{
+    const QString text = saved ? tr("<b>One sign-out needed:</b> Windows lets go of Win+V after you sign out and sign in again. "
+                                    "Until then, %1 opens ClipItTo.")
+                               : tr("<b>One sign-out needed:</b> press OK, then sign out of Windows and sign in again. Windows "
+                                    "lets go of Win+V only then. Until then, %1 opens ClipItTo.");
+    setNote(m_shortcutStatus, text.arg(m_untilWinV.toHtmlEscaped()));
 }
 
 // Why the system won't give ClipItTo this shortcut, or empty. The one already kept is not asked about.

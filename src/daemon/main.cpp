@@ -200,6 +200,7 @@ int main(int argc, char* argv[])
         QString hotkeyError;
 #ifdef Q_OS_WIN
         winVRetry.stop();
+        daemon.setUntilWinV(QString());
         bool winVTurnedOff = false;
         const auto wanted = clipitto::parseHotkey(daemon.config().hotkey);
         const bool wantsWinV = wanted && wanted->canonical == QLatin1String("Win+V");
@@ -222,6 +223,7 @@ int main(int argc, char* argv[])
         } else if (winVTurnedOff && hotkey.setShortcut(lastShortcut)) {
             daemon.setStatusValue(QStringLiteral("hotkey"),
                                   QStringLiteral("%1 (Win+V after you sign out of Windows and in again)").arg(hotkey.shortcut()));
+            daemon.setUntilWinV(hotkey.shortcut());
             winVRetry.start();
 #endif
         } else {
