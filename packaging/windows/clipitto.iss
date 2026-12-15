@@ -99,6 +99,36 @@ begin
   Result := '';
 end;
 
+// Windows' own Win+V is off while it is ClipItTo's shortcut (WindowsClipboardKey.cpp): give it back, unless the user had
+// turned it off themselves (no marker). Counts from the next sign-in.
+procedure GiveWinVBack;
+var
+  Marker: Cardinal;
+  Letters: String;
+  I: Integer;
+begin
+  if not (RegQueryDWordValue(HKEY_CURRENT_USER, 'Software\ClipItTo', 'WinVTurnedOff', Marker) and (Marker = 1)) then
+    Exit;
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'DisabledHotkeys', Letters) then
+  begin
+    for I := Length(Letters) downto 1 do
+      if (Letters[I] = 'V') or (Letters[I] = 'v') then
+        Delete(Letters, I, 1);
+    if Letters = '' then
+      RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'DisabledHotkeys')
+    else
+      RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'DisabledHotkeys', Letters);
+  end;
+  RegDeleteValue(HKEY_CURRENT_USER, 'Software\ClipItTo', 'WinVTurnedOff');
+  RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\ClipItTo');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    GiveWinVBack;
+end;
+
 function InitializeUninstall: Boolean;
 begin
   StopClipItTo;

@@ -41,16 +41,22 @@
 // print to there.
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 #include "GlobalHotkey.h"
+#include "PackagedApp.h"
 #include "PanicHotkey.h"
+#ifdef Q_OS_WIN
+#include "WindowsClipboardKey.h"
+#endif
 
 #include <QCursor>
 #include <QMenu>
 #include <QMessageBox>
 #include <QSystemTrayIcon>
+#include <QTimer>
 #endif
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
 #include <QMenu>
 #include <QSystemTrayIcon>
+#include <QTimer>
 
 #include <memory>
 
@@ -122,6 +128,7 @@ int main(int argc, char* argv[])
     options.watchGames = true;
 #ifdef Q_OS_WIN
     options.shortcutFree = clipitto::WindowsHotkey::isFree;
+    options.canTakeWinV = !clipitto::packaging::isPackaged();
 #endif
     options.fullScreenProbe = clipitto::fullScreenAppRunning;
 #ifdef Q_OS_WIN
@@ -182,16 +189,54 @@ int main(int argc, char* argv[])
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     // Global shortcut, owned by the daemon itself on Windows and macOS.
     clipitto::GlobalHotkey hotkey;
+#ifdef Q_OS_WIN
+    // Win+V is Windows' own until Explorer starts again without it (the next sign-in): looked at again now and then, while
+    // another shortcut opens the popup.
+    QTimer winVRetry;
+    winVRetry.setInterval(10000);
+    QString lastShortcut = clipitto::Config{}.hotkey; // the last one that worked
+#endif
     const auto registerHotkey = [&] {
         QString hotkeyError;
+#ifdef Q_OS_WIN
+        winVRetry.stop();
+        bool winVTurnedOff = false;
+        const auto wanted = clipitto::parseHotkey(daemon.config().hotkey);
+        const bool wantsWinV = wanted && wanted->canonical == QLatin1String("Win+V");
+        if (!clipitto::packaging::isPackaged()) {
+            clipitto::WindowsClipboardKey windowsKey;
+            QString error;
+            const bool ok = wantsWinV ? windowsKey.turnOff(&error) : windowsKey.turnBackOn(&error);
+            if (!ok) {
+                qWarning().noquote() << "Windows' own Win+V:" << error;
+            }
+            winVTurnedOff = wantsWinV && ok;
+        }
+#endif
         if (hotkey.setShortcut(daemon.config().hotkey, &hotkeyError)) {
             daemon.setStatusValue(QStringLiteral("hotkey"), hotkey.shortcut());
+#ifdef Q_OS_WIN
+            if (!wantsWinV) {
+                lastShortcut = hotkey.shortcut();
+            }
+        } else if (winVTurnedOff && hotkey.setShortcut(lastShortcut)) {
+            daemon.setStatusValue(QStringLiteral("hotkey"),
+                                  QStringLiteral("%1 (Win+V after you sign out of Windows and in again)").arg(hotkey.shortcut()));
+            winVRetry.start();
+#endif
         } else {
             qWarning().noquote() << "hotkey:" << hotkeyError;
             daemon.setStatusValue(QStringLiteral("hotkey"), QStringLiteral("unavailable: ") + hotkeyError);
         }
     };
     registerHotkey();
+#ifdef Q_OS_WIN
+    QObject::connect(&winVRetry, &QTimer::timeout, &hotkey, [&registerHotkey] {
+        if (clipitto::WindowsHotkey::isFree(QStringLiteral("Win+V"))) {
+            registerHotkey();
+        }
+    });
+#endif
     QObject::connect(&daemon, &clipitto::Daemon::configReloaded, &hotkey, registerHotkey);
     QObject::connect(&hotkey, &clipitto::GlobalHotkey::activated, daemon.popup(),
                      [&daemon] { daemon.popup()->togglePopup(); });

@@ -741,6 +741,11 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         connect(m_shortcutWin, &QToolButton::toggled, this, [this](bool on) {
             const QString next = withWinKey(m_hotkey, on);
             if (next.isEmpty()) {
+                if (!on) {
+                    // Win+V without Win is a bare key: the button stays off, so the next shortcut pressed is recorded without Win.
+                    setNote(m_shortcutStatus, tr("Now press the new shortcut in the box. Keeping %1 until then.").arg(m_hotkey));
+                    return;
+                }
                 QSignalBlocker block(m_shortcutWin);
                 m_shortcutWin->setChecked(!on);
                 setNote(m_shortcutStatus, tr("The shortcut needs Ctrl, Alt, Shift or Win. Keeping %1.").arg(m_hotkey));
@@ -1151,6 +1156,8 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     // Panic key: off by default. The shortcut wipes everything at once, with no question.
     m_shortcutsEditable = shortcut.editable;
     m_shortcutProblem = shortcut.problem;
+    m_canTakeWinV = shortcut.canTakeWinV;
+    m_hotkeyAtOpen = config.hotkey;
     m_panicHotkey = config.panicHotkey;
     m_translateHotkey = config.translateHotkey;
     m_panicKey = new QCheckBox(tr("Panic key: wipe everything without asking"), this);
@@ -1234,6 +1241,14 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
             if (next.isEmpty()) {
                 if (m_panicHotkey.isEmpty() && on) {
                     return; // stays on: added to the next key pressed in the box
+                }
+                if (m_panicHotkey.isEmpty()) {
+                    return;
+                }
+                if (!on) {
+                    // Win+V without Win is a bare key: the button stays off, so the next shortcut pressed is recorded without Win.
+                    setNote(m_panicStatus, tr("Now press the new shortcut in the box. Keeping %1 until then.").arg(m_panicHotkey));
+                    return;
                 }
                 QSignalBlocker block(m_panicWin);
                 m_panicWin->setChecked(!on);
@@ -3228,9 +3243,16 @@ void SettingsDialog::onShortcutEdited()
         QSignalBlocker block(m_shortcut);
         m_shortcut->setKeySequence(sequenceFor(m_hotkey));
         setNote(m_shortcutStatus, tr("%1 Keeping %2.").arg(problem, m_hotkey));
+        if (m_canTakeWinV && parsed->canonical == QLatin1String("Win+V")) {
+            QTimer::singleShot(0, this, [this] { askForWinV(); }); // not from inside the key press
+        }
     } else if (parsed) {
         m_hotkey = parsed->canonical;
-        setNote(m_shortcutStatus, tr("Opens the popup: %1").arg(m_hotkey));
+        const bool givesWinVBack = m_canTakeWinV && m_hotkeyAtOpen == QLatin1String("Win+V") && m_hotkey != m_hotkeyAtOpen;
+        setNote(m_shortcutStatus, tr("Opens the popup: %1").arg(m_hotkey)
+                                      + (givesWinVBack ? QLatin1Char(' ') + tr("Windows gets its own Win+V back after you press OK, "
+                                                                              "sign out and sign in again.")
+                                                       : QString()));
     } else {
 #ifdef Q_OS_MACOS
         const QString modifiers = tr("Control, Option, Shift or Command");
@@ -3255,11 +3277,29 @@ QToolButton* SettingsDialog::makeWinKeyButton(const QString& current)
     button->setToolTip(QStringLiteral("<p>%1</p>")
                            .arg(tr("Adds the Windows key to the shortcut. Windows keeps most Win key presses for itself, "
                                    "so the box may not see it: turn this on and press the rest (for example Shift+V, or "
-                                   "just V). Some Win shortcuts belong to Windows, such as Win+V and Win+E, and can't be "
-                                   "used.")));
+                                   "just V). Some Win shortcuts belong to Windows, such as Win+E, and can't be used; for Win+V "
+                                   "ClipItTo can turn Windows' own off.")));
     return button;
 }
 #endif
+
+// Win+V was chosen while Windows holds it. Nothing changes in Windows before OK saves the settings.
+void SettingsDialog::askForWinV()
+{
+    if (!m_confirm(this, tr("Use Win+V for ClipItTo?\n\nWindows uses Win+V for its own clipboard history. ClipItTo can turn "
+                            "that shortcut off for your Windows user. It comes back when you choose another shortcut here, or "
+                            "uninstall ClipItTo.\n\nAfter you press OK in Settings, sign out of Windows and in again. Until "
+                            "then, %1 keeps opening ClipItTo.").arg(m_hotkeyAtOpen))) {
+        return;
+    }
+    m_hotkey = QStringLiteral("Win+V");
+    {
+        QSignalBlocker block(m_shortcut);
+        m_shortcut->setKeySequence(sequenceFor(m_hotkey));
+    }
+    syncWinKeyButton(m_shortcutWin, m_shortcut, m_hotkey);
+    setNote(m_shortcutStatus, tr("Opens the popup: %1, after you press OK, sign out of Windows and sign in again.").arg(m_hotkey));
+}
 
 // Why the system won't give ClipItTo this shortcut, or empty. The one already kept is not asked about.
 QString SettingsDialog::shortcutProblem(const QString& shortcut, const QString& kept) const
@@ -3355,6 +3395,14 @@ void SettingsDialog::addTranslateSelectionRow(QWidget* page, QVBoxLayout* box)
             if (next.isEmpty()) {
                 if (m_translateHotkey.isEmpty() && on) {
                     return; // stays on: added to the next key pressed in the box
+                }
+                if (m_translateHotkey.isEmpty()) {
+                    return;
+                }
+                if (!on) {
+                    // Win+V without Win is a bare key: the button stays off, so the next shortcut pressed is recorded without Win.
+                    setNote(m_translateStatus, tr("Now press the new shortcut in the box. Keeping %1 until then.").arg(m_translateHotkey));
+                    return;
                 }
                 QSignalBlocker block(m_translateWin);
                 m_translateWin->setChecked(!on);

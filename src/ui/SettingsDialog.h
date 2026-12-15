@@ -51,7 +51,10 @@ struct ShortcutSupport {
     QString note; // behind the (i) next to the shortcut; also shown under it when not editable
     // Why the system won't give this shortcut to ClipItTo (a sentence for the user), or empty when it is free. Asked when
     // one is chosen, so a working shortcut is not replaced by one that can't work. Null: can't be told here.
-    std::function<QString(const QString&)> problem;
+    std::function<QString(const QString&)> problem = {};
+    // Windows: its own Win+V can be turned off for this user, after a question. The daemon does it when the settings are
+    // saved, and turns it on again when another shortcut is chosen.
+    bool canTakeWinV = false;
 };
 
 // Whether the history can be encrypted here (build support + a reachable system keyring).
@@ -366,6 +369,9 @@ private:
     void onTranslateShortcutEdited();
     QString shortcutProblem(const QString& shortcut, const QString& kept) const;
     std::function<QString(const QString&)> m_shortcutProblem;
+    bool m_canTakeWinV = false;
+    QString m_hotkeyAtOpen;
+    void askForWinV();
     void addTranslateSelectionRow(QWidget* page, QVBoxLayout* box);
     QToolButton* makeWinKeyButton(const QString& current);
     QString recordedShortcut(const QKeySequence& pressed, const QToolButton* winButton) const;
