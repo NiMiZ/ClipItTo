@@ -15,6 +15,10 @@ trigram. Migrations `src/core/db/migrations/001..006_*.sql`; each new one must b
 - 009: auto grouping: `clips.auto_filed`, `auto_examples(group_name, examples)`, `auto_tokens(group_name, token hash, weight)`.
 
 - 010: `clips.paste_once` (Paste once, roadmap 17).
+- 014 (1.4.1, speed): `clips_au` fires only on a real change (the ingest upsert always writes `content`); `idx_clips_lastused` and
+  the partial `idx_clips_filed` (is_saved = 1). Columns after `content` (`last_used`, `group_name`, `is_favorite`...) cost reading
+  the whole text of a long copy, so list, count and search queries pick ids from these indexes first and read the rows after.
+  Removing the indexes breaks the statements that name them (`INDEXED BY`).
 - 013: `clips.snippet` (roadmap 3); `clips_meta` stamps it as filing, so it syncs (`s` in an item, absent before 1.4.0).
 
 ## Paste once (`paste_once_clear_seconds`, roadmap 17)

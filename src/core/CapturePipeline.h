@@ -76,6 +76,7 @@ public:
     // is captured during the next `quietMs` milliseconds, so a copy that was already on its way (a queued call from a
     // capture helper) cannot put back what was just wiped. The clipboard itself is emptied by the caller.
     void discardPending(int quietMs);
+    bool inQuietPeriod(); // discardPending() was called less than its quietMs ago: captures are ignored
 
 public slots:
     // `html`: the copy's formatted version when the backend has it; kept only if it has formatting (RichText.h).
@@ -116,7 +117,6 @@ private:
     bool m_paused = false;
     QElapsedTimer m_quiet; // running: captures are ignored until m_quietMs have passed (discardPending)
     qint64 m_quietMs = 0;
-    bool inQuietPeriod();
     QList<Text> m_waiting;
     QList<ImageClip> m_waitingImages; // a few at most: pictures are big
     QList<SealedCopy> m_waitingSecrets; // sealed already: never held in clear

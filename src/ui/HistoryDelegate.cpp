@@ -219,7 +219,7 @@ void HistoryDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
 
     if (kind == Kind::GroupsRoot || kind == Kind::Group || kind == Kind::Favorites) {
         // Name, copy count, and the expand arrow at the end of the row.
-        const bool expandable = index.model()->rowCount(index) > 0;
+        const bool expandable = index.model()->hasChildren(index);
         const QRect arrow(content.right() - kArrowBox + 1, content.top(), kArrowBox, fm.height());
         if (expandable) {
             drawChevron(painter, arrow, option.state & QStyle::State_Open, kind == Kind::GroupsRoot ? text : dim);

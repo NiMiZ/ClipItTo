@@ -77,6 +77,8 @@ struct HistoryModel::Node {
     QByteArray thumbnail; // pictures: PNG, decoded when first painted (see ThumbnailRole)
     bool revealed = false; // a password copy whose text is in `preview` for now
     int count = 0;
+    int starred = 0; // groups: starred copies directly in it
+    bool unread = false; // groups: the copies are not in `children` yet
     int quickNumber = 0;
     Node* parent = nullptr;
     int row = 0;
@@ -138,12 +140,13 @@ std::unique_ptr<HistoryModel::Node> HistoryModel::makeEntryNode(const Entry& ent
 }
 
 void HistoryModel::setContent(std::vector<Section> sections, const std::vector<GroupData>& groupList,
-                              const std::vector<Entry>& groupedEntries, const std::vector<Entry>& favorites)
+                              const std::vector<Entry>& favorites, GroupReader readGroup)
 {
     clearRevealed(); // wipes revealed passwords; a refresh hides them again
     beginResetModel();
     m_quick.clear();
     m_root = std::make_unique<Node>();
+    m_readGroup = std::move(readGroup);
 
     if (!groupList.empty() || !favorites.empty()) {
         auto rootNode = std::make_unique<Node>();
@@ -172,17 +175,12 @@ void HistoryModel::setContent(std::vector<Section> sections, const std::vector<G
             node->kind = Kind::Group;
             node->label = groups::leaf(g.path);
             node->path = g.path;
-            byPath.insert(g.path, parent->add(std::move(node)));
-        }
-        // Copies after the sub-groups; counts roll up to every ancestor.
-        for (const Entry& e : groupedEntries) {
-            Node* group = byPath.value(e.group);
-            if (!group) {
-                continue;
-            }
-            group->add(makeEntryNode(e, group));
-            for (Node* n = group; n; n = n->parent) {
-                ++n->count;
+            node->starred = g.starredCount;
+            node->unread = g.clipCount > 0 && m_readGroup;
+            Node* group = parent->add(std::move(node));
+            byPath.insert(g.path, group);
+            for (Node* n = group; n; n = n->parent) { // counts roll up to every ancestor
+                n->count += g.clipCount;
             }
         }
     }
@@ -233,6 +231,38 @@ int HistoryModel::rowCount(const QModelIndex& parent) const
 int HistoryModel::columnCount(const QModelIndex&) const
 {
     return 1;
+}
+
+bool HistoryModel::hasChildren(const QModelIndex& parent) const
+{
+    return canFetchMore(parent) || rowCount(parent) > 0;
+}
+
+bool HistoryModel::canFetchMore(const QModelIndex& parent) const
+{
+    return nodeFor(parent)->unread;
+}
+
+void HistoryModel::fetchMore(const QModelIndex& parent)
+{
+    Node* group = nodeFor(parent);
+    if (!group->unread) {
+        return;
+    }
+    const auto entries = m_readGroup(group->path);
+    if (!entries) {
+        return; // opening the group again tries again
+    }
+    group->unread = false;
+    if (entries->empty()) {
+        return;
+    }
+    const int first = int(group->children.size()); // after the sub-groups
+    beginInsertRows(parent, first, first + int(entries->size()) - 1);
+    for (const Entry& e : *entries) {
+        group->add(makeEntryNode(e, group));
+    }
+    endInsertRows();
 }
 
 QVariant HistoryModel::data(const QModelIndex& index, int role) const
@@ -396,7 +426,7 @@ QString HistoryModel::pathAt(const QModelIndex& index) const
 bool HistoryModel::isExpandable(const QModelIndex& index) const
 {
     const Kind kind = kindAt(index);
-    return (kind == Kind::GroupsRoot || kind == Kind::Group || kind == Kind::Favorites) && rowCount(index) > 0;
+    return (kind == Kind::GroupsRoot || kind == Kind::Group || kind == Kind::Favorites) && hasChildren(index);
 }
 
 QModelIndex HistoryModel::groupsRoot() const
@@ -477,6 +507,23 @@ QModelIndex HistoryModel::firstEntry(StartFocus focus) const
     return firstEntry();
 }
 
+// Reads the groups that hold the next `wanted` starred copies, in the order they are shown.
+void HistoryModel::readStarredGroups(Node* node, int& wanted)
+{
+    for (std::size_t i = 0; i < node->children.size() && wanted > 0; ++i) {
+        Node* child = node->children[i].get();
+        if (child->kind == Kind::Favorites) {
+            wanted -= int(child->children.size());
+        } else if (child->kind == Kind::Group) {
+            readStarredGroups(child, wanted); // its sub-groups come before its own copies
+            if (child->starred > 0 && wanted > 0) {
+                fetchMore(indexFor(child));
+                wanted -= child->starred;
+            }
+        }
+    }
+}
+
 void HistoryModel::setQuickNumbers(int count, std::optional<QuickPasteFrom> from)
 {
     for (Node* n : m_quick) {
@@ -493,6 +540,8 @@ void HistoryModel::setQuickNumbers(int count, std::optional<QuickPasteFrom> from
     if (m_quickInTree) {
         const QModelIndex root = groupsRoot(); // Favorites first, then the groups, as listed
         if (root.isValid()) {
+            int wanted = count;
+            readStarredGroups(nodeFor(root), wanted);
             forEachEntryNode(nodeFor(root), [&](Node* n) {
                 if (n->entry.favorite) {
                     number(n);
@@ -526,7 +575,7 @@ QModelIndex HistoryModel::quickEntry(int number) const
     return number >= 1 && number <= int(m_quick.size()) ? indexFor(m_quick[std::size_t(number - 1)]) : QModelIndex();
 }
 
-QModelIndex HistoryModel::findEntry(qint64 id, const QString& groupPath) const
+QModelIndex HistoryModel::findEntry(qint64 id, const QString& groupPath)
 {
     if (groupPath.isEmpty()) {
         for (const auto& child : m_root->children) {
@@ -534,6 +583,8 @@ QModelIndex HistoryModel::findEntry(qint64 id, const QString& groupPath) const
                 return indexFor(child.get());
             }
         }
+    } else if (const QModelIndex group = findGroup(groupPath); group.isValid()) {
+        fetchMore(group);
     }
     // Depth-first through the group tree.
     std::vector<const Node*> stack;

@@ -267,6 +267,54 @@ private slots:
         QVERIFY(!b->svc.hasPassphrase());
     }
 
+    // A keyring that does not answer: "no passphrase is set" would be wrong, and asking again and again only queues up.
+    void aSilentKeyringIsNotTakenForNoPassphrase()
+    {
+        QTemporaryDir dir;
+        Pc first(dir.path(), QStringLiteral("A"));
+        QVERIFY(first.passphrase("shared passphrase").first.isEmpty());
+
+        Pc pc(dir.path(), QStringLiteral("B"));
+        pc.keys->stored = first.keys->stored;
+        pc.keys->isAvailable = false;
+        QString whileWaiting;
+        pc.keys->duringRead = [&] {
+            QVERIFY(!pc.svc.hasPassphrase()); // asked again while the first call still waits
+            whileWaiting = pc.svc.keyProblem();
+        };
+        QVERIFY(!pc.svc.hasPassphrase());
+        QCOMPARE(pc.keys->reads, 1);
+        QVERIFY(!whileWaiting.isEmpty());
+        QVERIFY(!pc.svc.keyProblem().isEmpty());
+        QVERIFY(!pc.svc.hasPassphrase());
+        QCOMPARE(pc.keys->reads, 1); // not asked again right away
+
+        pc.keys->duringRead = {};
+        pc.keys->isAvailable = true;
+        QVERIFY(pc.sync()); // Sync now asks at once
+        QCOMPARE(pc.keys->reads, 2);
+        QVERIFY(pc.svc.hasPassphrase());
+        QVERIFY(pc.svc.keyProblem().isEmpty());
+    }
+
+    // The passphrase is removed while the keyring is still being asked: the late answer must not bring the key back.
+    void aLateKeyringAnswerDoesNotUndoARemoval()
+    {
+        QTemporaryDir dir;
+        Pc first(dir.path(), QStringLiteral("A"));
+        QVERIFY(first.passphrase("shared passphrase").first.isEmpty());
+        Pc pc(dir.path(), QStringLiteral("B"));
+        pc.keys->stored = first.keys->stored;
+        const QByteArray late = *first.keys->stored;
+        pc.keys->duringRead = [&] {
+            pc.svc.removePassphrase();
+            pc.keys->stored = late; // what the keyring had when it was asked
+        };
+        QVERIFY(!pc.svc.hasPassphrase());
+        QVERIFY(!pc.svc.hasPassphrase());
+        QCOMPARE(pc.keys->reads, 1);
+    }
+
     void aRunOnALargeHistoryDoesNotStallTheGui()
     {
         QTemporaryDir dir;

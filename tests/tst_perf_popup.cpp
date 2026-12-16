@@ -14,6 +14,7 @@
 #include "SearchController.h"
 #include "StallWatchdog.h"
 #include "TestDb.h"
+#include "db/Migrator.h"
 
 #include <QElapsedTimer>
 #include <QHelpEvent>
@@ -106,6 +107,66 @@ private slots:
         popup.refresh();
         QTest::qWait(50);
         QVERIFY_NO_STALL(wd, "popup open, 3k grouped copies");
+    }
+
+    // Long texts: what is slow grows with the size of the copies, not with their number (1.4.1). A file database, encrypted
+    // where it can be, as the app has it: an in-memory one hides the cost of reading and writing pages.
+    void longTexts()
+    {
+        QTemporaryDir dir;
+        clipitto::db::Db db(dir.filePath(QStringLiteral("long.db")));
+        clipitto::db::configureConnection(db);
+        clipitto::db::migrate(db);
+        if (clipitto::db::encryptionSupported()) {
+            db.rekey(QByteArray(32, 'k'));
+        }
+        clipitto::db::Repository repo(db);
+        const auto longText = [](int i, int size) {
+            QString text;
+            text.reserve(size + 400);
+            for (int line = 0; text.size() < size; ++line) {
+                text += perf::sampleText(i * 100000 + line) + QLatin1Char('\n');
+            }
+            return text;
+        };
+        const auto timed = [](const char* name, const std::function<void()>& work) {
+            QElapsedTimer t;
+            t.start();
+            work();
+            const qint64 ms = t.elapsed();
+            perf::note(name, QString::number(ms));
+            return ms;
+        };
+        {
+            clipitto::db::Transaction tx(db);
+            for (int i = 0; i < 400; ++i) { // 40 MB in groups nobody opened
+                repo.setGroup(repo.ingest(longText(i, 100'000)).id, QStringLiteral("G%1").arg(i % 5));
+            }
+            repo.ingest(QStringLiteral("zebra qx")); // older than the rest of the history
+            for (int i = 400; i < 800; ++i) {
+                repo.ingest(longText(i, 100'000));
+            }
+            tx.commit();
+        }
+        const QString megabyte = longText(900, 1'000'000);
+        timed("copy a new 1 MB text (ms)", [&] { repo.ingest(megabyte); });
+        const qint64 again = timed("copy the same 1 MB text again (ms)", [&] { repo.ingest(megabyte); });
+        const qint64 mixed = timed("search 'zebra qx' in 80 MB (ms)", [&] { QCOMPARE(repo.search(QStringLiteral("zebra qx"), 100).size(), size_t(1)); });
+        timed("search 'docker gi' in 80 MB (ms)", [&] { QCOMPARE(repo.search(QStringLiteral("docker gi"), 100).size(), size_t(100)); });
+        timed("search 'docker' in 80 MB (ms)", [&] { QCOMPARE(repo.search(QStringLiteral("docker"), 100).size(), size_t(100)); });
+        timed("search 'qx' in 80 MB (ms)", [&] { QCOMPARE(repo.search(QStringLiteral("qx"), 100).size(), size_t(1)); });
+        timed("search 'gi' in 80 MB (ms)", [&] { QCOMPARE(repo.search(QStringLiteral("gi"), 100).size(), size_t(100)); });
+
+        const Config cfg = quietConfig();
+        PopupWindow popup(repo, cfg);
+        const qint64 open = timed("open the popup, 40 MB in closed groups (ms)", [&] { popup.showPopup(); });
+        popup.hidePopup();
+        timed("open it again (ms)", [&] { popup.showPopup(); });
+        timed("only its Recent copies, read (ms)", [&] { repo.recentUnpinned(cfg.recentCount); });
+        timed("only its groups, read (ms)", [&] { QCOMPARE(repo.groupTree().size(), size_t(5)); repo.favorites(); });
+        QVERIFY2(again < StallWatchdog::scaled(50), "copying the same text again indexes it again");
+        QVERIFY2(mixed < StallWatchdog::scaled(50), "one short word makes the search read the whole history");
+        QVERIFY2(open < StallWatchdog::scaled(75), "opening the popup reads the copies in closed groups");
     }
 
     void reopenFiftyTimes()

@@ -2,6 +2,9 @@
 
 #include <QTest>
 
+#include <algorithm>
+#include <iterator>
+
 using clipitto::Entry;
 using clipitto::ui::HistoryModel;
 
@@ -17,6 +20,16 @@ Entry entry(qint64 id, const QString& content, const QString& note = {})
 }
 
 } // namespace
+
+// The copies of a group, as the database gives them.
+static HistoryModel::GroupReader reader(std::vector<Entry> all)
+{
+    return [all = std::move(all)](const QString& path) -> std::optional<std::vector<Entry>> {
+        std::vector<Entry> in;
+        std::copy_if(all.begin(), all.end(), std::back_inserter(in), [&path](const Entry& e) { return e.group == path; });
+        return in;
+    };
+}
 
 class TestHistoryModel : public QObject {
     Q_OBJECT
@@ -116,7 +129,7 @@ private slots:
         HistoryModel m;
         m.setContent({{QStringLiteral("Pinned"), {pin1, pin2}},
                       {QStringLiteral("Recent"), {entry(3, QStringLiteral("a")), entry(4, QStringLiteral("b")), favorite}}},
-                     {{QStringLiteral("Work"), 2}}, {starredInGroup, inGroup}, {favorite});
+                     {{QStringLiteral("Work"), 2, 1}}, {favorite}, reader({starredInGroup, inGroup}));
         QVERIFY(ids(m).isEmpty());
         QVERIFY(!m.findEntry(3).data(HistoryModel::QuickColumnRole).toBool());
 
@@ -130,6 +143,10 @@ private slots:
         QCOMPARE(m.findEntry(7).data(HistoryModel::QuickNumberRole).toInt(), 0);
         m.setQuickNumbers(9, QuickPasteFrom::Pinned);
         QCOMPARE(ids(m), (QList<qint64>{1, 2}));
+        QVERIFY(m.canFetchMore(m.findGroup(QStringLiteral("Work"))));
+        m.setQuickNumbers(1, QuickPasteFrom::Starred);
+        QCOMPARE(ids(m), QList<qint64>{7});
+        QVERIFY(m.canFetchMore(m.findGroup(QStringLiteral("Work")))); // Favorites had enough: the group was not read
         m.setQuickNumbers(9, QuickPasteFrom::Starred);
         QCOMPARE(ids(m), (QList<qint64>{7, 6})); // Favorites, then the groups
         QVERIFY(!m.findEntry(3).data(HistoryModel::QuickColumnRole).toBool());
@@ -155,7 +172,7 @@ private slots:
         HistoryModel m;
         m.setContent({{QString(), {entry(3, QStringLiteral("c"))}}},
                      {{QStringLiteral("Home"), 0}, {QStringLiteral("Work"), 1}, {QStringLiteral("Work/Servers"), 1}},
-                     {a, b});
+                     {}, reader({a, b}));
 
         const QModelIndex root = m.groupsRoot();
         QCOMPARE(root.row(), 0);
@@ -170,9 +187,22 @@ private slots:
         QCOMPARE(m.pathAt(home), QStringLiteral("Home"));
 
         const QModelIndex work = m.findGroup(QStringLiteral("Work"));
+        // Its copies are read when it is opened, after its sub-groups; the counts are there before that.
+        QCOMPARE(work.data(HistoryModel::CountRole).toInt(), 2);
+        QCOMPARE(m.rowCount(work), 1);
+        QVERIFY(m.isExpandable(work) && m.canFetchMore(work));
+        QVERIFY(!m.findEntry(2).isValid());
+        m.fetchMore(work);
+        QVERIFY(!m.canFetchMore(work));
+        QCOMPARE(m.rowCount(work), 2);
+        QCOMPARE(m.findEntry(2), m.index(1, 0, work));
+        m.fetchMore(work); // once only
         QCOMPARE(m.rowCount(work), 2);
         QCOMPARE(m.findGroup(QStringLiteral("Work/Servers")).parent(), work);
-        const QModelIndex inServers = m.findEntry(1);
+        const QModelIndex servers = m.findGroup(QStringLiteral("Work/Servers"));
+        QVERIFY(m.isExpandable(servers)); // nothing in it yet, but it has a copy
+        const QModelIndex inServers = m.findEntry(1, QStringLiteral("Work/Servers")); // looking in a group reads it
+        QVERIFY(inServers.isValid());
         QCOMPARE(inServers.parent(), m.findGroup(QStringLiteral("Work/Servers")));
         QCOMPARE(m.pathAt(inServers), QStringLiteral("Work/Servers"));
         QVERIFY(!m.findGroup(QStringLiteral("Work/Nope")).isValid());

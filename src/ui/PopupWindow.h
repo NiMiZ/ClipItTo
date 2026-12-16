@@ -85,7 +85,7 @@ public:
     void setBusy(const QString& message);
     // A warning over the popup (kept open meanwhile). Uses the notify hook (tests replace it).
     void showMessage(const QString& message);
-    bool isBusy() const { return !m_busyMessage.isEmpty(); }
+    bool isBusy() const { return !m_busyMessage.isEmpty() || !m_workingMessage.isEmpty(); }
     // A dialog or menu of the popup's is open (e.g. a translation shown, waiting for Paste or Close).
     bool hasOpenDialog() const { return m_modalDepth > 0; }
 
@@ -320,6 +320,7 @@ private:
     void editGroup(qint64 id);
     void editNote(qint64 id);
     void remove(const QModelIndex& index, bool focusList = true);
+    void deleteCopy(const Entry& copy, bool fromTheList);
     void newGroup(const QString& parentPath);
     void renameGroup(const QString& path);
     void renameIndex(const QModelIndex& index); // F2
@@ -405,7 +406,12 @@ private:
     QuickPasteFrom m_quickPasteFrom = QuickPasteFrom::Latest;
     bool m_openQuickGroups = false; // the popup just opened: open the groups whose copies have a number
     std::optional<QPoint> m_lastPosition; // where it last closed
+    // The same notice for the popup's own work (reading or translating a text). Kept apart from setBusy(): its late end
+    // must not open the list again while the history is being converted.
+    void setWorking(const QString& message);
+    void applyBusy();
     QString m_busyMessage;
+    QString m_workingMessage;
     static constexpr int kLeftBehindMs = 500;
     static constexpr int kReopenMs = 150;
     std::function<bool(bool dialog)> m_bringForward;

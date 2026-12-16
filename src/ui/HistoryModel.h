@@ -5,6 +5,7 @@
 
 #include <QAbstractItemModel>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -76,8 +77,11 @@ public:
 
     struct GroupData {
         QString path;
-        int clipCount = 0; // direct copies (informational; recomputed from the entries)
+        int clipCount = 0; // direct copies
+        int starredCount = 0; // of those
     };
+    // Reads the copies directly in a group: starred, then newest first. nullopt: they could not be read.
+    using GroupReader = std::function<std::optional<std::vector<Entry>>(const QString& path)>;
 
     explicit HistoryModel(QObject* parent = nullptr);
     ~HistoryModel() override;
@@ -87,13 +91,18 @@ public:
     int previewLineCount() const { return m_previewLines; }
 
     // Replaces everything. With no groups and no favorites there is no Groups row.
+    // A group's copies are read only when they are needed (the group is opened, a copy in it is looked for): most
+    // groups stay closed, and their copies can be many and long.
     void setContent(std::vector<Section> sections, const std::vector<GroupData>& groups = {},
-                    const std::vector<Entry>& groupedEntries = {}, const std::vector<Entry>& favorites = {});
+                    const std::vector<Entry>& favorites = {}, GroupReader readGroup = {});
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;
     int rowCount(const QModelIndex& parent = {}) const override;
     int columnCount(const QModelIndex& parent = {}) const override;
+    bool hasChildren(const QModelIndex& parent = {}) const override;
+    bool canFetchMore(const QModelIndex& parent) const override; // a group whose copies were not read yet
+    void fetchMore(const QModelIndex& parent) override; // the tree view calls it when it opens the group
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
     Qt::ItemFlags flags(const QModelIndex& index) const override;
 
@@ -118,8 +127,9 @@ public:
     void clearRevealed();
     bool hasRevealed() const { return m_revealedCount > 0; }
 
-    // A copy by id: in the sections first, else in the group tree (inside `path` if given).
-    QModelIndex findEntry(qint64 id, const QString& groupPath = {}) const;
+    // A copy by id: in the sections first, else in Favorites and the groups read so far. With `groupPath`: in that
+    // group only, which is read for it.
+    QModelIndex findEntry(qint64 id, const QString& groupPath = {});
 
 private:
     struct Node;
@@ -129,8 +139,10 @@ private:
 
     template <typename F>
     void forEachEntryNode(Node* node, const F& visit);
+    void readStarredGroups(Node* node, int& wanted);
 
     std::unique_ptr<Node> m_root;
+    GroupReader m_readGroup;
     std::vector<Node*> m_quick; // the numbered copies, number 1 first
     bool m_quickInTree = false; // they are in the group tree (starred), not in the sections
     int m_previewLines = 1;

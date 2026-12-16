@@ -91,6 +91,7 @@ struct SyncSupport {
     bool available = false; // a system keyring can hold the key
     QString reason; // why not, when unavailable
     std::function<bool()> hasPassphrase; // a key is stored
+    std::function<QString()> keyProblem; // why the keyring could not say whether one is; empty when it could
     // Joins the folder's group with this passphrase (the files already in the folder must open with it), or with
     // `startNew` makes a new group with a new salt (the other PCs then need the same passphrase). Slow: off the GUI
     // thread. `done` gets an error text, empty when it worked, and whether the folder has files that this passphrase

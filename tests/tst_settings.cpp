@@ -232,6 +232,24 @@ private slots:
         QVERIFY(asked >= 1);
     }
 
+    // A keyring that did not answer is said as it is, not as "no passphrase is set".
+    void aKeyringThatDoesNotAnswerIsNotCalledNotSet()
+    {
+        TestDb t;
+        QString problem = QStringLiteral("it did not answer");
+        clipitto::ui::SyncSupport support;
+        support.available = true;
+        support.hasPassphrase = [] { return false; };
+        support.keyProblem = [&] { return problem; };
+        Config on;
+        on.syncEnabled = true;
+        SettingsDialog d(on, *t.repo, {}, {}, nullptr, {}, {}, {}, support);
+        QVERIFY(d.syncPassphraseLabel()->text().contains(problem));
+        problem.clear();
+        d.syncFolderEdit()->setText(QStringLiteral("/somewhere")); // looks again
+        QCOMPARE(d.syncPassphraseLabel()->text(), QStringLiteral("Not set"));
+    }
+
     // The sidebar lists the pages; General is split into three by topic, and the old tab bar is hidden.
     void sidebarListsThePagesAndFollowsThem()
     {
@@ -843,7 +861,7 @@ private slots:
         d.forgetLearnedButton()->click();
         QVERIFY(t.repo->autoExamples().empty());
         QCOMPARE(examplesOf(QStringLiteral("Docs")), QString());
-        QCOMPARE(t.repo->groupedEntries().size(), size_t(2)); // the copies stay in their group
+        QCOMPARE(t.repo->allEntries().size(), size_t(2)); // the copies stay in their group
     }
 
     void managesGroups()

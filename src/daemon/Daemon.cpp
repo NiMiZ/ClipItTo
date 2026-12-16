@@ -195,12 +195,34 @@ void Daemon::clearPastedPassword()
     }
 }
 
+void Daemon::decodePicture(IncomingPicture picture)
+{
+    if (m_decodingPicture) {
+        m_waitingPicture = std::move(picture);
+        return;
+    }
+    m_decodingPicture = true;
+    capture::encodeImageDataAsync(picture.data, picture.mimeType, m_config.maxImageBytes, this,
+                                  [this, mimeTypes = picture.mimeTypes, copiedAt = picture.copiedAt,
+                                   epoch = m_panicEpoch](std::optional<ImageClip> clip) {
+        m_decodingPicture = false;
+        if (clip && m_pipeline && epoch == m_panicEpoch) { // not if a panic came while it was decoded
+            clip->copiedAt = copiedAt;
+            m_pipeline->processImage(*clip, mimeTypes);
+        }
+        if (m_waitingPicture) {
+            decodePicture(*std::exchange(m_waitingPicture, std::nullopt));
+        }
+    });
+}
+
 // The panic key. Order matters: the passwords are locked first (their keys leave memory), then the clipboard is emptied
 // (so nothing the capture sees afterwards is the old content), then the history is wiped. Each step is tried even when
 // an earlier one failed. Only flags and a count are logged, never contents.
 Daemon::PanicResult Daemon::panic()
 {
     PanicResult result;
+    m_waitingPicture.reset();
     stopPhone(phone::PhoneServer::StopReason::Panic, /*closeWindow=*/true); // nothing listens, and what it showed is gone
     ++m_panicEpoch; // answers still on their way (a translation, a text read from a picture, a decoded picture) are dropped
     cancelTranslateSelection(); // a Translate selection waiting to copy copies nothing
@@ -395,25 +417,14 @@ Daemon::StartResult Daemon::start(QString* error)
     // A picture from a capture helper (the GNOME extension), decoded off the GUI thread.
     connect(m_control, &ControlChannel::ingestImageRequested, this,
             [this](const QByteArray& data, const QString& mimeType, const QStringList& mimeTypes) {
-                // One at a time and within the size limit: a flood of calls can't pile up
-                // decodes in memory. (Who may call is checked by the D-Bus channel.)
-                // Marked secrets are refused before anything is decoded.
+                // Within the size limit, and marked secrets are refused before anything is decoded.
+                // (Who may call is checked by the D-Bus channel.)
                 if (!m_pipeline || m_pipeline->maxImages() == 0 || data.size() > m_config.maxImageBytes
-                    || m_decodingImage || !capture::isSupportedImageType(mimeType)
-                    || ClipFilter::isSensitive(mimeTypes)) {
+                    || !capture::isSupportedImageType(mimeType) || ClipFilter::isSensitive(mimeTypes)
+                    || m_pipeline->inQuietPeriod()) { // copied before a panic: decoding may outlast the quiet period
                     return;
                 }
-                m_decodingImage = true;
-                const QDateTime copiedAt = QDateTime::currentDateTimeUtc();
-                const quint64 epoch = m_panicEpoch;
-                capture::encodeImageDataAsync(data, mimeType, m_config.maxImageBytes, this,
-                                              [this, mimeTypes, copiedAt, epoch](std::optional<ImageClip> clip) {
-                    m_decodingImage = false;
-                    if (clip && m_pipeline && epoch == m_panicEpoch) { // not if a panic came while it was decoded
-                        clip->copiedAt = copiedAt;
-                        m_pipeline->processImage(*clip, mimeTypes);
-                    }
-                });
+                decodePicture({data, mimeType, mimeTypes, QDateTime::currentDateTimeUtc()});
             });
     startCapture();
 
@@ -1201,6 +1212,7 @@ void Daemon::openSettings()
         SyncService* service = m_sync.get();
         syncing.checking = true;
         syncing.hasPassphrase = [service] { return service->hasPassphrase(); };
+        syncing.keyProblem = [service] { return service->keyProblem(); };
         syncing.setPassphrase = [service](const QString& folder, QByteArray passphrase, bool startNew,
                                           std::function<void(QString, bool)> done) {
             service->setPassphrase(folder, std::move(passphrase), startNew, std::move(done));

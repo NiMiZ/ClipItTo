@@ -741,13 +741,24 @@ void PopupWindow::togglePopup(const QString& activationToken)
 void PopupWindow::setBusy(const QString& message)
 {
     m_busyMessage = message;
+    applyBusy();
+}
+
+void PopupWindow::setWorking(const QString& message)
+{
+    m_workingMessage = message;
+    applyBusy();
+}
+
+void PopupWindow::applyBusy()
+{
     endSimilar(false);
     m_controller->setSuspended(isBusy()); // also drops a search still waiting for its delay
     m_search->setEnabled(!isBusy());
     m_view->setEnabled(!isBusy());
     if (isBusy()) {
         m_model->setContent({});
-        m_view->setEmptyText(message);
+        m_view->setEmptyText(m_busyMessage.isEmpty() ? m_workingMessage : m_busyMessage);
     } else {
         m_controller->refresh();
         if (isVisible()) {
@@ -805,11 +816,12 @@ void PopupWindow::panicReset(bool hide, bool keepBusy)
     if (hide) {
         hidePopup();
     }
+    m_workingMessage.clear(); // a "Translating…" that will never be answered
     if (keepBusy && isBusy()) {
         m_model->setContent({}); // the old rows leave memory now; the list is read when the conversion is over
         return; // the file belongs to the conversion; the list is read when it is over
     }
-    m_busyMessage.clear(); // a "Translating…" that will never be answered
+    m_busyMessage.clear();
     m_controller->setSuspended(false);
     m_search->setEnabled(true);
     m_view->setEnabled(true);
@@ -1778,9 +1790,6 @@ void PopupWindow::remove(const QModelIndex& index, bool focusList)
     }
     endUndo();
     const qint64 id = e->id;
-    if (e->image) {
-        QPixmapCache::remove(QStringLiteral("clipitto-thumb-") + e->contentHash); // see HistoryModel
-    }
     // Keep the cursor in place: select the copy that slides into this row.
     std::optional<Selection> next;
     for (QModelIndex i = m_view->indexBelow(index); i.isValid(); i = m_view->indexBelow(i)) {
@@ -1797,19 +1806,26 @@ void PopupWindow::remove(const QModelIndex& index, bool focusList)
             }
         }
     }
+    deleteCopy(*e, !index.parent().isValid());
+    refreshSelecting(next, focusList);
+}
+
+// Delete on a starred or grouped copy in the Recent list only takes it off Recent: it stays in its group. Anywhere
+// else (a group, Pinned, or an unfiled copy) it deletes.
+void PopupWindow::deleteCopy(const Entry& copy, bool fromTheList)
+{
+    if (copy.image) {
+        QPixmapCache::remove(QStringLiteral("clipitto-thumb-") + copy.contentHash); // see HistoryModel
+    }
     try {
-        // Delete on a starred or grouped copy in the Recent list only takes it off Recent: it
-        // stays in its group. Anywhere else (a group, Pinned, or an unfiled copy) it deletes.
-        const bool inRecentList = !index.parent().isValid() && !e->pinned() && (e->favorite || !e->group.isEmpty());
-        if (inRecentList) {
-            m_repo.takeOffRecent(id);
+        if (fromTheList && !copy.pinned() && (copy.favorite || !copy.group.isEmpty())) {
+            m_repo.takeOffRecent(copy.id);
         } else {
-            m_repo.remove(id);
+            m_repo.remove(copy.id);
         }
     } catch (const db::DbError& err) {
         qCWarning(lcPopup) << "delete failed:" << err.what();
     }
-    refreshSelecting(next, focusList);
 }
 
 void PopupWindow::newGroup(const QString& parentPath)
@@ -1975,6 +1991,15 @@ void PopupWindow::onResultsUpdated()
             if (!target.isValid()) {
                 target = m_model->findEntry(m_restore->id);
             }
+            if (!target.isValid()) { // not in the list: in a group that is closed?
+                try {
+                    if (const auto e = m_repo.get(m_restore->id); e && !e->group.isEmpty()) {
+                        target = m_model->findEntry(e->id, e->group);
+                    }
+                } catch (const db::DbError& err) {
+                    qCWarning(lcPopup) << "reading the selected copy failed:" << err.what();
+                }
+            }
             break;
         case Kind::Group:
         case Kind::GroupsRoot:
@@ -2096,9 +2121,26 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent)
         }
     }
     menu->addSeparator();
-    menu->addAction(tr("Delete"), this, [this, id] {
+    // The list may be read again while the menu is open (a new copy, a sync): then the copy is found by its id, and a
+    // filed one that was in the Recent list is still only taken off it.
+    const QModelIndex shown = m_model->findEntry(id);
+    menu->addAction(tr("Delete"), this, [this, id, wasListed = shown.isValid() && !shown.parent().isValid()] {
         const QModelIndex index = m_model->findEntry(id);
-        remove(index.isValid() ? index : m_view->currentIndex());
+        if (index.isValid() && !(wasListed && index.parent().isValid())) {
+            remove(index);
+            return;
+        }
+        std::optional<Entry> copy;
+        try {
+            copy = m_repo.get(id);
+        } catch (const db::DbError& err) {
+            qCWarning(lcPopup) << "reading a copy to delete failed:" << err.what();
+        }
+        if (copy) {
+            endUndo();
+            deleteCopy(*copy, wasListed);
+            refreshSelecting(selectionOf(m_view->currentIndex()));
+        }
     });
     return menu;
 }
@@ -2388,13 +2430,13 @@ void PopupWindow::previewTranslation()
             showQuiet(m_textFromPictureReason.isEmpty() ? tr("Text recognition is not available here.") : m_textFromPictureReason);
             return;
         }
-        const qint64 id = entry->id; // setBusy() refreshes the list, which frees `entry`
-        setBusy(tr("Reading the text in the picture…"));
+        const qint64 id = entry->id; // setWorking() refreshes the list, which frees `entry`
+        setWorking(tr("Reading the text in the picture…"));
         m_textFromPicture(id, [this, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
             if (!self) {
                 return;
             }
-            setBusy(QString());
+            setWorking(QString());
             if (!error.isEmpty()) {
                 showMessage(error);
             } else if (text.trimmed().isEmpty()) {
@@ -2437,12 +2479,12 @@ void PopupWindow::showTranslationOf(QString text)
                       : tr("No installed language pack translates from the language of this text."));
         return;
     }
-    setBusy(tr("Translating…"));
+    setWorking(tr("Translating…"));
     translateWithTimeout(packs.first().id, text, [this, self = QPointer<PopupWindow>(this)](const QString& out, const QString& error) {
         if (!self) {
             return;
         }
-        setBusy(QString());
+        setWorking(QString());
         if (!error.isEmpty()) {
             showMessage(error); // a real problem: the warning box
         } else if (out.trimmed().isEmpty()) {
@@ -2495,12 +2537,12 @@ void PopupWindow::translateAndPaste(const QString& packId, const QString& text)
     if (!m_translation.translate) {
         return;
     }
-    setBusy(tr("Translating…"));
+    setWorking(tr("Translating…"));
     translateWithTimeout(packId, text, [this, self = QPointer<PopupWindow>(this)](const QString& out, const QString& error) {
         if (!self) {
             return;
         }
-        setBusy(QString());
+        setWorking(QString());
         if (!error.isEmpty()) {
             showMessage(error);
         } else if (out.trimmed().isEmpty()) {
@@ -2518,13 +2560,13 @@ void PopupWindow::translatePictureAndPaste(qint64 id, const QString& packId)
     if (!m_textFromPicture || !m_textFromPictureAvailable || !m_translation.translate) {
         return;
     }
-    setBusy(tr("Reading and translating the text in the picture…"));
+    setWorking(tr("Reading and translating the text in the picture…"));
     m_textFromPicture(id, [this, packId, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
         if (!self) {
             return;
         }
         if (!error.isEmpty() || text.trimmed().isEmpty()) {
-            setBusy(QString());
+            setWorking(QString());
             if (error.isEmpty()) {
                 showQuiet(tr("No text found in the picture."));
             } else {
@@ -2533,7 +2575,7 @@ void PopupWindow::translatePictureAndPaste(qint64 id, const QString& packId)
             return;
         }
         if (m_translation.fits && !m_translation.fits(packId, text)) {
-            setBusy(QString());
+            setWorking(QString());
             showQuiet(tr("The text in the picture does not look like the language this pack translates from."));
             return;
         }
@@ -2541,7 +2583,7 @@ void PopupWindow::translatePictureAndPaste(qint64 id, const QString& packId)
             if (!self) {
                 return;
             }
-            setBusy(QString());
+            setWorking(QString());
             if (!err.isEmpty()) {
                 showMessage(err);
             } else if (out.trimmed().isEmpty()) {
@@ -2633,12 +2675,12 @@ void PopupWindow::pasteTextFromPicture(qint64 id, std::optional<texttransform::K
     if (!m_textFromPicture || !m_textFromPictureAvailable) {
         return;
     }
-    setBusy(tr("Reading the text in the picture…")); // not a message box: that would wait for a click
+    setWorking(tr("Reading the text in the picture…")); // not a message box: that would wait for a click
     m_textFromPicture(id, [this, kind, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
         if (!self) {
             return;
         }
-        setBusy(QString());
+        setWorking(QString());
         if (!error.isEmpty()) {
             showMessage(error);
         } else if (text.trimmed().isEmpty()) {

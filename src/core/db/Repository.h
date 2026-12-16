@@ -30,6 +30,7 @@ public:
     struct GroupInfo {
         QString path; // "Work/Servers"
         int clipCount = 0; // clips directly in this group (not in its sub-groups)
+        int starredCount = 0; // of those
     };
 
     struct IngestResult {
@@ -49,7 +50,7 @@ public:
     enum class Change { Done, FavoritesFull, GroupStarsFull, PinsFull };
 
     enum class SearchMode {
-        Auto, // FTS5 trigram when every token has >= 3 characters, LIKE otherwise
+        Auto, // FTS5 trigram for the tokens of >= 3 characters, LIKE for shorter ones
         ForceLike, // for tests: always use the LIKE path
     };
 
@@ -228,7 +229,7 @@ public:
     // (moveGroup), then by name.
     QStringList groups();
     std::vector<GroupInfo> groupTree(); // same order, with direct clip counts
-    std::vector<Entry> groupedEntries(); // all clips that are in a group; starred, then newest first
+    std::vector<Entry> groupEntries(const QString& path); // directly in this group; starred, then newest first
     // Moves a group among its siblings (-1 = up one place). False at either end.
     bool moveGroup(const QString& path, int delta);
     QString createGroup(const QString& path); // creates it and its parents; returns the normalized path
@@ -349,7 +350,7 @@ public:
             return skippedPasswords + skippedPictures + skippedOnce + skippedTooLarge + skippedOverLimit;
         }
     };
-    // A new snapshot from these copies in this order (a group's: groupedEntries order). Nothing is created when nothing
+    // A new snapshot from these copies in this order (a group's: starred, then newest first). Nothing is created when nothing
     // can be saved (status Nothing, with the counts of what was skipped).
     SnapshotResult createSnapshot(const QString& name, const std::vector<qint64>& ids);
     // From a group and its sub-groups.
@@ -408,11 +409,13 @@ private:
     void scrub(); // after removing text: search index merged, WAL folded in
     void loadImageDetails(Entry& entry);
     std::vector<Entry> searchLike(const QStringList& tokens, int limit);
+    std::vector<Entry> searchIndexed(const QStringList& longTokens, const QStringList& shortTokens, int limit);
     std::vector<Entry> searchPictureText(const QStringList& tokens, int limit);
     static std::vector<Entry> mergeNewest(std::vector<Entry> a, std::vector<Entry> b, int limit);
     std::vector<Entry> searchFiltered(const SearchFilter& filter, int limit);
     static void filterWhere(const SearchFilter& filter, QStringList& where, QStringList& binds);
     Stmt& likeStatement(int tokenCount);
+    Stmt& indexedStatement(int shortCount);
     int starsIn(const QString& group); // "" = Favorites (starred, no group)
     Change roomForStar(const QString& group);
     void learn(const QString& group, const QString& text, int delta); // delta < 0 unlearns
@@ -437,7 +440,6 @@ private:
     std::unique_ptr<Stmt> m_recentUnsaved;
     std::unique_ptr<Stmt> m_recentUnpinned;
     std::unique_ptr<Stmt> m_pinned;
-    std::unique_ptr<Stmt> m_searchFts;
     std::unique_ptr<Stmt> m_get;
     std::unique_ptr<Stmt> m_touch;
     std::unique_ptr<Stmt> m_setFavorite;
@@ -448,6 +450,7 @@ private:
     std::unique_ptr<Stmt> m_count;
     std::unique_ptr<Stmt> m_countUnsaved;
     std::unordered_map<int, std::unique_ptr<Stmt>> m_likeByTokenCount;
+    std::unordered_map<int, std::unique_ptr<Stmt>> m_indexedByShortCount;
 };
 
 } // namespace clipitto::db
