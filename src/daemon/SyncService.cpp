@@ -20,6 +20,7 @@ namespace {
 
 constexpr int kMaxBackoffMs = 15 * 60 * 1000;
 constexpr int kFirstBackoffMs = 60 * 1000;
+constexpr int kKeyRetryMs = 60 * 1000; // the keyring did not answer: how long until it is asked again
 
 QString stampOf(const QDateTime& time)
 {
@@ -171,21 +172,35 @@ void SyncService::availableAsync(std::function<void(bool ok, const QString& why)
 
 bool SyncService::loadKey()
 {
-    if (!m_keyLoaded) {
+    if (m_keyLoaded) {
+        return m_key.isValid();
+    }
+    if (!m_keys) {
         m_keyLoaded = true;
-        m_keyProblem.clear();
-        if (!m_keys) {
-            m_keyProblem = tr("no system keyring is available");
-        } else {
-            QString error;
-            const auto bytes = m_keys->read(&error);
-            if (bytes) {
-                m_key = sync::Key::parse(*bytes);
-            } else if (!error.isEmpty()) {
-                m_keyProblem = error;
-                m_keyLoaded = false; // the keyring may answer later
-            }
+        m_keyProblem = tr("no system keyring is available");
+        return false;
+    }
+    if (m_readingKey || !m_keyRetry.hasExpired()) {
+        return false; // m_keyProblem says why
+    }
+    // Events run while the keyring is asked (it may take seconds), so this can be entered again meanwhile.
+    m_readingKey = true;
+    m_keyProblem = tr("the system keyring has not answered yet");
+    QString error;
+    auto bytes = m_keys->read(&error);
+    m_readingKey = false;
+    if (!m_keyLoaded) { // else the passphrase was set or removed meanwhile: that is newer than this answer
+        if (bytes) {
+            m_key = sync::Key::parse(*bytes);
         }
+        m_keyProblem = bytes ? QString() : error;
+        m_keyLoaded = m_keyProblem.isEmpty();
+        if (!m_keyLoaded) { // it may answer later; asking again at once would only queue up behind this call
+            m_keyRetry.setRemainingTime(kKeyRetryMs);
+        }
+    }
+    if (bytes) {
+        PasswordVault::wipe(*bytes);
     }
     return m_key.isValid();
 }
@@ -273,6 +288,7 @@ void SyncService::removePassphrase()
     m_key.wipe();
     m_key = {};
     m_keyLoaded = true;
+    m_keyProblem.clear();
     m_known.clear();
     m_devices.clear();
     m_lastProblem.clear();
@@ -298,20 +314,29 @@ void SyncService::run(bool manual)
     }
     if (manual) {
         m_backoffMs = 0;
+        m_keyRetry = QDeadlineTimer();
         updatePoll();
     }
     if (m_running) {
         m_again = true;
         return;
     }
-    if (blocked()) {
-        scheduleRun(5000); // the history is being converted
+    if (blocked() || m_readingKey) {
+        scheduleRun(5000); // the history is being converted, or the keyring is being asked for the key
         return;
     }
     if (!loadKey()) {
         m_lastProblem = m_keyProblem.isEmpty() ? tr("No sync passphrase is set on this PC.")
                                                : tr("The sync key could not be read: %1").arg(m_keyProblem);
         emit finished();
+        return;
+    }
+    if (!m_config.syncEnabled || blocked()) { // changed while the keyring was asked
+        if (m_config.syncEnabled) {
+            scheduleRun(5000);
+        } else {
+            emit finished();
+        }
         return;
     }
     const QString folder = m_config.syncFolder.trimmed();

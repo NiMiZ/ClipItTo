@@ -1158,6 +1158,33 @@ private slots:
         QCOMPARE(d.repository()->recentUnpinned(10).front().content, QStringLiteral("try0"));
     }
 
+    // GNOME: pictures copied while an earlier one is still being decoded. The newest waits its turn; it used to be lost.
+    void aPictureCopiedWhileAnotherIsDecodedIsKept()
+    {
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        const auto copy = [&d](int width) {
+            QImage picture(width, 50, QImage::Format_RGB32);
+            picture.fill(QColor(200, 40, 40));
+            QByteArray png;
+            QBuffer buffer(&png);
+            buffer.open(QIODevice::WriteOnly);
+            picture.save(&buffer, "PNG");
+            emit d.control()->ingestImageRequested(png, QStringLiteral("image/png"), {QStringLiteral("image/png")});
+        };
+        copy(100);
+        copy(200); // the first is still being decoded: its answer comes through the event loop
+        QTRY_COMPARE(d.repository()->countImages(), 2);
+        QCOMPARE(d.repository()->recent(1, false).front().imageWidth, 200); // the newer one on top
+
+        // A panic forgets the waiting one too.
+        copy(300);
+        copy(400);
+        d.panic();
+        QTest::qWait(500);
+        QCOMPARE(d.repository()->countImages(), 0);
+    }
+
     void picturesAreStoredAndPastedBack()
     {
         Daemon d(options(), std::make_unique<FakeControl>());

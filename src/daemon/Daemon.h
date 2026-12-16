@@ -290,7 +290,17 @@ private:
     QString m_untilWinV;
     bool m_encrypted = false;
     int m_debugLogOn = -1; // -1: not applied yet
-    bool m_decodingImage = false; // an IngestImage picture is being decoded
+    struct IncomingPicture {
+        QByteArray data;
+        QString mimeType;
+        QStringList mimeTypes;
+        QDateTime copiedAt;
+    };
+    // One decode at a time, so a flood of IngestImage calls can't pile up in memory; a newer picture replaces one
+    // still waiting.
+    void decodePicture(IncomingPicture picture);
+    bool m_decodingPicture = false;
+    std::optional<IncomingPicture> m_waitingPicture;
     bool m_converting = false;
     QHash<QString, QDateTime> m_keyringAsked; // purpose -> when the keyring was last asked for it
     bool m_indexing = false; // a picture is being read for the search

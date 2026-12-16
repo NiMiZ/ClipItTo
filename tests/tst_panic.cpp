@@ -5,6 +5,7 @@
 #include "ControlChannel.h"
 #include "Daemon.h"
 #include "FakeKeyStore.h"
+#include "PerfData.h"
 #include "HistoryModel.h"
 #include "PanicHotkey.h"
 #include "PopupWindow.h"
@@ -433,6 +434,23 @@ private slots:
         d.panic(); // the decode is still in flight: its answer arrives after this
         QTest::qWait(500);
         QCOMPARE(d.repository()->count(), qint64(0));
+    }
+
+    // A picture copied before the panic whose call arrives after it: decoding it takes longer than the quiet period.
+    void aBigPictureThatArrivesRightAfterThePanicIsDropped()
+    {
+        Daemon d(options(/*quietMs=*/60), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        QByteArray big;
+        QBuffer buffer(&big);
+        buffer.open(QIODevice::WriteOnly);
+        perf::noisyImage(1600, 1200).save(&buffer, "PNG");
+        d.panic();
+        emit d.control()->ingestImageRequested(big, QStringLiteral("image/png"), {QStringLiteral("image/png")});
+        QTest::qWait(1500);
+        QCOMPARE(d.repository()->count(), qint64(0));
+        emit d.control()->ingestImageRequested(big, QStringLiteral("image/png"), {QStringLiteral("image/png")});
+        QTRY_COMPARE_WITH_TIMEOUT(d.repository()->count(), qint64(1), 20000); // after it, pictures are kept again
     }
 
     void aPanicDuringTheConversionWipesWhenItIsOver()

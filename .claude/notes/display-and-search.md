@@ -24,7 +24,8 @@ or (no group) it is starred and meta `favorites_hide_from_recent = 1`.
 
 ## Search
 - Results of every kind (pinned/grouped/unsaved) are listed newest first (`last_used DESC`), not by relevance or saved-first. Start focus "Unsaved" = top of Recent (first entry after the Pinned section), or the top search result.
-- Ordinary: FTS5 trigram over content + note + group (`Repository::search`). Pictures match note/group/"image".
+- Ordinary: FTS5 trigram over content + note + group (`Repository::search`) for words of 3+ characters; shorter ones are checked
+  with LIKE on what the index found, and only a search without any longer word scans with LIKE. Newest first through `idx_clips_lastused`. Pictures match note/group/"image".
   Passwords match by note/group only (content is the label "Password").
 - Password search: typing the keyword (default `p[]`) + space switches `SearchBar` to a masked mode:
   real text kept in a buffer, display `p[] ****`; Backspace on empty leaves the mode; buffer wiped on

@@ -2241,11 +2241,14 @@ void SettingsDialog::refreshSync()
     m_syncLookingUp = true;
     const bool has = lookUp && m_syncSupport.hasPassphrase && m_syncSupport.hasPassphrase();
     m_syncLookingUp = false;
+    const QString problem = lookUp && !has && m_syncSupport.keyProblem ? m_syncSupport.keyProblem() : QString();
     const bool folder = !m_syncFolder->text().trimmed().isEmpty();
     m_syncPassphraseState->setText(m_syncSupport.checking ? tr("Asking the system keyring…")
                                    : !m_syncSupport.available
                                        ? tr("Needs the system keyring: %1").arg(m_syncSupport.reason)
-                                       : (has ? tr("Set (the key is kept in the system keyring)") : tr("Not set")));
+                                   : has ? tr("Set (the key is kept in the system keyring)")
+                                   : !problem.isEmpty() ? tr("Could not be checked: %1").arg(problem)
+                                                        : tr("Not set"));
     m_syncSet->setText(has ? tr("Change…") : tr("Set…"));
     m_syncSet->setEnabled(m_syncSupport.available && m_syncSupport.setPassphrase && !m_syncBusy);
     m_syncRemove->setEnabled(has && !m_syncBusy);
@@ -2253,7 +2256,7 @@ void SettingsDialog::refreshSync()
     QString status = m_syncSupport.status ? m_syncSupport.status() : QString();
     if (m_syncBusy) {
         status = tr("Working out the key from the passphrase…");
-    } else if (!has && status.isEmpty()) {
+    } else if (!has && problem.isEmpty() && status.isEmpty()) {
         status = tr("Choose the folder, then set the same sync passphrase on each PC.");
     }
     m_syncStatus->setText(status);

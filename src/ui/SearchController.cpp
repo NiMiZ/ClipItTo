@@ -136,7 +136,7 @@ void SearchController::startRegex(const QString& query, bool synchronous)
         qCInfo(lcSearch) << "regex search: invalid"; // never the pattern
         std::vector<HistoryModel::Section> sections;
         sections.push_back({QString(), {}});
-        m_model.setContent(std::move(sections), {}, {}, {});
+        m_model.setContent(std::move(sections));
         emit updated();
         return;
     }
@@ -171,7 +171,7 @@ void SearchController::stepRegex()
         m_scan.reset();
         std::vector<HistoryModel::Section> none;
         none.push_back({QString(), {}});
-        m_model.setContent(std::move(none), {}, {}, {});
+        m_model.setContent(std::move(none));
         emit updated();
     }
 }
@@ -190,7 +190,7 @@ void SearchController::finishRegex()
     qCInfo(lcSearch) << "regex search:" << (stopped ? "timed out" : "ok"); // never the pattern or what matched
     std::vector<HistoryModel::Section> sections;
     sections.push_back({QString(), std::move(scan->results())});
-    m_model.setContent(std::move(sections), {}, {}, {});
+    m_model.setContent(std::move(sections));
     emit updated();
 }
 
@@ -208,7 +208,7 @@ void SearchController::run(bool synchronous)
         m_needsUnlock = false;
         std::vector<HistoryModel::Section> none;
         none.push_back({QString(), {}});
-        m_model.setContent(std::move(none), {}, {}, {});
+        m_model.setContent(std::move(none));
         emit updated();
         return;
     }
@@ -226,7 +226,6 @@ void SearchController::run(bool synchronous)
     ++m_queriesRun;
     std::vector<HistoryModel::Section> sections;
     std::vector<HistoryModel::GroupData> groups;
-    std::vector<Entry> grouped;
     std::vector<Entry> favorites;
     m_needsUnlock = false;
     try {
@@ -277,10 +276,7 @@ void SearchController::run(bool synchronous)
             sections.push_back({QString(), std::move(found)});
         } else if (m_query.trimmed().isEmpty()) {
             for (const auto& g : m_repo.groupTree()) {
-                groups.push_back({g.path, g.clipCount});
-            }
-            if (!groups.empty()) {
-                grouped = m_repo.groupedEntries();
+                groups.push_back({g.path, g.clipCount, g.starredCount});
             }
             favorites = m_repo.favorites();
             auto pinned = m_showSavedOnTop ? m_repo.pinned(m_savedCap) : std::vector<Entry>{};
@@ -301,7 +297,14 @@ void SearchController::run(bool synchronous)
     } catch (const db::DbError& e) {
         qCWarning(lcSearch) << "query failed:" << e.what();
     }
-    m_model.setContent(std::move(sections), groups, grouped, favorites);
+    m_model.setContent(std::move(sections), groups, favorites, [this](const QString& path) -> std::optional<std::vector<Entry>> {
+        try {
+            return m_repo.groupEntries(path);
+        } catch (const db::DbError& e) {
+            qCWarning(lcSearch) << "reading a group failed:" << e.what();
+            return std::nullopt;
+        }
+    });
     emit updated();
 }
 

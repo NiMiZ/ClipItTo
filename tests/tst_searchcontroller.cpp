@@ -251,12 +251,14 @@ private slots:
         const QModelIndex work = m.findGroup(QStringLiteral("Work"));
         QCOMPARE(work.parent(), root);
         QCOMPARE(work.data(HistoryModel::CountRole).toInt(), 2); // its own copy + Servers' copy
+        m.fetchMore(work); // what opening a group does
         QCOMPARE(m.rowCount(work), 2);
         QCOMPARE(m.kindAt(m.index(0, 0, work)), HistoryModel::Kind::Group); // sub-groups first
         QCOMPARE(m.index(0, 0, work).data(HistoryModel::TitleRole).toString(), QStringLiteral("Servers"));
         QCOMPARE(m.entryAt(m.index(1, 0, work))->id, deploy);
 
         const QModelIndex servers = m.findGroup(QStringLiteral("Work/Servers"));
+        m.fetchMore(servers);
         QCOMPARE(m.entryAt(m.index(0, 0, servers))->id, ssh);
         QCOMPARE(m.findEntry(ssh, QStringLiteral("Work/Servers")).parent(), servers);
         QCOMPARE(m.findEntry(ssh).parent(), QModelIndex()); // sections first

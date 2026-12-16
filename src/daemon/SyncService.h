@@ -5,6 +5,7 @@
 #include "Sync.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QHash>
@@ -49,6 +50,7 @@ public:
     bool available(QString* why = nullptr);
     void availableAsync(std::function<void(bool ok, const QString& why)> done); // the same without waiting
     bool hasPassphrase();
+    QString keyProblem() const { return m_keyLoaded ? QString() : m_keyProblem; } // why the key could not be read (yet)
     // Joins the group of the files in `folder` (they must open with `passphrase`) or, with `startNew`, makes a new group.
     // The Argon2id work is on a worker. `done(error, mismatch)`: empty error = worked; `mismatch` = files exist that this
     // passphrase does not open. `passphrase` is wiped.
@@ -113,6 +115,8 @@ private:
     bool m_configured = false;
     sync::Key m_key;
     bool m_keyLoaded = false;
+    bool m_readingKey = false;
+    QDeadlineTimer m_keyRetry; // after a failed read: not asked again before this
     QString m_keyProblem;
     int m_availableState = -1; // -1: not asked
     QString m_availableWhy;

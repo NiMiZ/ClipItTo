@@ -193,7 +193,9 @@ private slots:
         // Starred copies are listed first in their group.
         const auto other = t.repo->ingest(QStringLiteral("newer in Work")).id;
         t.repo->setGroup(other, QStringLiteral("Work"));
-        QCOMPARE(ids(t.repo->groupedEntries()), (QList<qint64>{inGroup, other}));
+        QCOMPARE(ids(t.repo->groupEntries(QStringLiteral("Work"))), (QList<qint64>{inGroup, other}));
+        QCOMPARE(t.repo->groupTree().front().starredCount, 1);
+        QCOMPARE(t.repo->groupTree().front().clipCount, 2);
 
         // Removing the group makes its starred copy a favorite.
         QCOMPARE(t.repo->setGroup(inGroup, QString()), Repository::Change::Done);
@@ -815,7 +817,7 @@ private slots:
         t.repo->takeOffRecent(grouped);
         QCOMPARE(t.repo->recentUnpinned(10).size(), 1u);
         QCOMPARE(t.repo->get(grouped)->group, QStringLiteral("Work"));
-        QCOMPARE(t.repo->groupedEntries().size(), 1u);
+        QCOMPARE(t.repo->groupEntries(QStringLiteral("Work")).size(), 1u);
 
         t.repo->touch(grouped); // using it does not bring it back...
         QCOMPARE(t.repo->recentUnpinned(10).size(), 1u);
@@ -964,7 +966,8 @@ private slots:
         QCOMPARE(tree[0].clipCount, 0);
         QCOMPARE(tree[1].clipCount, 1); // Work: a only, not its sub-group's clips
         QCOMPARE(tree[2].clipCount, 2);
-        QCOMPARE(t.repo->groupedEntries().size(), 3u);
+        QCOMPARE(t.repo->groupEntries(tree[1].path).size(), 1u);
+        QCOMPARE(t.repo->groupEntries(tree[2].path).size(), 2u);
     }
 
     void renamingMovesTheWholeSubtree()
@@ -1176,6 +1179,30 @@ private slots:
         QCOMPARE(ids(t.repo->search(QStringLiteral("push git"))), (QList<qint64>{both}));
         // Mixed short/long tokens use the LIKE path.
         QCOMPARE(ids(t.repo->search(QStringLiteral("git pu"))).size(), 2);
+    }
+
+    // Words too short for the index next to longer ones, in any column and order: the same copies as without the index.
+    void searchMixesShortAndLongWords()
+    {
+        TestDb t;
+        const auto both = t.repo->ingest(QStringLiteral("docker compose, then git push")).id;
+        const auto onlyLong = t.repo->ingest(QStringLiteral("docker compose")).id;
+        const auto onlyShort = t.repo->ingest(QStringLiteral("git push")).id;
+        const auto inNote = t.repo->ingest(QStringLiteral("docker run")).id;
+        t.repo->setNote(inNote, QStringLiteral("GI notes"));
+        const auto inGroup = t.repo->ingest(QStringLiteral("docker ps")).id;
+        t.repo->setGroup(inGroup, QStringLiteral("Git"));
+        const auto percent = t.repo->ingest(QStringLiteral("docker at 5%")).id;
+        for (const QString& query : {QStringLiteral("docker gi"), QStringLiteral("gi docker")}) {
+            for (const auto mode : {Repository::SearchMode::Auto, Repository::SearchMode::ForceLike}) {
+                QCOMPARE(ids(t.repo->search(query, 100, mode)), (QList<qint64>{inGroup, inNote, both}));
+            }
+            QCOMPARE(ids(t.repo->search(query, 2)), (QList<qint64>{inGroup, inNote})); // the newest ones
+        }
+        QCOMPARE(ids(t.repo->search(QStringLiteral("docker 5%"))), QList<qint64>{percent}); // % is an ordinary character
+        QVERIFY(t.repo->search(QStringLiteral("docker zz")).empty());
+        Q_UNUSED(onlyLong);
+        Q_UNUSED(onlyShort);
     }
 
     void searchLimitIsHonored()

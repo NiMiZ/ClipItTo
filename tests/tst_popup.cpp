@@ -555,6 +555,46 @@ private slots:
         QVERIFY(!f.t.repo->get(f.secretId)->snippet);
     }
 
+    // The list is read again while the right-click menu is open: Delete still means the copy that was clicked.
+    void deleteInTheMenuNeverTakesAnotherCopy()
+    {
+        Fixture f;
+        QVERIFY(f.show());
+        const auto deleteItem = [](QMenu* menu) { return menu->actions().last(); };
+        const auto copy = [&f](const char* text) { return *f.t.repo->get(f.t.repo->ingest(QString::fromLatin1(text)).id); };
+
+        // Gone meanwhile: nothing else is deleted.
+        const Entry gone = copy("gone meanwhile");
+        f.popup->refresh();
+        std::unique_ptr<QMenu> menu(f.popup->createContextMenu(gone, nullptr));
+        f.t.repo->remove(gone.id);
+        f.popup->refresh();
+        const qint64 before = f.t.repo->count();
+        deleteItem(menu.get())->trigger();
+        QCOMPARE(f.t.repo->count(), before);
+
+        // Pushed off the list by newer copies: the plain one is deleted, the filed one only leaves Recent.
+        const Entry plain = copy("pushed off");
+        const Entry filed = copy("filed, in Recent");
+        f.t.repo->setGroup(filed.id, QStringLiteral("Work"));
+        f.popup->refresh();
+        menu.reset(f.popup->createContextMenu(plain, nullptr));
+        std::unique_ptr<QMenu> filedMenu(f.popup->createContextMenu(*f.t.repo->get(filed.id), nullptr));
+        for (int i = 0; i < 200; ++i) {
+            f.t.repo->ingest(QStringLiteral("newer %1").arg(i));
+        }
+        f.popup->refresh();
+        QVERIFY(!f.model()->findEntry(plain.id).isValid());
+        const qint64 full = f.t.repo->count();
+        deleteItem(menu.get())->trigger();
+        QVERIFY(!f.t.repo->get(plain.id));
+        QCOMPARE(f.t.repo->count(), full - 1);
+        f.model()->fetchMore(f.model()->findGroup(QStringLiteral("Work")));
+        deleteItem(filedMenu.get())->trigger();
+        QVERIFY(f.t.repo->get(filed.id).has_value()); // still in its group
+        QCOMPARE(f.t.repo->count(), full - 1);
+    }
+
     void enterInSearchUsesFreshResults()
     {
         Fixture f;
@@ -773,9 +813,8 @@ private slots:
         const auto beta = f.t.repo->get(f.betaId);
         QVERIFY(beta.has_value()); // not deleted
         QCOMPARE(beta->group, QStringLiteral("Work"));
-        const QModelIndex now = f.model()->findEntry(f.betaId);
-        QVERIFY(now.isValid());
-        QVERIFY(now.parent().isValid()); // only in its group now
+        QVERIFY(!f.model()->findEntry(f.betaId).isValid()); // off the list...
+        QVERIFY(f.model()->findEntry(f.betaId, QStringLiteral("Work")).isValid()); // ...and in its group
         QCOMPARE(f.t.repo->recentUnpinned(10).size(), 2u); // alpha is still on Recent
 
         // An unfiled copy is deleted as before.
