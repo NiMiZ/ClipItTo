@@ -14,7 +14,13 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
   you paste it, and `{ask:Name}` asks you for a value. The stored copy stays as it is, and what was filled in is not kept by ClipItTo.
   A password on the clipboard is never put into a snippet. See [Using ClipItTo](docs/usage.md).
 
-**Bug fixes (2)**
+**Bug fixes (6)**
+- The shortcut brings ClipItTo to the front when its popup or Settings was left open behind another window. Before, the
+  first press closed the popup there, and nothing seemed to happen.
+- GNOME: when ClipItTo's extension is not running, the popup now says so and what to do. Before, copies were missed and
+  nothing was pasted, without a word. After choosing a copy, a notification says to paste it with Ctrl+V.
+- Wayland: Enter in *Paste as…* picks the first item again.
+- *Donate…* shows the address it opens, so something happens also when no browser is set up.
 - Linux: Settings opens at once. It waited for the system keyring to answer first, which could take 10 seconds or more when
   the keyring was slow, locked or not running.
 - Pasting waits until Ctrl, Alt, Shift and Win are let go. Before, keys still held after Ctrl+Shift+Enter could turn the

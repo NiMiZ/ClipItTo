@@ -322,12 +322,14 @@ private slots:
 
         integration.activatePopup();
         integration.activatePopup(clipitto::PopupPosition::TopLeft);
+        integration.activateDialog();
         integration.setClipboard(QStringLiteral("from history"));
         integration.paste(clipitto::PasteKeys::CtrlV);
         integration.paste(clipitto::PasteKeys::CtrlShiftV);
         integration.setClipboardImage(QByteArray(10, 'p'));
         QTRY_COMPARE(extension.calls, (QStringList{QStringLiteral("ActivateWindow"),
                                                     QStringLiteral("ActivateWindowAt:top-left"),
+                                                    QStringLiteral("ActivateWindowAt:dialog"),
                                                     QStringLiteral("SetClipboard:from history"),
                                                     QStringLiteral("Paste:ctrl+v"),
                                                     QStringLiteral("Paste:ctrl+shift+v"),

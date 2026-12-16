@@ -29,6 +29,8 @@ public:
         Q_UNUSED(position)
         activatePopup();
     }
+    // Focus the dialog the open popup waits for (Settings, a question).
+    virtual void activateDialog() { activatePopup(); }
     virtual void setClipboard(const QString& text) = 0;
     virtual void setClipboardImage(const QByteArray& png) = 0; // a PNG picture
     virtual void paste(PasteKeys keys) = 0;

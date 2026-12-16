@@ -420,6 +420,24 @@ test('the popup is found among ClipItTo windows, not a dialog of its own', () =>
     ext.disable();
 });
 
+test('"dialog" focuses the window above the popup, and moves nothing', () => {
+    const ext = enabled();
+    const main = popup();
+    const settings = makeWindow({wmClass: 'io.github.nimiz.ClipItTo', transientFor: main});
+    const question = makeWindow({wmClass: 'io.github.nimiz.ClipItTo', transientFor: settings});
+    const other = makeWindow({wmClass: 'org.gnome.TextEditor'});
+    state.windows = [main, settings, question, other];
+    state.service.ActivateWindowAt('dialog');
+    assert(state.activated[0] === question, 'the topmost one');
+    assertEq(state.moved.length, 0);
+    state.windows = [main, other];
+    state.service.ActivateWindowAt('dialog');
+    assert(state.activated[1] === main, 'no dialog: the popup');
+    state.service.ActivateWindowAt('center');
+    assertEq(main.handlerCount(), 1, 'one position-changed handler however often it is focused');
+    ext.disable();
+});
+
 test('Settings opens centered over the popup, on its monitor', () => {
     const ext = enabled();
     const main = makeWindow({wmClass: 'io.github.nimiz.ClipItTo', frame: {x: 2000, y: 100, width: 560, height: 480}});

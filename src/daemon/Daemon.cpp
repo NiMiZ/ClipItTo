@@ -420,6 +420,25 @@ Daemon::StartResult Daemon::start(QString* error)
     m_writer = std::make_unique<ClipboardWriter>(QGuiApplication::clipboard(), m_pipeline->filter(), m_integration);
     ui::applyTheme(m_config.theme);
     m_popup = std::make_unique<ui::PopupWindow>(*m_repo, m_config);
+    connect(m_popup.get(), &ui::PopupWindow::dialogLeftBehind, this, [this] {
+        if (m_options.session.display != SessionEnv::Display::Wayland) {
+            return; // elsewhere a window can raise itself
+        }
+        const QString body = tr("Settings or a question is still open. Close it first: it may be behind other windows.");
+        m_options.notify ? m_options.notify(QStringLiteral("ClipItTo"), body) : desktopNotify(QStringLiteral("ClipItTo"), body);
+    });
+    m_popup->setBringForward([this](bool dialog) {
+        if (!integrationAvailable()) {
+            return false;
+        }
+        if (dialog) {
+            m_integration->activateDialog();
+        } else {
+            m_integration->activatePopup(m_config.popupPosition);
+        }
+        return true;
+    });
+    updateCaptureWarning();
     m_popup->setPasswords(m_passwords.get());
     setUpWindowsHello();
     setUpOcr();
@@ -578,6 +597,29 @@ void Daemon::startCapture()
     } else {
         qCInfo(lcDaemon).noquote() << "capture backend" << m_capture.backend->name() << "-" << m_capture.note;
     }
+    updateCaptureWarning();
+}
+
+void Daemon::updateCaptureWarning()
+{
+    if (!m_popup) {
+        return;
+    }
+    if (!m_capture.degraded || m_options.session.display != SessionEnv::Display::Wayland) {
+        m_popup->setWarning(QString());
+        return;
+    }
+    const QString effect = tr("Only the last copy is recorded, when this window opens, and you paste with Ctrl+V yourself.");
+    if (!m_options.session.isGnome) {
+        m_popup->setWarning(tr("This desktop does not let ClipItTo see your copies.") + QLatin1Char(' ') + effect);
+        return;
+    }
+    const QString fix = qEnvironmentVariableIsSet("SNAP")
+        ? tr("The snap cannot install it: use the .deb or the AppImage.")
+        : qEnvironmentVariableIsSet("APPIMAGE")
+        ? tr("Start the AppImage once with --install, then log out and back in.")
+        : tr("Log out and back in. If this stays, run clipitto-setup in a terminal.");
+    m_popup->setWarning(tr("ClipItTo's GNOME extension is not running.") + QLatin1Char(' ') + effect + QLatin1Char(' ') + fix);
 }
 
 capture::Capabilities Daemon::capabilities()
@@ -835,6 +877,11 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
         qCInfo(lcDaemon) << "paste_on_enter is not supported in this session "
                             "(needs the GNOME Shell extension on Wayland)";
         sent = false;
+        if (!done && !m_saidPasteByHand && m_options.session.display == SessionEnv::Display::Wayland) {
+            m_saidPasteByHand = true; // once: the popup just closed, and nothing else shows that the copy is ready
+            const QString body = tr("Copied. Press Ctrl+V to paste it.");
+            m_options.notify ? m_options.notify(QStringLiteral("ClipItTo"), body) : desktopNotify(QStringLiteral("ClipItTo"), body);
+        }
     }
     if (done) {
         done(sent);

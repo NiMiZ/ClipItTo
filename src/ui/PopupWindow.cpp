@@ -23,6 +23,7 @@
 #include "db/Repository.h"
 #include "db/Sqlite.h"
 
+#include <QApplication>
 #include <QCursor>
 #include <QHash>
 #include <QDialog>
@@ -223,6 +224,9 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     setAttribute(Qt::WA_MacAlwaysShowToolWindow);
     resize(560, 480);
 
+    m_reopen = new QTimer(this);
+    m_reopen->setSingleShot(true);
+    connect(m_reopen, &QTimer::timeout, this, [this] { showPopup(std::exchange(m_reopenToken, QString())); });
     m_moveEnd = new QTimer(this);
     m_moveEnd->setSingleShot(true);
     connect(m_moveEnd, &QTimer::timeout, this, &PopupWindow::endSystemMove);
@@ -329,6 +333,14 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     m_searchNote->setEnabled(false); // dim, like the footer
     m_searchNote->hide();
     inner->addWidget(m_searchNote);
+    m_warning = new QLabel(this);
+    m_warning->setObjectName(QStringLiteral("captureWarning"));
+    m_warning->setTextFormat(Qt::PlainText);
+    m_warning->setFont(scaledFont(m_warning->font(), 0.9));
+    m_warning->setWordWrap(true);
+    m_warning->setTextInteractionFlags(Qt::TextSelectableByMouse); // it can name a command to copy
+    m_warning->hide();
+    inner->addWidget(m_warning);
     inner->addWidget(m_view, 1);
     auto* footerRow = new QHBoxLayout;
     footerRow->setContentsMargins(0, 0, 0, 0);
@@ -690,15 +702,39 @@ void PopupWindow::showPopup(const QString& activationToken)
 
 void PopupWindow::hidePopup()
 {
+    m_reopen->stop(); // hidden meanwhile (--hide, panic): it stays hidden
     hide();
 }
 
 void PopupWindow::togglePopup(const QString& activationToken)
 {
-    if (isVisible()) {
-        hidePopup();
-    } else {
+    // Open but left for another window (it stays open under Settings or a dialog): it may be hidden behind that window, and
+    // closing it there looked as if the shortcut did nothing. A focus lost just now is the click on the tray icon itself.
+    const bool leftBehind = isVisible() && !isActiveWindow() && m_unfocused.isValid()
+        && m_unfocused.hasExpired(kLeftBehindMs);
+    if (!isVisible()) {
         showPopup(activationToken);
+    } else if (!leftBehind) {
+        hidePopup();
+    } else if (QWidget* dialog = QApplication::activeModalWidget()) {
+        // The popup waits for this window (Settings, a question).
+        const bool brought = m_bringForward && m_bringForward(/*dialog=*/true);
+        if (!activationToken.isEmpty() && QGuiApplication::platformName() == QLatin1String("wayland")) {
+            qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
+        }
+        dialog->raise();
+        dialog->activateWindow();
+        if (!brought && activationToken.isEmpty()) {
+            emit dialogLeftBehind();
+        }
+    } else if (m_bringForward && m_bringForward(/*dialog=*/false)) {
+        m_search->setFocus();
+    } else {
+        // Opened anew: on Wayland a window cannot raise itself. The old one must be gone first, or the desktop takes the
+        // new one for it and leaves it behind.
+        hidePopup();
+        m_reopenToken = activationToken;
+        m_reopen->start(kReopenMs);
     }
 }
 
@@ -1573,6 +1609,17 @@ void PopupWindow::forgetHoverPicture()
 {
     m_hoverPixmap = QPixmap();
     m_hoverId = 0;
+}
+
+QString PopupWindow::warning() const
+{
+    return m_warning->isHidden() ? QString() : m_warning->text();
+}
+
+void PopupWindow::setWarning(const QString& message)
+{
+    m_warning->setText(message.isEmpty() ? QString() : QStringLiteral("⚠ ") + message);
+    m_warning->setVisible(!message.isEmpty());
 }
 
 void PopupWindow::flash(const QString& message)
@@ -2566,6 +2613,14 @@ void PopupWindow::pasteAs(const QModelIndex& index)
     const QRect row = m_view->visualRect(index);
     {
         ModalGuard guard(m_modalDepth); // the menu takes the focus; the popup must not hide because of it
+        if (first) {
+            // On Wayland the choice is lost while the menu's window opens, and Enter did nothing: set it again after that.
+            QTimer::singleShot(0, menu, [menu, first] {
+                if (!menu->activeAction()) {
+                    menu->setActiveAction(first);
+                }
+            });
+        }
         menu->exec(m_view->viewport()->mapToGlobal(row.bottomLeft()), first);
     }
     if (isVisible()) {
@@ -2750,12 +2805,14 @@ void PopupWindow::changeEvent(QEvent* event)
         return;
     }
     if (isActiveWindow()) {
+        m_unfocused.invalidate();
         if (m_systemMove) { // a compositor move ends with the focus back here
             m_systemMove = false;
             m_moveEnd->stop();
         }
         return;
     }
+    m_unfocused.start();
     // While the compositor moves us (Wayland) it may hold the focus: no reason to close yet.
     if (m_hideOnFocusLoss && m_modalDepth == 0 && !m_systemMove) {
         hidePopup();
@@ -2765,6 +2822,7 @@ void PopupWindow::changeEvent(QEvent* event)
 void PopupWindow::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    m_unfocused.invalidate();
     m_fileThumbnails->clear(); // a file may have changed or gone since the popup was last open
     emit visibilityChanged(true);
 }

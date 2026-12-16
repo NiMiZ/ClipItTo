@@ -10,6 +10,7 @@
 #include "db/Repository.h"
 
 #include <QSet>
+#include <QElapsedTimer>
 #include <QWidget>
 
 #include <functional>
@@ -94,6 +95,11 @@ public:
     void setMaxItemBytes(qint64 bytes) { m_maxItemBytes = bytes; }
     // A short line in place of the footer hints for a few seconds (no modal box).
     void flash(const QString& message);
+    // Asks the desktop to bring the open popup, or the dialog over it, to the front; false when it offers no way to.
+    void setBringForward(std::function<bool(bool dialog)> bringForward) { m_bringForward = std::move(bringForward); }
+    // A line above the list that stays while something keeps ClipItTo from working as it should; empty: none.
+    void setWarning(const QString& message);
+    QString warning() const;
     void setTextPrompt(TextPrompt prompt) { m_textPrompt = std::move(prompt); }
     void setConfirmPrompt(ConfirmPrompt prompt) { m_confirm = std::move(prompt); }
     // Paste once (roadmap 17). The owner calls this after the paste keys were sent for copy `id`: it is forgotten
@@ -264,6 +270,8 @@ signals:
     void aboutToShow(); // before the popup takes focus (the previous window still has it)
     void closedAt(QPoint topLeft); // where it was when it hid (for popup_position = last)
     void visibilityChanged(bool visible);
+    // The popup was asked for while it waits for another ClipItTo window, which may not have come to the front.
+    void dialogLeftBehind();
     // A text copy became a password copy by hand ("Mark as password", or moved into the Passwords group): the owner
     // may ask for a name for it (askPasswordNote), as it does for a password captured with a marker.
     void passwordMarked(qint64 id);
@@ -360,6 +368,7 @@ private:
     Prompt m_groupPrompt;
     EditPrompt m_editPrompt;
     qint64 m_maxItemBytes = 1024 * 1024;
+    QLabel* m_warning = nullptr;
     QString m_footerHint;
     TextPrompt m_textPrompt;
     ConfirmPrompt m_confirm;
@@ -397,7 +406,13 @@ private:
     bool m_openQuickGroups = false; // the popup just opened: open the groups whose copies have a number
     std::optional<QPoint> m_lastPosition; // where it last closed
     QString m_busyMessage;
+    static constexpr int kLeftBehindMs = 500;
+    static constexpr int kReopenMs = 150;
+    std::function<bool(bool dialog)> m_bringForward;
+    QElapsedTimer m_unfocused; // since the open popup lost the focus; invalid while it has it, or never had it
     int m_modalDepth = 0; // dialogs/menus open: don't hide on focus loss
+    QTimer* m_reopen = nullptr; // a popup left behind another window is closed and opened anew
+    QString m_reopenToken;
     QTimer* m_moveEnd = nullptr; // ends the move (backstop, or shortly after the pointer is back)
     SystemMoveStarter m_systemMoveStarter;
     std::optional<Selection> m_restore; // reselected after the next refresh

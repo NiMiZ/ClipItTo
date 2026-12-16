@@ -259,6 +259,8 @@ private:
     // Once Ctrl, Alt, Shift and Win are up; not at all if a panic came since `epoch`.
     void sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, int waitedMs);
     bool modifiersHeldForPaste() const;
+    void updateCaptureWarning(); // the popup says so when this session lets ClipItTo see only some copies
+    bool m_saidPasteByHand = false;
     // `keepPlace` (quick paste): the copy does not become the latest, whatever latest_after_paste says.
     void pasteEntry(const Entry& entry, bool once, bool keepPlace = false);
     void onOnceActivated(const Entry& entry);

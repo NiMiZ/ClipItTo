@@ -367,6 +367,49 @@ private slots:
         QVERIFY(width <= QGuiApplication::primaryScreen()->availableGeometry().width());
     }
 
+    // With Settings open behind another program, the shortcut closed the popup nobody saw: "no reaction".
+    void theShortcutBringsBackAPopupLeftBehind()
+    {
+        writeConfig("hide_on_focus_loss = false\n"); // stays open, as it does under Settings
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        emit d.control()->showRequested(QString());
+        QTRY_VERIFY(d.popup()->isActiveWindow());
+        QWidget other;
+        other.show();
+        other.activateWindow();
+        QTRY_VERIFY(!d.popup()->isActiveWindow());
+        QTest::qWait(700);
+        emit d.control()->toggleRequested(QString());
+        QTRY_VERIFY(d.popup()->isVisible());
+        QTRY_VERIFY(d.popup()->isActiveWindow());
+        emit d.control()->toggleRequested(QString());
+        QVERIFY(!d.popup()->isVisible());
+    }
+
+    // On GNOME without the extension copies were missed and nothing was pasted, and only the log said so.
+    void aSessionThatHidesCopiesIsSaidInThePopup()
+    {
+        writeConfig("backend = \"qt-clipboard\"\npaste_on_enter = true\n");
+        DaemonOptions o = options();
+        o.session = {};
+        o.session.display = clipitto::SessionEnv::Display::Wayland;
+        o.syntheticPaste = [](PasteKeys) { return false; };
+        QStringList said;
+        o.notify = [&said](const QString&, const QString& body) { said << body; return true; };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        QVERIFY(d.popup()->warning().contains(QStringLiteral("does not let ClipItTo see your copies")));
+        emit d.control()->ingestRequested(QStringLiteral("by hand"), {});
+        for (int i = 0; i < 2; ++i) {
+            emit d.control()->showRequested(QString());
+            QTest::keyClick(d.popup()->searchBar(), Qt::Key_1, Qt::ControlModifier);
+            QTest::qWait(150);
+        }
+        QCOMPARE(said.size(), 1); // once, not at every paste
+        QVERIFY(said.front().contains(QStringLiteral("Ctrl+V")));
+    }
+
     // Settings seemed not to open on Linux: it waited for the keyring's answer first, up to 10 seconds.
     void settingsOpensWithoutWaitingForTheKeyring()
     {

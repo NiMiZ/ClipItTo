@@ -68,6 +68,12 @@ void GnomeShellIntegration::activatePopup(PopupPosition position)
          [this] { call(QStringLiteral("ActivateWindow")); });
 }
 
+void GnomeShellIntegration::activateDialog()
+{
+    // An older extension, loaded until the next login, focuses the popup for a name it does not know.
+    call(QStringLiteral("ActivateWindowAt"), {QStringLiteral("dialog")}, [this] { activatePopup(); });
+}
+
 void GnomeShellIntegration::setClipboard(const QString& text)
 {
     call(QStringLiteral("SetClipboard"), {text});

@@ -516,6 +516,9 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
             if (m_openUrl) {
                 m_openUrl(url);
             }
+            // A browser may take long, or none may be set up: the address is shown either way.
+            QToolTip::showText(m_supportButton->mapToGlobal(QPoint(0, m_supportButton->height())),
+                               tr("Opening %1 in your browser").arg(url.toString()), m_supportButton, QRect(), 4000);
         });
     } else {
         auto* menu = new QMenu(m_supportButton);
@@ -1419,6 +1422,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_syncName->setToolTip(tr("How this PC is named in the other PCs' lists."));
     syncForm->addRow(tr("This PC is called:"), m_syncName);
     m_syncPassphraseState = new QLabel(syncPage);
+    m_syncPassphraseState->setWordWrap(true); // the keyring's own error can be long
     m_syncSet = new QPushButton(syncPage);
     m_syncRemove = new QPushButton(tr("Remove…"), syncPage);
     auto* passRow = new QHBoxLayout;
