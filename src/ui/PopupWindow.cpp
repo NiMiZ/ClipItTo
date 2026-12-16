@@ -2035,7 +2035,7 @@ void PopupWindow::showQrCode(qint64 id)
     m_qrView(this, entry->content);
 }
 
-QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent)
+QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent, const QModelIndex& clicked)
 {
     const qint64 id = entry.id;
     auto* menu = new QMenu(parent);
@@ -2123,9 +2123,10 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent)
     menu->addSeparator();
     // The list may be read again while the menu is open (a new copy, a sync): then the copy is found by its id, and a
     // filed one that was in the Recent list is still only taken off it.
-    const QModelIndex shown = m_model->findEntry(id);
-    menu->addAction(tr("Delete"), this, [this, id, wasListed = shown.isValid() && !shown.parent().isValid()] {
-        const QModelIndex index = m_model->findEntry(id);
+    const QModelIndex shown = clicked.isValid() ? clicked : m_model->findEntry(id);
+    menu->addAction(tr("Delete"), this, [this, id, path = m_model->pathAt(shown),
+                                         wasListed = shown.isValid() && !shown.parent().isValid()] {
+        const QModelIndex index = m_model->findEntry(id, path);
         if (index.isValid() && !(wasListed && index.parent().isValid())) {
             remove(index);
             return;
@@ -2763,7 +2764,7 @@ void PopupWindow::showContextMenu(const QModelIndex& index, const QPoint& global
 {
     QMenu* menu = nullptr;
     if (const Entry* e = entryFor(index)) {
-        menu = createContextMenu(*e, this);
+        menu = createContextMenu(*e, this, index);
     } else if (m_model->kindAt(index) == Kind::Group || m_model->kindAt(index) == Kind::GroupsRoot) {
         menu = createGroupMenu(expandKey(*m_model, index), this);
     } else if (m_model->kindAt(index) == Kind::Favorites) {

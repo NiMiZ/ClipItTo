@@ -595,6 +595,24 @@ private slots:
         QCOMPARE(f.t.repo->count(), full - 1);
     }
 
+    // A filed copy is listed twice: Delete on its row in the group deletes it, on its Recent row it only leaves Recent.
+    void deleteInTheMenuActsOnTheClickedRow()
+    {
+        for (const bool inTheGroup : {true, false}) {
+            Fixture f;
+            QVERIFY(f.show());
+            const qint64 id = f.t.repo->ingest(QStringLiteral("filed, in Recent")).id;
+            f.t.repo->setGroup(id, QStringLiteral("Work"));
+            f.popup->refresh();
+            const QModelIndex row = f.model()->findEntry(id, inTheGroup ? QStringLiteral("Work") : QString());
+            QCOMPARE(row.parent().isValid(), inTheGroup);
+            const std::unique_ptr<QMenu> menu(f.popup->createContextMenu(*f.model()->entryAt(row), nullptr, row));
+            f.popup->refresh(); // the list is read again while the menu is open
+            menu->actions().last()->trigger();
+            QCOMPARE(f.t.repo->get(id).has_value(), !inTheGroup);
+        }
+    }
+
     void enterInSearchUsesFreshResults()
     {
         Fixture f;

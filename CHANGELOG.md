@@ -3,6 +3,15 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.4.2: Delete in a group really deletes
+
+**Bug fixes (2)**
+- *Delete* in the right-click menu of a copy inside a group now deletes it. Before, a copy that was also in the Recent list
+  was only taken off that list and stayed in its group. The *Delete* key always deleted it. If you deleted something private
+  this way, check that it is gone from its group.
+- Sync: when the system keyring does not answer, *Sync now* in Settings can be clicked and asks it again at once. Before, it
+  was greyed out until ClipItTo asked again by itself, about a minute later.
+
 ## ClipItTo 1.4.1: no more lost pictures on GNOME, and a faster popup and search with long copies
 
 **Bug fixes (5)**

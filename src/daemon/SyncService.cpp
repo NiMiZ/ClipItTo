@@ -305,6 +305,9 @@ void SyncService::syncNow()
 
 void SyncService::run(bool manual)
 {
+    if (manual) {
+        m_keyRetry = QDeadlineTimer(); // before the check below: Settings looks for the key while sync is still off
+    }
     if (!m_config.syncEnabled) {
         if (manual) {
             m_lastProblem = tr("Sync is turned off.");
@@ -314,7 +317,6 @@ void SyncService::run(bool manual)
     }
     if (manual) {
         m_backoffMs = 0;
-        m_keyRetry = QDeadlineTimer();
         updatePoll();
     }
     if (m_running) {

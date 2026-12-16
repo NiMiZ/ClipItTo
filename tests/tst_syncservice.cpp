@@ -297,6 +297,24 @@ private slots:
         QVERIFY(pc.svc.keyProblem().isEmpty());
     }
 
+    // Settings can look for the key before sync is turned on: Sync now lifts the wait then too.
+    void syncNowAsksTheKeyringAgainWhileSyncIsOff()
+    {
+        QTemporaryDir dir;
+        Pc first(dir.path(), QStringLiteral("A"));
+        QVERIFY(first.passphrase("shared passphrase").first.isEmpty());
+        Pc pc(dir.path(), QStringLiteral("B"));
+        pc.config.syncEnabled = false;
+        pc.svc.applyConfig(pc.config, false);
+        pc.keys->stored = first.keys->stored;
+        pc.keys->isAvailable = false;
+        QVERIFY(!pc.svc.hasPassphrase());
+        pc.keys->isAvailable = true;
+        QVERIFY(!pc.svc.hasPassphrase()); // waits
+        pc.svc.syncNow();
+        QVERIFY(pc.svc.hasPassphrase());
+    }
+
     // The passphrase is removed while the keyring is still being asked: the late answer must not bring the key back.
     void aLateKeyringAnswerDoesNotUndoARemoval()
     {
