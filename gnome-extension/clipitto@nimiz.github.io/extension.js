@@ -193,7 +193,11 @@ export default class ClipItToExtension extends Extension {
         this._dbus = Gio.DBusExportedObject.wrapJSObject(SHELL_IFACE_XML, {
             ActivateWindow: () => this._activatePopup('center'),
             ActivateWindowAt: position => this._activatePopup(position),
-            SetClipboard: text => St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text),
+            SetClipboard: text => {
+                if (text === '')
+                    this._cancelPaste(); // emptied (panic): what is copied next is not what was to be pasted
+                St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
+            },
             SetClipboardContent: (data, mimeType) => {
                 if (mimeType === 'image/png') // the daemon only ever sends PNG pictures
                     St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD, mimeType, new GLib.Bytes(data));
@@ -216,6 +220,7 @@ export default class ClipItToExtension extends Extension {
 
     disable() {
         this._cancelPendingActivation();
+        this._cancelPaste();
         global.display.disconnect(this._dialogWatchId);
         this._removeKeybinding();
         this._settings.disconnect(this._shortcutChangedId);
@@ -463,7 +468,34 @@ export default class ClipItToExtension extends Extension {
         return this._lastFocused ?? [];
     }
 
+    // After Alt+3 or Ctrl+Shift+Enter in the popup the keys may still be down, and would turn Ctrl+V into another
+    // shortcut: wait for them, 1.5 seconds at most.
     _paste(keys) {
+        this._cancelPaste();
+        const modifiers = Clutter.ModifierType.SHIFT_MASK | Clutter.ModifierType.CONTROL_MASK |
+            Clutter.ModifierType.MOD1_MASK | Clutter.ModifierType.MOD4_MASK | Clutter.ModifierType.SUPER_MASK;
+        const held = () => (global.get_pointer()[2] & modifiers) !== 0;
+        if (!held()) {
+            this._typePasteKeys(keys);
+            return;
+        }
+        let tries = 100;
+        this._pasteTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 15, () => {
+            if (held() && --tries > 0)
+                return GLib.SOURCE_CONTINUE;
+            this._pasteTimer = 0;
+            this._typePasteKeys(keys);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _cancelPaste() {
+        if (this._pasteTimer)
+            GLib.source_remove(this._pasteTimer);
+        this._pasteTimer = 0;
+    }
+
+    _typePasteKeys(keys) {
         if (!this._virtualKeyboard) {
             const seat = Clutter.get_default_backend().get_default_seat();
             this._virtualKeyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);

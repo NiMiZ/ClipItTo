@@ -15,6 +15,23 @@ class TestConfig : public QObject {
     Q_OBJECT
 
 private slots:
+    void quickPaste()
+    {
+        using clipitto::QuickPasteFrom;
+        using clipitto::QuickPasteKey;
+        const Config c = Config::fromToml("quick_paste = false\nquick_paste_key = \"ctrl+alt\"\nquick_paste_count = 4\n"
+                                          "quick_paste_from = \"starred\"\n");
+        QVERIFY(!c.quickPaste);
+        QVERIFY(c.quickPasteKey == QuickPasteKey::CtrlAlt);
+        QCOMPARE(c.quickPasteCount, 4);
+        QVERIFY(c.quickPasteFrom == QuickPasteFrom::Starred);
+        QVERIFY(Config::fromToml(c.toToml()) == c);
+        QStringList warnings;
+        const Config bad = Config::fromToml("quick_paste_count = 10\nquick_paste_key = \"shift\"", &warnings);
+        QVERIFY(bad == Config{});
+        QCOMPARE(warnings.size(), 2);
+    }
+
     void startFocus()
     {
         QVERIFY(Config{}.startFocus == clipitto::StartFocus::Pinned); // as before the setting

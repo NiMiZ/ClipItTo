@@ -6,6 +6,7 @@
 #include <QAbstractItemModel>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace clipitto::ui {
@@ -55,6 +56,9 @@ public:
         FilesRole, // QStringList of paths when the copy's text is a list of files; empty otherwise
         AutoFiledRole, // bool: put in its group automatically (auto grouping), shown as an "auto" tag
         PasteOnceRole, // bool: marked "Paste once" (forgotten after its paste), shown as a "once" tag
+        SnippetRole, // bool: its placeholders are filled in when pasted, shown as a "snippet" tag
+        QuickNumberRole, // int: 1..9 for a copy quick paste reaches, 0 otherwise
+        QuickColumnRole, // bool: this row keeps room for the number, so that titles line up
     };
 
     // What a hidden password shows instead of its text.
@@ -104,6 +108,10 @@ public:
     // The first copy of that kind in the sections (pinned / in a group / unsaved), else the
     // first copy: where the selection starts (start_focus).
     QModelIndex firstEntry(StartFocus focus) const;
+    // Quick paste: numbers the first `count` copies of `from` (nullopt: of the list as it is, for search results), in the
+    // order they are shown. Goes with the content: setContent() starts without numbers.
+    void setQuickNumbers(int count, std::optional<QuickPasteFrom> from);
+    QModelIndex quickEntry(int number) const; // invalid when no copy has that number
     // Shows a password copy's text in place of ●●●● (wherever it is listed); an empty text
     // hides it again. clearRevealed() hides every one and wipes the texts.
     void setRevealed(qint64 id, const QString& text);
@@ -123,6 +131,8 @@ private:
     void forEachEntryNode(Node* node, const F& visit);
 
     std::unique_ptr<Node> m_root;
+    std::vector<Node*> m_quick; // the numbered copies, number 1 first
+    bool m_quickInTree = false; // they are in the group tree (starred), not in the sections
     int m_previewLines = 1;
     int m_revealedCount = 0;
 };

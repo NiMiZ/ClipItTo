@@ -91,3 +91,11 @@ Tesseract was compiled locally; Windows, macOS and the Tesseract path are compil
 `tests/tst_popup.cpp` (menus, Delete keeps group, Clear counts: "Clear Recent (N copies)", N excludes
 pinned), `tst_repository.cpp` (recent rules), `tst_settings.cpp`. Run: `ctest --preset debug`.
 Drive the real app headlessly with the `run-clipitto` skill (screenshots only in its xvfb session).
+
+## Quick paste and snippets (1.4.0)
+- Numbers live in `HistoryModel` (`setQuickNumbers` after every `onResultsUpdated`, `QuickNumberRole`, `QuickColumnRole`);
+  `setContent` drops them, so the similar-copies view has none. Keys: `PopupWindow::quickPasteKey`, from `eventFilter`.
+- `quickActivated` → `Daemon::pasteEntry(..., keepPlace)`: no `touch()`, so the order stays.
+- `Daemon::sendPasteKeys` waits (1.5 s at most) until Ctrl/Alt/Shift/Win are up; the GNOME extension does the same itself.
+- Snippets: `src/core/Snippet.*` is pure text; `PopupWindow::fillSnippet` fills a copy of the entry, the stored text never
+  changes. `{clipboard}` is read by the daemon (`clipboardForSnippet`), markers first; never log any of it.

@@ -39,6 +39,10 @@ constexpr EnumNames<PopupPosition, 7> kPopupPositions{{{PopupPosition::Cursor, "
                                                        {PopupPosition::Last, "last"}}};
 constexpr EnumNames<StartFocus, 3> kStartFocus{
     {{StartFocus::Pinned, "pinned"}, {StartFocus::Grouped, "grouped"}, {StartFocus::Unsaved, "unsaved"}}};
+constexpr EnumNames<QuickPasteKey, 3> kQuickPasteKeys{
+    {{QuickPasteKey::Ctrl, "ctrl"}, {QuickPasteKey::Alt, "alt"}, {QuickPasteKey::CtrlAlt, "ctrl+alt"}}};
+constexpr EnumNames<QuickPasteFrom, 3> kQuickPasteFrom{
+    {{QuickPasteFrom::Latest, "latest"}, {QuickPasteFrom::Pinned, "pinned"}, {QuickPasteFrom::Starred, "starred"}}};
 constexpr EnumNames<Theme, 3> kThemes{{{Theme::System, "system"}, {Theme::Light, "light"}, {Theme::Dark, "dark"}}};
 constexpr EnumNames<BackendChoice, 5> kBackends{{{BackendChoice::Auto, "auto"},
                                                  {BackendChoice::GnomeExt, "gnome-ext"},
@@ -429,6 +433,10 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.boolean("capture_primary", config.capturePrimary);
     r.boolean("paste_on_enter", config.pasteOnEnter);
     r.boolean("latest_after_paste", config.latestAfterPaste);
+    r.boolean("quick_paste", config.quickPaste);
+    r.choice("quick_paste_key", config.quickPasteKey, kQuickPasteKeys);
+    r.integer("quick_paste_count", config.quickPasteCount, 1, 9);
+    r.choice("quick_paste_from", config.quickPasteFrom, kQuickPasteFrom);
     r.choice("paste_keys", config.pasteKeys, kPasteKeys);
     r.boolean("paste_keys_per_app", config.pasteKeysPerApp);
     r.pasteKeyRules("paste_keys_apps", config.pasteKeysApps);
@@ -580,6 +588,11 @@ std::vector<Line> lines(const Config& c)
         {"capture_primary", tomlBool(c.capturePrimary), ""},
         {"paste_on_enter", tomlBool(c.pasteOnEnter), "choosing a copy also pastes it"},
         {"latest_after_paste", tomlBool(c.latestAfterPaste), "a chosen copy becomes the latest"},
+        {"quick_paste", tomlBool(c.quickPaste), "Ctrl+1..9 in the popup paste the numbered copies (the history keeps its order)"},
+        {"quick_paste_key", tomlString(nameOf(kQuickPasteKeys, c.quickPasteKey)), "ctrl | alt | ctrl+alt; held with 1..9"},
+        {"quick_paste_count", std::to_string(c.quickPasteCount), "copies that get a number (1-9)"},
+        {"quick_paste_from", tomlString(nameOf(kQuickPasteFrom, c.quickPasteFrom)),
+         "latest | pinned | starred: which copies get the numbers (a search numbers its results)"},
         {"paste_keys", tomlString(nameOf(kPasteKeys, c.pasteKeys)), "ctrl+v | shift+insert | ctrl+shift+v; for programs no rule names (all of them where the program is not known)"},
         {"paste_keys_per_app", tomlBool(c.pasteKeysPerApp), "terminals get ctrl+shift+v (shift+insert in Windows consoles); where the program is known"},
         {"paste_keys_apps", tomlPasteKeyRules(c.pasteKeysApps), "your own \"program = ctrl+v | shift+insert | ctrl+shift+v\" rules, up to 16"},

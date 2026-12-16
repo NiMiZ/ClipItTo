@@ -8,6 +8,7 @@ Back to the [README](../README.md).
 | `↓` / `↑` | move the selection (it starts on the latest copy: `↓` next copy, `↑` the Groups row); `↑` on the top row returns to the search bar |
 | `Shift+Enter` | **Paste as…** a menu of changes to the text for this paste only: UPPER, lower, Title Case, trim, collapse spaces, one line, JSON pretty / minified, URL and Base64 encode / decode, and **keyboard layout** (below). Press the underlined letter. The stored copy is not changed |
 | `Enter` / click | copy the entry back to the clipboard and close (on a group: open/close it) |
+| `Ctrl+1` … `Ctrl+9` | **Quick paste:** paste the copy that wears that number (see below) |
 | `Ctrl+Shift+Enter` | **Paste once:** paste the selected copy and forget it, marked or not (see *Paste once* below) |
 | `→` / `←` | open / close a group; `→` in the empty search box opens **Groups** |
 | `Ctrl+S` / `Ctrl+P` | star / pin to the top (again to undo) |
@@ -26,6 +27,38 @@ place: its note, group, star, pin, position in Recent and "last used" time stay.
 the most recent one, the new text is also put on the system clipboard (no new entry is made from it) and a
 notification says so (the desktop's notification service on Linux, the tray message on Windows and macOS, or a
 line in the popup if neither works). Esc cancels.
+
+**Quick paste.** While the popup is open, the first copies wear a small number, and `Ctrl` with that number pastes the copy
+at once, from the search box or the list. **The history keeps its order:** after `Ctrl+3`, copy 3 is still copy 3 (Enter
+makes a copy the latest; quick paste never does, whatever *Make it the latest copy* says). During a search the results
+are numbered instead. Settings › Popup & pasting:
+- *Quick paste* turns it on or off (`quick_paste`, on by default); off, there are no numbers.
+- *Quick paste shortcut* (`quick_paste_key`): `Ctrl`, `Alt` or `Ctrl+Alt` with the number (⌘ and ⌥ on a Mac). The keys work in the
+  popup only: they are not taken from other programs.
+- *Copies with a number* (`quick_paste_count`): 1 to 9.
+- *Number the* (`quick_paste_from`): the **latest** copies (*Recent*, without the pinned ones above it), the **pinned** ones, or
+  the **starred** ones (Favorites first, then the starred copies in your groups; the popup then opens those groups).
+
+A password copy asks for the master password as always, a copy marked *Paste once* is forgotten after it, and with *Paste it
+into the window I came from* off the copy only goes to the clipboard.
+
+**Snippets.** A text copy can be a template that is filled in each time you paste it. Write it (copy any text, then Ctrl+E),
+right-click it and choose *Snippet*; it wears a small **snippet** tag. A copy that was in no group goes into the group
+*Snippets*, so it is not pruned.
+
+| In the text | Pasted as |
+|---|---|
+| `{date}`, `{time}` | today's date and the time, in your system's short form |
+| `{date:yyyy-MM-dd}`, `{time:HH:mm}` | the same in your own form (`yyyy` `MM` `dd` `dddd` `MMMM` · `HH` `mm` `ss` `AP`) |
+| `{clipboard}` | the text on the clipboard at that moment |
+| `{ask:Name}` | a value ClipItTo asks for; the same name is asked once, up to 10 names; `{ask}` without a name works too |
+
+Only a marked copy is filled in, and anything else in braces stays as it is, so code and JSON are safe. The stored copy never
+changes, and what was filled in is not kept in the history. If the clipboard holds a copy that a password manager marked,
+`{clipboard}` does not read it: nothing is pasted and the popup says so. Cancelling the question pastes nothing. The filled text does go through the system clipboard, so another clipboard
+manager, or Windows' own history (Win+V) if it is on, can keep it. *Paste as…* works on the text as
+it is written. The mark is kept in a backup and travels with a sync (a ClipItTo older than 1.4.0 ignores it); a snapshot keeps the text
+only. Pictures and password copies cannot be snippets.
 
 **Keyboard layout (Paste as…).** Text typed with the wrong layout becomes the other language on the same keys:
 copy `xccv`, press Shift+Enter, and *As Hebrew keyboard: סבבה* pastes `סבבה` (and `סבבה` → `xccv`). Choose the
@@ -222,7 +255,7 @@ pin them (`Alt+↑/↓` reorders them). Pinned, starred and grouped copies are n
 **Recent** is your copy history: each text once, the one you last copied first, starred and
 grouped copies included. Only pinned copies are left out, as they are listed right above.
 Pasting a copy from ClipItTo moves it to the top of Recent (`latest_after_paste`), except starred,
-pinned and grouped copies, which stay where they are.
+pinned and grouped copies, which stay where they are. Quick paste (`Ctrl+1` … `Ctrl+9`) never moves a copy.
 
 - *Delete* on a starred or grouped copy in Recent only takes it off Recent: it stays in its
   group (and comes back to Recent when you copy it again). In a group, or on an unfiled copy,

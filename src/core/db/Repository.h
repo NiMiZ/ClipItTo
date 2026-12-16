@@ -175,6 +175,8 @@ public:
     // --- Paste once (roadmap 17)
     // Marks a copy to be forgotten after its paste, or takes the mark off. Not in a backup.
     void setPasteOnce(qint64 id, bool once);
+    // Marks a text copy as a snippet (Snippet.h), or takes the mark off; no effect on a picture or a password copy.
+    void setSnippet(qint64 id, bool snippet);
     // Everything of a copy, kept in memory for the Undo of a Paste once removal (a password copy only as its sealed
     // blob, never in clear).
     struct Removed {
@@ -293,8 +295,8 @@ public:
     // Adds a copy that is not here, with the times and filing of the other device (`image` only for a picture).
     // Returns its id. The pin is not applied: call syncSetMeta.
     qint64 syncAdd(const SyncItem& item, const ImageClip& image);
-    // Pin, star, group and note of a copy as one set, with the time of the change; the pin only if the cap allows.
-    void syncSetMeta(qint64 id, const QString& note, const QString& group, bool favorite, bool pinned,
+    // Pin, star, group, note and snippet mark of a copy as one set, with the time of the change; the pin only if the cap allows.
+    void syncSetMeta(qint64 id, const QString& note, const QString& group, bool favorite, bool pinned, bool snippet,
                      const QString& metaChanged);
     // Deletes a copy (no scrub: call syncScrub() when a run is done). A local-only tombstone is left.
     bool syncDelete(qint64 id);

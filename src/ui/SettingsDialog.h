@@ -241,6 +241,10 @@ public:
     QCheckBox* startupBox() const { return m_startup; }
     QCheckBox* pasteBox() const { return m_paste; }
     QCheckBox* latestBox() const { return m_latest; }
+    QCheckBox* quickPasteBox() const { return m_quickPaste; }
+    QComboBox* quickPasteKeyBox() const { return m_quickPasteKey; }
+    QSpinBox* quickPasteCountBox() const { return m_quickPasteCount; }
+    QComboBox* quickPasteFromBox() const { return m_quickPasteFrom; }
     // Paste keys per program (Popup & pasting page): the switch and one row per rule "program = keys".
     QComboBox* pasteKeysBox() const { return m_pasteKeys; }
     QCheckBox* pasteKeysPerAppBox() const { return m_pasteKeysPerApp; }
@@ -464,6 +468,10 @@ private:
     QCheckBox* m_startup;
     QCheckBox* m_paste;
     QCheckBox* m_latest;
+    QCheckBox* m_quickPaste;
+    QComboBox* m_quickPasteKey;
+    QSpinBox* m_quickPasteCount;
+    QComboBox* m_quickPasteFrom;
     QComboBox* m_pasteKeys;
     QCheckBox* m_pasteKeysPerApp;
     QCheckBox* m_ignoreCase;

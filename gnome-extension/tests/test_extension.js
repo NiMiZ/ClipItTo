@@ -309,6 +309,38 @@ test('Paste types the requested shortcut', () => {
     ext.disable();
 });
 
+test('Paste waits until the keys of the shortcut are let go', () => {
+    const context = GLib.MainContext.default();
+    const run = ms => {
+        const end = GLib.get_monotonic_time() + ms * 1000;
+        while (GLib.get_monotonic_time() < end) {
+            context.iteration(false);
+            GLib.usleep(1000);
+        }
+    };
+    const ext = enabled();
+    state.modifiers = 4; // Ctrl
+    state.service.Paste('ctrl+v');
+    run(60);
+    assertEq(state.keyEvents, [], 'still held');
+    state.modifiers = 2; // Caps Lock does not count
+    run(60);
+    assertEq(state.keyEvents.length, 4, 'typed once');
+    state.keyEvents.length = 0;
+    state.modifiers = 8; // Alt
+    state.service.Paste('ctrl+v');
+    state.service.SetClipboard(''); // the panic key
+    state.modifiers = 0;
+    run(60);
+    assertEq(state.keyEvents, [], 'nothing is typed once the clipboard was emptied');
+    state.modifiers = 8;
+    state.service.Paste('ctrl+v');
+    ext.disable();
+    state.modifiers = 0;
+    run(60);
+    assertEq(state.keyEvents, [], 'nothing is typed once the extension is off');
+});
+
 test('toggle shortcut follows the setting and auto-starts the daemon', () => {
     const ext = enabled();
     assertEq(state.keybindings.size, 0, 'none by default');

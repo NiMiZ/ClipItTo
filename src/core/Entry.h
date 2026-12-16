@@ -39,6 +39,9 @@ struct Entry {
     // Marked "Paste once": removed from the history right after it is pasted from ClipItTo (shown with a "once" tag).
     bool pasteOnce = false;
 
+    // A snippet: {date}, {clipboard}, {ask:Name}… in its text are filled in when it is pasted (Snippet.h; "snippet" tag).
+    bool snippet = false;
+
     bool pinned() const { return pinPosition >= 0; }
     // Saved items are immune to pruning and rank first in search.
     bool isSaved() const { return favorite || !group.isEmpty() || pinned(); }

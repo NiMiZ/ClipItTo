@@ -89,6 +89,63 @@ private slots:
         QVERIFY(!m.findEntry(99).isValid());
     }
 
+    void quickNumbers()
+    {
+        using clipitto::QuickPasteFrom;
+        const auto ids = [](const HistoryModel& m) {
+            QList<qint64> out;
+            for (int n = 1; m.quickEntry(n).isValid(); ++n) {
+                if (m.quickEntry(n).data(HistoryModel::QuickNumberRole).toInt() != n) {
+                    return QList<qint64>{-1};
+                }
+                out << m.entryAt(m.quickEntry(n))->id;
+            }
+            return out;
+        };
+        Entry pin1 = entry(1, QStringLiteral("p1"));
+        pin1.pinPosition = 0;
+        Entry pin2 = entry(2, QStringLiteral("p2"));
+        pin2.pinPosition = 1;
+        Entry inGroup = entry(5, QStringLiteral("g"));
+        inGroup.group = QStringLiteral("Work");
+        Entry starredInGroup = entry(6, QStringLiteral("gs"));
+        starredInGroup.group = QStringLiteral("Work");
+        starredInGroup.favorite = true;
+        Entry favorite = entry(7, QStringLiteral("f"));
+        favorite.favorite = true;
+        HistoryModel m;
+        m.setContent({{QStringLiteral("Pinned"), {pin1, pin2}},
+                      {QStringLiteral("Recent"), {entry(3, QStringLiteral("a")), entry(4, QStringLiteral("b")), favorite}}},
+                     {{QStringLiteral("Work"), 2}}, {starredInGroup, inGroup}, {favorite});
+        QVERIFY(ids(m).isEmpty());
+        QVERIFY(!m.findEntry(3).data(HistoryModel::QuickColumnRole).toBool());
+
+        m.setQuickNumbers(9, QuickPasteFrom::Latest);
+        QCOMPARE(ids(m), (QList<qint64>{3, 4, 7}));
+        QVERIFY(m.findEntry(1).data(HistoryModel::QuickColumnRole).toBool()); // titles of both sections line up
+        QCOMPARE(m.findEntry(1).data(HistoryModel::QuickNumberRole).toInt(), 0);
+        QVERIFY(!m.findEntry(5).data(HistoryModel::QuickColumnRole).toBool());
+        m.setQuickNumbers(2, QuickPasteFrom::Latest);
+        QCOMPARE(ids(m), (QList<qint64>{3, 4}));
+        QCOMPARE(m.findEntry(7).data(HistoryModel::QuickNumberRole).toInt(), 0);
+        m.setQuickNumbers(9, QuickPasteFrom::Pinned);
+        QCOMPARE(ids(m), (QList<qint64>{1, 2}));
+        m.setQuickNumbers(9, QuickPasteFrom::Starred);
+        QCOMPARE(ids(m), (QList<qint64>{7, 6})); // Favorites, then the groups
+        QVERIFY(!m.findEntry(3).data(HistoryModel::QuickColumnRole).toBool());
+        m.setQuickNumbers(3, std::nullopt); // search results: whatever is listed
+        QCOMPARE(ids(m), (QList<qint64>{1, 2, 3}));
+
+        // Only pinned copies and nothing in Recent: none is the latest.
+        m.setContent({{QStringLiteral("Pinned"), {pin1}}, {QString(), {}}});
+        QVERIFY(ids(m).isEmpty()); // new content starts without numbers
+        m.setQuickNumbers(9, QuickPasteFrom::Latest);
+        QVERIFY(ids(m).isEmpty());
+        m.setContent({{QString(), {entry(3, QStringLiteral("a"))}}});
+        m.setQuickNumbers(9, QuickPasteFrom::Latest);
+        QCOMPARE(ids(m), QList<qint64>{3});
+    }
+
     void groupTreeStructure()
     {
         Entry a = entry(1, QStringLiteral("a"));

@@ -306,6 +306,10 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     , m_startup(new QCheckBox(tr("Start ClipItTo when I sign in"), this))
     , m_paste(new QCheckBox(tr("Paste it into the window I came from"), this))
     , m_latest(new QCheckBox(tr("Make it the latest copy in the history"), this))
+    , m_quickPaste(new QCheckBox(tr("Paste the numbered copies with the number keys"), this))
+    , m_quickPasteKey(new QComboBox(this))
+    , m_quickPasteCount(new QSpinBox(this))
+    , m_quickPasteFrom(new QComboBox(this))
     , m_pasteKeys(new QComboBox(this))
     , m_pasteKeysPerApp(new QCheckBox(tr("Choose the paste keys by the program (Ctrl+Shift+V in terminals)"), this))
     , m_ignoreCase(new QCheckBox(tr("Ignore letter case (ABC = abc)"), this))
@@ -612,6 +616,37 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_latest->setChecked(config.latestAfterPaste);
     m_latest->setToolTip(tr("As if you had copied it again. Off: it keeps its place in Recent."));
     pasteForm->addRow(QString(), m_latest);
+
+    // Quick paste: a small number beside the first copies, and one press that pastes by it.
+    m_quickPaste->setChecked(config.quickPaste);
+    m_quickPaste->setToolTip(tr("While the popup is open, a small number stands beside the first copies, and holding the keys "
+                                "below with that number pastes the copy at once. The history keeps its order: copy 3 "
+                                "is still copy 3 afterwards. During a search the results get the numbers."));
+    pasteForm->addRow(tr("Quick paste:"), m_quickPaste);
+    m_quickPasteKey->addItem(platformKeys(tr("Ctrl+1 … 9")), int(QuickPasteKey::Ctrl));
+    m_quickPasteKey->addItem(platformKeys(tr("Alt+1 … 9")), int(QuickPasteKey::Alt));
+    m_quickPasteKey->addItem(platformKeys(tr("Ctrl+Alt+1 … 9")), int(QuickPasteKey::CtrlAlt));
+    m_quickPasteKey->setCurrentIndex(m_quickPasteKey->findData(int(config.quickPasteKey)));
+    m_quickPasteKey->setToolTip(tr("The keys held together with the number. They work while the popup is open."));
+    pasteForm->addRow(tr("Quick paste shortcut:"), m_quickPasteKey);
+    m_quickPasteCount->setRange(1, 9);
+    m_quickPasteCount->setValue(config.quickPasteCount);
+    m_quickPasteCount->setToolTip(tr("How many copies get a number, 1 to 9"));
+    pasteForm->addRow(tr("Copies with a number:"), m_quickPasteCount);
+    m_quickPasteFrom->addItem(tr("Latest copies"), int(QuickPasteFrom::Latest));
+    m_quickPasteFrom->addItem(tr("Pinned copies"), int(QuickPasteFrom::Pinned));
+    m_quickPasteFrom->addItem(tr("Starred copies"), int(QuickPasteFrom::Starred));
+    m_quickPasteFrom->setCurrentIndex(m_quickPasteFrom->findData(int(config.quickPasteFrom)));
+    m_quickPasteFrom->setToolTip(tr("Which copies get the numbers. Starred: Favorites first, then the starred copies in "
+                                    "your groups; the popup opens those groups so the numbers can be seen."));
+    pasteForm->addRow(tr("Number the:"), m_quickPasteFrom);
+    const auto enableQuickPaste = [this](bool on) {
+        m_quickPasteKey->setEnabled(on);
+        m_quickPasteCount->setEnabled(on);
+        m_quickPasteFrom->setEnabled(on);
+    };
+    enableQuickPaste(config.quickPaste);
+    connect(m_quickPaste, &QCheckBox::toggled, this, enableQuickPaste);
 
     // The global paste keys: for every program no rule names, and for all of them where the program cannot be told.
     m_pasteKeys->addItem(tr("Ctrl+V"), int(PasteKeys::CtrlV));
@@ -2100,6 +2135,10 @@ Config SettingsDialog::config() const
     c.encryptHistory = m_encrypt->isChecked();
     c.pasteOnEnter = m_paste->isChecked();
     c.latestAfterPaste = m_latest->isChecked();
+    c.quickPaste = m_quickPaste->isChecked();
+    c.quickPasteKey = QuickPasteKey(m_quickPasteKey->currentData().toInt());
+    c.quickPasteCount = m_quickPasteCount->value();
+    c.quickPasteFrom = QuickPasteFrom(m_quickPasteFrom->currentData().toInt());
     c.pasteKeys = PasteKeys(m_pasteKeys->currentData().toInt());
     c.pasteKeysPerApp = m_pasteKeysPerApp->isChecked();
     c.pasteKeysApps.clear();

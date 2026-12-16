@@ -53,6 +53,9 @@ QJsonObject filing(const Entry& e)
     o[QStringLiteral("group")] = e.group;
     o[QStringLiteral("favorite")] = e.favorite;
     o[QStringLiteral("pin")] = e.pinPosition;
+    if (e.snippet) {
+        o[QStringLiteral("snippet")] = true;
+    }
     o[QStringLiteral("created")] = stamp(e.createdAt);
     o[QStringLiteral("last_used")] = stamp(e.lastUsed);
     return o;
@@ -314,6 +317,9 @@ std::optional<Report> importUnguarded(const QString& path, Parts parts, db::Repo
         repo.restoreFiling(id, parseStamp(o.value(QStringLiteral("created"))), parseStamp(o.value(QStringLiteral("last_used"))),
                            o.value(QStringLiteral("note")).toString(), o.value(QStringLiteral("group")).toString(),
                            o.value(QStringLiteral("favorite")).toBool(), o.value(QStringLiteral("off_recent")).toBool());
+        if (o.value(QStringLiteral("snippet")).toBool()) {
+            repo.setSnippet(id, true); // only a text copy takes the mark
+        }
         const int pin = o.value(QStringLiteral("pin")).toInt(-1);
         if (pin >= 0) {
             pins.emplace_back(pin, id);

@@ -5,10 +5,6 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 
 ## Next
 
-- **2. Quick paste keys:** `Ctrl+1`…`9` in the popup (or a global chord) paste the pinned copies without opening the list
-  and walking to them.
-- **3. Snippets with placeholders:** pinned copies that expand `{date}`, `{time}`, `{clipboard}`, or ask for a value,
-  when pasted (email replies, commands, addresses).
 - **5. Ignore apps list:** programs whose copies are never recorded (banking, remote desktop), on top of the
   password-manager rule. Needs to know which program a copy came from (item 21).
 - **Paste as another keyboard layout: Arabic.** Hebrew, Russian and Greek are there; Arabic is not. Later also the
@@ -17,6 +13,7 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 ## Open ideas
 
 ### Pasting and editing
+- **2. Quick paste without the popup:** a system-wide chord that pastes copy N (`Ctrl+1` … `9` in the popup exist).
 - **4. Paste queue:** select several copies, then paste them one after another with one chord; **join** selected copies.
 - **9. Clean links when copying.** *Paste as › Clean link* exists; cleaning the copy itself (optional setting) does not.
 - **12. Undo delete / Clear** for a few seconds, instead of only asking first. Today Undo covers only *Paste once* and
@@ -88,6 +85,7 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 ## Done
 
 - **1.** Transform on paste (case, trim, JSON, URL and Base64), and **9** in part: *Paste as › Clean link*.
+- **2.** Quick paste keys in the popup, and **3** snippets with placeholders (1.4.0).
 - **6.** Sensitive-pattern guard: keys, tokens and card numbers are kept as password copies.
 - **7.** Search filters (`img:`, `text:`, `pin:`, `star:`, `group:`, `note:`, `today:`, `since:`) and **24** regex search
   (`re:`); `/?` lists what the search box understands; password search (`pw:`) also looks at notes.

@@ -33,6 +33,12 @@ paste_on_enter = true       # choosing a copy (Enter or click) also pastes it in
 latest_after_paste = true   # a copy chosen in ClipItTo becomes the latest in the history,
                             # as if you had copied it again; false = it keeps its place.
                             # Starred, pinned and grouped copies always keep their place
+quick_paste = true          # in the popup, a small number stands beside the first copies, and Ctrl+1..9
+                            # pastes the copy with that number; the history keeps its order
+quick_paste_key = "ctrl"    # ctrl | alt | ctrl+alt; the keys held with the number (Mac: Cmd, Option)
+quick_paste_count = 9       # how many copies get a number (1-9)
+quick_paste_from = "latest" # latest | pinned | starred; which copies get the numbers. During a search
+                            # the results get them
 paste_keys = "ctrl+v"       # ctrl+v | shift+insert | ctrl+shift+v; the global choice, for programs no
                             # rule below names. Where the program cannot be told (KDE / wlroots Wayland),
                             # it is used for every program: set ctrl+shift+v there if you paste into a

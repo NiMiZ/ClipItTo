@@ -128,6 +128,22 @@ void drawFile(QPainter* painter, const QRectF& box, const QColor& color)
     painter->restore();
 }
 
+// Quick paste's number, as a small key cap.
+void drawNumber(QPainter* painter, const QRect& box, int number, const QFont& font, const QColor& color)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    QColor frame = color;
+    frame.setAlphaF(0.45);
+    painter->setPen(QPen(frame, 1));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+    painter->setFont(scaledFont(font, 0.8));
+    painter->setPen(color);
+    painter->drawText(box, Qt::AlignCenter, QString::number(number));
+    painter->restore();
+}
+
 // A chevron pointing right (collapsed) or down (expanded), centered in `box`.
 void drawChevron(QPainter* painter, const QRectF& box, bool expanded, const QColor& color)
 {
@@ -243,6 +259,13 @@ void HistoryDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
     const bool inTree = index.parent().isValid();
     const bool favorite = index.data(HistoryModel::FavoriteRole).toBool();
     const QColor starColor = selected ? text : pal.color(QPalette::Link);
+    if (index.data(HistoryModel::QuickColumnRole).toBool()) {
+        const int side = fm.height();
+        if (const int number = index.data(HistoryModel::QuickNumberRole).toInt(); number > 0) {
+            drawNumber(painter, QRect(content.left(), content.top(), side, side), number, option.font, text);
+        }
+        content.setLeft(content.left() + side + kGap);
+    }
     if (!inTree) {
         if (favorite) {
             painter->setPen(starColor);
@@ -269,12 +292,11 @@ void HistoryDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
                           QStringLiteral("★"));
         right -= w + kGap;
     }
-    // A copy marked "Paste once" wears a small "once" tag: it is forgotten after it is pasted.
-    if (index.data(HistoryModel::PasteOnceRole).toBool()) {
+    // A small pill before the age.
+    const auto drawTag = [&](const QString& label) {
         const QFont tagFont = scaledFont(option.font, 0.85);
         const QFontMetrics tfm(tagFont);
-        const QString onceLabel = QObject::tr("once");
-        const int w = tfm.horizontalAdvance(onceLabel) + 12;
+        const int w = tfm.horizontalAdvance(label) + 12;
         const QRect tag(right - w, content.top() + (fm.height() - tfm.height() - 2) / 2, w, tfm.height() + 2);
         QColor tagBg = text;
         tagBg.setAlphaF(0.22);
@@ -285,9 +307,15 @@ void HistoryDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
         painter->drawRoundedRect(tag, tag.height() / 2.0, tag.height() / 2.0);
         painter->setFont(tagFont);
         painter->setPen(text);
-        painter->drawText(tag, Qt::AlignCenter, onceLabel);
+        painter->drawText(tag, Qt::AlignCenter, label);
         painter->restore();
         right -= w + kGap;
+    };
+    if (index.data(HistoryModel::PasteOnceRole).toBool()) {
+        drawTag(QObject::tr("once")); // it is forgotten after it is pasted
+    }
+    if (index.data(HistoryModel::SnippetRole).toBool()) {
+        drawTag(QObject::tr("snippet")); // {date}, {clipboard}… are filled in when it is pasted
     }
     // Inside the group tree the group is already obvious from the position.
     const QString group = inTree ? QString() : index.data(HistoryModel::GroupRole).toString();

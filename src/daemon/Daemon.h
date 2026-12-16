@@ -84,6 +84,9 @@ struct DaemonOptions {
     // Pastes with synthetic keys where there is no desktop integration (tests replace it, so
     // they never type real keys); returns false where that isn't possible.
     std::function<bool(PasteKeys)> syntheticPaste;
+    // Whether Ctrl, Alt, Shift or Win is still held when the paste keys are due (tests). Null: the platform's answer, and
+    // "no" where syntheticPaste is replaced.
+    std::function<bool()> modifiersHeld;
     // Replaces the platform's answer to "which program gets the paste" (tests; see PasteKeys.h).
     std::function<PasteTarget()> pasteTarget;
     // Side notification (title, body); false = none could be shown, and the popup says it instead.
@@ -252,7 +255,11 @@ private:
     // Types the paste keys after the popup has hidden. `done(sent)` says whether they went out (false: paste_on_enter
     // is off, or this session cannot type them).
     void pasteIfWanted(std::function<void(bool sent)> done = {});
-    void pasteEntry(const Entry& entry, bool once);
+    // Once Ctrl, Alt, Shift and Win are up; not at all if a panic came since `epoch`.
+    void sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, int waitedMs);
+    bool modifiersHeldForPaste() const;
+    // `keepPlace` (quick paste): the copy does not become the latest, whatever latest_after_paste says.
+    void pasteEntry(const Entry& entry, bool once, bool keepPlace = false);
     void onOnceActivated(const Entry& entry);
     void helloUnlock(std::function<void(bool)> done);
     void setWindowsHello(bool on, std::function<void(QString error)> done);

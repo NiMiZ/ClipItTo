@@ -18,6 +18,7 @@
 #include <vector>
 
 class QDialog;
+class QKeyEvent;
 class QLabel;
 class QMenu;
 class QTimer;
@@ -110,6 +111,19 @@ public:
     static constexpr int kUndoMs = 10000;
     void setUndoMs(int ms); // tests shorten it
     void setQrView(QrView view) { m_qrView = std::move(view); }
+    // Snippets: what {clipboard} stands for (the owner reads the system clipboard; a copy a password manager marked is
+    // never read) and the box that asks for the {ask:Name} values.
+    struct ClipboardText {
+        enum class State { Ok, Marked, Empty, Busy };
+        State state = State::Empty;
+        QString text = {};
+    };
+    void setClipboardText(std::function<ClipboardText()> read) { m_clipboardText = std::move(read); }
+    void setSnippetPrompt(SnippetPrompt prompt) { m_snippetPrompt = std::move(prompt); }
+    // The right-click menu's Snippet: marks a text copy, or takes the mark off. One that is not kept anywhere yet goes
+    // into the Snippets group, so that it is not pruned with the history.
+    void toggleSnippet(qint64 id);
+    static QString snippetsGroup() { return QStringLiteral("Snippets"); }
     void setNotify(Notify notify) { m_notify = std::move(notify); }
     // Shows a text that is not a problem (a translation, a hint): a quiet window without a warning icon or a
     // system beep. With `offerPaste` it has a Paste button; returns true when the user chose it.
@@ -245,6 +259,8 @@ signals:
     // Ctrl+Shift+Enter (or the menu's paste once): paste this copy and forget it, marked or not. The owner pastes it,
     // then calls consumePasteOnce when the paste keys went out.
     void onceActivated(const clipitto::Entry& entry);
+    // Quick paste (Ctrl+1…9): paste this copy like entryActivated, but it keeps its place in the history.
+    void quickActivated(const clipitto::Entry& entry);
     void aboutToShow(); // before the popup takes focus (the previous window still has it)
     void closedAt(QPoint topLeft); // where it was when it hid (for popup_position = last)
     void visibilityChanged(bool visible);
@@ -273,7 +289,11 @@ private:
     Selection selectionOf(const QModelIndex& index) const;
     void activate(const QModelIndex& index);
     void activateOnce(const QModelIndex& index); // Ctrl+Shift+Enter
-    void activateWith(const QModelIndex& index, bool once);
+    enum class Activation { Normal, Once, Quick };
+    void activateWith(const QModelIndex& index, Activation how);
+    bool quickPasteKey(const QKeyEvent& event); // true: it was quick paste's, and is dealt with
+    bool fillSnippet(Entry& entry); // false: nothing to paste (cancelled, or a message was shown)
+    void updateFooterHint();
     void togglePasteOnce(qint64 id);
 
     void forgetPasteOnce(qint64 id);
@@ -345,6 +365,8 @@ private:
     ConfirmPrompt m_confirm;
     ConfirmPrompt m_deletePassword; // "Delete this password copy?" after a Paste once of a password copy
     QrView m_qrView;
+    std::function<ClipboardText()> m_clipboardText;
+    SnippetPrompt m_snippetPrompt;
     Notify m_notify;
     TextViewer m_viewText;
     quint64 m_resetEpoch = 0; // counts panicReset() calls: answers of work started before one are dropped
@@ -368,6 +390,11 @@ private:
     bool m_singleClick = true;
     PopupPosition m_position = PopupPosition::Cursor;
     StartFocus m_startFocus = StartFocus::Pinned;
+    bool m_quickPaste = true;
+    QuickPasteKey m_quickPasteKey = QuickPasteKey::Ctrl;
+    int m_quickPasteCount = 9;
+    QuickPasteFrom m_quickPasteFrom = QuickPasteFrom::Latest;
+    bool m_openQuickGroups = false; // the popup just opened: open the groups whose copies have a number
     std::optional<QPoint> m_lastPosition; // where it last closed
     QString m_busyMessage;
     int m_modalDepth = 0; // dialogs/menus open: don't hide on focus loss

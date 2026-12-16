@@ -77,6 +77,7 @@ struct HistoryModel::Node {
     QByteArray thumbnail; // pictures: PNG, decoded when first painted (see ThumbnailRole)
     bool revealed = false; // a password copy whose text is in `preview` for now
     int count = 0;
+    int quickNumber = 0;
     Node* parent = nullptr;
     int row = 0;
     std::vector<std::unique_ptr<Node>> children;
@@ -141,6 +142,7 @@ void HistoryModel::setContent(std::vector<Section> sections, const std::vector<G
 {
     clearRevealed(); // wipes revealed passwords; a refresh hides them again
     beginResetModel();
+    m_quick.clear();
     m_root = std::make_unique<Node>();
 
     if (!groupList.empty() || !favorites.empty()) {
@@ -286,6 +288,12 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
         return e.autoFiled && !e.group.isEmpty();
     case PasteOnceRole:
         return e.pasteOnce;
+    case SnippetRole:
+        return e.snippet;
+    case QuickNumberRole:
+        return n->quickNumber;
+    case QuickColumnRole:
+        return !m_quick.empty() && m_quickInTree == (n->parent != m_root.get());
     case FavoriteRole:
         return e.favorite;
     case HasNoteRole:
@@ -467,6 +475,55 @@ QModelIndex HistoryModel::firstEntry(StartFocus focus) const
         }
     }
     return firstEntry();
+}
+
+void HistoryModel::setQuickNumbers(int count, std::optional<QuickPasteFrom> from)
+{
+    for (Node* n : m_quick) {
+        n->quickNumber = 0;
+    }
+    m_quick.clear();
+    m_quickInTree = from == QuickPasteFrom::Starred;
+    const auto number = [&](Node* n) {
+        if (int(m_quick.size()) < count) {
+            m_quick.push_back(n);
+            n->quickNumber = int(m_quick.size());
+        }
+    };
+    if (m_quickInTree) {
+        const QModelIndex root = groupsRoot(); // Favorites first, then the groups, as listed
+        if (root.isValid()) {
+            forEachEntryNode(nodeFor(root), [&](Node* n) {
+                if (n->entry.favorite) {
+                    number(n);
+                }
+            });
+        }
+    } else {
+        // Recent is the last section when there are two; with one header (nothing in Recent) the list is only Pinned.
+        std::size_t start = 0;
+        int headers = 0;
+        if (from == QuickPasteFrom::Latest) {
+            for (std::size_t i = 0; i < m_root->children.size(); ++i) {
+                if (m_root->children[i]->kind == Kind::Header) {
+                    start = i;
+                    ++headers;
+                }
+            }
+        }
+        for (std::size_t i = start; headers != 1 && i < m_root->children.size(); ++i) {
+            Node* n = m_root->children[i].get();
+            if (n->kind == Kind::Entry && (from != QuickPasteFrom::Pinned || n->entry.pinned())) {
+                number(n);
+            }
+        }
+    }
+    emit layoutChanged(); // the column may come or go on every row
+}
+
+QModelIndex HistoryModel::quickEntry(int number) const
+{
+    return number >= 1 && number <= int(m_quick.size()) ? indexFor(m_quick[std::size_t(number - 1)]) : QModelIndex();
 }
 
 QModelIndex HistoryModel::findEntry(qint64 id, const QString& groupPath) const

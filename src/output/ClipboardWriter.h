@@ -22,6 +22,7 @@ public:
 
     // Without an integration on Wayland, this must run while one of our windows has focus.
     void setText(const QString& text);
+    void setFilledSnippet(const QString& text); // like setText; see ClipFilter::noteOwnFilled
     // A password copy (or a Paste once text, which is handled the same way: it is taken off the clipboard again
     // by clearPasted()): the text with the markers password managers set, so other clipboard
     // managers (and Windows' clipboard history) skip it too. Through the GNOME extension the
@@ -59,6 +60,7 @@ private:
     QClipboard* m_clipboard;
     ClipFilter& m_filter;
     DesktopIntegration* m_integration;
+    void writeText(const QString& text);
     ClearResult clearPastedImage();
     // The hash of the pixels of a pasted Paste once picture, made on a worker thread; not valid = none.
     std::shared_future<QByteArray> m_pendingImage;

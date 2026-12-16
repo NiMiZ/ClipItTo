@@ -53,6 +53,7 @@ private slots:
         a.repo->setGroup(grouped, QStringLiteral("Work/Servers"));
         a.repo->setFavorite(starred, true);
         a.repo->setPinned(pinned, true);
+        a.repo->setSnippet(grouped, true);
         a.repo->setGroupHiddenFromRecent(QStringLiteral("Work"), true);
         // A custom order (Zebra before Apple, which is not alphabetical) and a copy taken off Recent.
         const auto zebra = a.repo->ingest(QStringLiteral("z")).id;
@@ -82,6 +83,9 @@ private slots:
         TestDb b;
         const auto report = backup::importFrom(file(), {true, true}, *b.repo, nullptr, {}, &error);
         QVERIFY2(report, qPrintable(error));
+        for (const clipitto::Entry& e : b.repo->allEntries()) {
+            QCOMPARE(e.snippet, e.content == QLatin1String("kubectl get pods"));
+        }
         QCOMPARE(report->added, 7);
         QVERIFY(!report->settings); // the file has none
         QCOMPARE(b.repo->count(), 7);

@@ -1146,6 +1146,103 @@ private slots:
         QCOMPARE(d.repository()->countImages(), 0);
     }
 
+    void quickPasteKeepsTheOrder()
+    {
+        writeConfig("latest_after_paste = true\n");
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        for (const char* text : {"quick0", "quick1", "quick2"}) {
+            emit d.control()->ingestRequested(QString::fromLatin1(text), {});
+        }
+        const auto order = [&d] {
+            QStringList out;
+            for (const auto& e : d.repository()->recentUnpinned(3)) {
+                out << e.content;
+            }
+            return out;
+        };
+        emit d.control()->showRequested(QString());
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_3, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("quick0"));
+        QTest::qWait(150); // the clipboard's echo must not move it either
+        QCOMPARE(order(), (QStringList{"quick2", "quick1", "quick0"})); // number 3 is still number 3
+        // Enter, by contrast, makes it the latest.
+        emit d.control()->showRequested(QString());
+        QTest::keyClicks(d.popup()->searchBar(), QStringLiteral("quick0"));
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_Return);
+        QTRY_COMPARE(order(), (QStringList{"quick0", "quick2", "quick1"}));
+    }
+
+    void thePasteWaitsForTheShortcutsKeysToBeLetGo()
+    {
+        writeConfig("paste_on_enter = true\n");
+        bool held = true;
+        int typed = 0;
+        DaemonOptions o = options();
+        o.modifiersHeld = [&held] { return held; };
+        o.syntheticPaste = [&typed](PasteKeys) {
+            ++typed;
+            return true;
+        };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        emit d.control()->ingestRequested(QStringLiteral("wait for me"), {});
+        emit d.control()->showRequested(QString());
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QTest::qWait(300);
+        QCOMPARE(typed, 0); // Ctrl is still down
+        held = false;
+        QTRY_COMPARE(typed, 1);
+
+        // A panic while it waits: nothing is pasted afterwards.
+        held = true;
+        emit d.control()->showRequested(QString());
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QTest::qWait(120);
+        d.panic();
+        held = false;
+        QTest::qWait(150);
+        QCOMPARE(typed, 1);
+    }
+
+    void aSnippetTakesTheClipboardButNeverAPassword()
+    {
+        writeConfig("");
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        int refused = 0;
+        d.popup()->setNotify([&refused](QWidget*, const QString&) { ++refused; });
+        const qint64 id = d.repository()->ingest(QStringLiteral("<{clipboard}>")).id;
+        d.popup()->toggleSnippet(id);
+        const auto paste = [&d, id] {
+            emit d.control()->showRequested(QString());
+            emit d.popup()->view()->activateRequested(d.popup()->model()->findEntry(id));
+        };
+        QGuiApplication::clipboard()->setText(QStringLiteral("inside"));
+        paste();
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("<inside>"));
+        QTest::qWait(150);
+        QCOMPARE(d.repository()->get(id)->content, QStringLiteral("<{clipboard}>"));
+        for (const auto& e : d.repository()->allEntries()) {
+            QVERIFY(e.content != QLatin1String("<inside>")); // what was filled in is not kept
+        }
+        auto* marked = new QMimeData;
+        marked->setText(QStringLiteral("hunter2"));
+        marked->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+        QGuiApplication::clipboard()->setMimeData(marked);
+        paste();
+        QCOMPARE(refused, 1);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("hunter2")); // left alone
+        // A password pasted from ClipItTo counts too when nothing marks it (the GNOME extension).
+        Entry once;
+        once.content = QStringLiteral("hunter3");
+        emit d.popup()->onceActivated(once); // put on the clipboard as a password is
+        QGuiApplication::clipboard()->setText(QStringLiteral("hunter3"));
+        paste();
+        QCOMPARE(refused, 2);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("hunter3"));
+    }
+
     void latestAfterPasteCanBeTurnedOff()
     {
         writeConfig("latest_after_paste = false\n");

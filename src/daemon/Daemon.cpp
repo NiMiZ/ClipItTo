@@ -5,6 +5,9 @@
 #include <algorithm>
 
 #include "CapturePipeline.h"
+#include "ClipFilter.h"
+#include "NativeClipboard.h"
+#include "SelectionCheck.h"
 #include "GameWatcher.h"
 #include "GnomeShortcut.h"
 #include "Hotkey.h"
@@ -28,6 +31,7 @@
 #include "db/Repository.h"
 #include "db/Sqlite.h"
 
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -37,6 +41,7 @@
 #include <QSaveFile>
 #include <QGuiApplication>
 #include <QLoggingCategory>
+#include <QMimeData>
 #include <QThread>
 #include <QThreadPool>
 #include <QTime>
@@ -48,6 +53,52 @@ Q_LOGGING_CATEGORY(lcDaemon, "clipitto.daemon")
 namespace clipitto {
 
 namespace {
+
+// What {clipboard} in a snippet stands for. The markers come first: the text of a copy a password manager marked is never
+// read. Not logged.
+ui::PopupWindow::ClipboardText clipboardForSnippet(const ClipFilter& filter)
+{
+    using State = ui::PopupWindow::ClipboardText::State;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    // Only where Qt shows real windows too: an offscreen run (tests) has a clipboard of its own.
+    const QString platform = QGuiApplication::platformName();
+    if (platform == QLatin1String("windows") || platform == QLatin1String("cocoa")) {
+        capture::NativeClipboardRead read;
+        for (int tries = 0; tries < 4; ++tries) {
+            if (tries > 0) {
+                QThread::msleep(20); // another program is still writing it
+            }
+            read = capture::readNativeClipboard(/*readMarkedText=*/false);
+            if (read.status != capture::NativeClipboardRead::Status::Busy) {
+                break;
+            }
+        }
+        switch (checkSelection(read)) {
+        case SelectionCheck::Ok:
+            return filter.isOwnPassword(read.text) ? ui::PopupWindow::ClipboardText{State::Marked}
+                                                   : ui::PopupWindow::ClipboardText{State::Ok, read.text};
+        case SelectionCheck::Marked:
+            return {State::Marked};
+        case SelectionCheck::Busy:
+            return {State::Busy};
+        case SelectionCheck::Empty:
+            break;
+        }
+        return {State::Empty};
+    }
+#endif
+    const QMimeData* data = QGuiApplication::clipboard()->mimeData();
+    const QStringList formats = data ? data->formats() : QStringList();
+    if (ClipFilter::isSensitive(formats) || ClipFilter::isTransient(formats)) {
+        return {State::Marked};
+    }
+    QString text = data ? data->text() : QString();
+    text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")); // as the native readers do
+    if (filter.isOwnPassword(text)) {
+        return {State::Marked}; // a password pasted from ClipItTo: the GNOME extension cannot mark it
+    }
+    return text.trimmed().isEmpty() ? ui::PopupWindow::ClipboardText{} : ui::PopupWindow::ClipboardText{State::Ok, text};
+}
 
 QString displayName(SessionEnv::Display display)
 {
@@ -393,6 +444,12 @@ Daemon::StartResult Daemon::start(QString* error)
     connect(m_popup.get(), &ui::PopupWindow::aboutToShow, this, [this] { runAutoForget(); });
     connect(m_popup.get(), &ui::PopupWindow::entryActivated, this, &Daemon::onEntryActivated);
     connect(m_popup.get(), &ui::PopupWindow::onceActivated, this, &Daemon::onOnceActivated);
+    connect(m_popup.get(), &ui::PopupWindow::quickActivated, this, [this](const Entry& entry) {
+        pasteEntry(entry, entry.pasteOnce, /*keepPlace=*/true); // quick paste: the numbers stay where they are
+    });
+    m_popup->setClipboardText([this] {
+        return m_pipeline ? clipboardForSnippet(m_pipeline->filter()) : ui::PopupWindow::ClipboardText{};
+    });
     connect(m_popup.get(), &ui::PopupWindow::textActivated, this, &Daemon::onTextActivated);
     connect(m_popup.get(), &ui::PopupWindow::richActivated, this, &Daemon::onRichActivated);
     connect(m_popup.get(), &ui::PopupWindow::textEdited, this, &Daemon::onTextEdited);
@@ -556,7 +613,7 @@ void Daemon::onOnceActivated(const Entry& entry)
     pasteEntry(entry, true); // Ctrl+Shift+Enter: paste and forget, marked or not
 }
 
-void Daemon::pasteEntry(const Entry& entry, bool once)
+void Daemon::pasteEntry(const Entry& entry, bool once, bool keepPlace)
 {
     // Runs before the popup hides: without the shell integration on Wayland, setting the
     // clipboard needs our focus.
@@ -589,10 +646,12 @@ void Daemon::pasteEntry(const Entry& entry, bool once)
         }
     } else if (once) {
         m_writer->setPassword(entry.content); // marked like a password: other managers skip it; cleared after the paste
+    } else if (entry.snippet) {
+        m_writer->setFilledSnippet(entry.content); // not the stored text: never to be taken for a new copy
     } else {
         m_writer->setText(entry.content);
     }
-    if (m_config.latestAfterPaste && !entry.isSaved()) {
+    if (m_config.latestAfterPaste && !entry.isSaved() && !keepPlace) {
         // As if it had been copied again: the latest in the history. A filed copy (starred,
         // pinned or in a group) stays where it is: Recent is not reshuffled by using it. (The clipboard's echo
         // of our own write is ignored by the capture filter either way.)
@@ -732,28 +791,54 @@ void Daemon::pasteIfWanted(std::function<void(bool sent)> done)
         return;
     }
     // Give the previously focused window time to get focus back after the popup hides.
-    QTimer::singleShot(80, this, [this, done = std::move(done)] {
-        bool sent = true;
-        const PasteTarget target = currentPasteTarget();
-        const pastekeys::Choice choice = pastekeys::choose(m_config.pasteKeys, m_config.pasteKeysPerApp,
-                                                           m_config.pasteKeysApps, target);
-        // Which rule decided, never the window or what is pasted.
-        qCDebug(lcDaemon).noquote() << "paste keys" << pastekeys::chordName(choice.keys)
-                                    << (choice.rule.isEmpty() ? QStringLiteral("(paste_keys)")
-                                        : choice.builtIn      ? QStringLiteral("(built-in rule %1)").arg(choice.rule)
-                                                              : QStringLiteral("(your rule %1)").arg(choice.rule));
-        if (integrationAvailable()) {
-            m_integration->paste(choice.keys); // a call over D-Bus with no answer: taken as sent
-        } else if (!(m_options.syntheticPaste ? m_options.syntheticPaste(choice.keys)
-                                              : pasteWithSyntheticKeys(choice.keys))) {
-            qCInfo(lcDaemon) << "paste_on_enter is not supported in this session "
-                                "(needs the GNOME Shell extension on Wayland)";
-            sent = false;
-        }
-        if (done) {
-            done(sent);
-        }
+    QTimer::singleShot(80, this, [this, epoch = m_panicEpoch, done = std::move(done)]() mutable {
+        sendPasteKeys(std::move(done), epoch, 0);
     });
+}
+
+bool Daemon::modifiersHeldForPaste() const
+{
+    if (m_options.modifiersHeld) {
+        return m_options.modifiersHeld();
+    }
+    // The GNOME extension waits by itself; a replaced paste (tests) must not depend on the real keyboard.
+    return !m_options.syntheticPaste && !integrationAvailable() && modifierKeysHeld();
+}
+
+void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, int waitedMs)
+{
+    if (epoch != m_panicEpoch) {
+        return; // a panic came in between: nothing is pasted any more
+    }
+    // After Alt+3 or Ctrl+Shift+Enter the keys may still be down, and would turn Ctrl+V into another shortcut.
+    constexpr int kStepMs = 15;
+    constexpr int kMaxWaitMs = 1500;
+    if (waitedMs < kMaxWaitMs && modifiersHeldForPaste()) {
+        QTimer::singleShot(kStepMs, this, [this, epoch, waitedMs, done = std::move(done)]() mutable {
+            sendPasteKeys(std::move(done), epoch, waitedMs + kStepMs);
+        });
+        return;
+    }
+    bool sent = true;
+    const PasteTarget target = currentPasteTarget();
+    const pastekeys::Choice choice = pastekeys::choose(m_config.pasteKeys, m_config.pasteKeysPerApp,
+                                                       m_config.pasteKeysApps, target);
+    // Which rule decided, never the window or what is pasted.
+    qCDebug(lcDaemon).noquote() << "paste keys" << pastekeys::chordName(choice.keys)
+                                << (choice.rule.isEmpty() ? QStringLiteral("(paste_keys)")
+                                    : choice.builtIn      ? QStringLiteral("(built-in rule %1)").arg(choice.rule)
+                                                          : QStringLiteral("(your rule %1)").arg(choice.rule));
+    if (integrationAvailable()) {
+        m_integration->paste(choice.keys); // a call over D-Bus with no answer: taken as sent
+    } else if (!(m_options.syntheticPaste ? m_options.syntheticPaste(choice.keys)
+                                          : pasteWithSyntheticKeys(choice.keys))) {
+        qCInfo(lcDaemon) << "paste_on_enter is not supported in this session "
+                            "(needs the GNOME Shell extension on Wayland)";
+        sent = false;
+    }
+    if (done) {
+        done(sent);
+    }
 }
 
 // Debug lines are on by default in Qt, so the off state is set explicitly. The file is for people who cannot read a console (the
