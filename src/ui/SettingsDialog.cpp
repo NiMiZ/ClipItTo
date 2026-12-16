@@ -811,25 +811,8 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         m_startup->hide();
     }
     privacyForm->addRow(QString(), encryptRow);
-    // The explanation lives behind the (i); the window only says something when it's wrong.
-    QString info = tr(kEncryptionNote).toHtmlEscaped();
-    QString status;
-    if (!encryption.available) {
-        m_encrypt->setEnabled(false); // keep the current state visible but unchangeable
-        status = tr("Not available on this system.");
-        info = tr("<b>Not available:</b> %1").arg(encryption.reason.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
-    }
-    if (config.encryptHistory && !encryption.active) {
-        // The setting asks for it, the file is not: say so plainly, never let it look done.
-        status = tr("<b>Currently NOT encrypted.</b>") + (encryption.available ? QString() : QLatin1Char(' ') + status);
-        if (!encryption.problem.isEmpty()) {
-            info = tr("<b>Last problem:</b> %1").arg(encryption.problem.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
-        }
-    }
-    setInfo(m_encryptionInfo, info);
     m_encryptionStatus->setWordWrap(true);
-    m_encryptionStatus->setEnabled(config.encryptHistory && !encryption.active); // a warning isn't dimmed
-    setNote(m_encryptionStatus, status);
+    setEncryptionSupport(encryption);
     privacyForm->addRow(QString(), m_encryptionStatus);
     connect(resetShortcut, &QPushButton::clicked, this, [this] {
         if (m_shortcutWin) {
@@ -2208,14 +2191,55 @@ void SettingsDialog::browseSyncFolder()
     }
 }
 
+void SettingsDialog::setEncryptionSupport(const EncryptionSupport& encryption)
+{
+    // The explanation lives behind the (i); the window only says something when it's wrong.
+    QString info = tr(kEncryptionNote).toHtmlEscaped();
+    QString status;
+    m_encrypt->setEnabled(encryption.available); // otherwise: the current state stays visible but unchangeable
+    if (encryption.checking) {
+        status = tr("Asking the system keyring…");
+    } else if (!encryption.available) {
+        status = tr("Not available on this system.");
+        info = tr("<b>Not available:</b> %1").arg(encryption.reason.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
+    }
+    const bool warn = m_config.encryptHistory && !encryption.active;
+    if (warn) {
+        // The setting asks for it, the file is not: say so plainly, never let it look done.
+        status = tr("<b>Currently NOT encrypted.</b>") + (encryption.available ? QString() : QLatin1Char(' ') + status);
+        if (!encryption.problem.isEmpty()) {
+            info = tr("<b>Last problem:</b> %1").arg(encryption.problem.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
+        }
+    }
+    setInfo(m_encryptionInfo, info);
+    m_encryptionStatus->setEnabled(warn); // a warning isn't dimmed
+    setNote(m_encryptionStatus, status);
+}
+
+void SettingsDialog::setSyncAvailable(bool available, const QString& reason)
+{
+    m_syncSupport.checking = false;
+    m_syncSupport.available = available;
+    m_syncSupport.reason = reason;
+    refreshSync();
+}
+
 void SettingsDialog::refreshSync()
 {
+    if (m_syncLookingUp) {
+        return; // called from the events that run while the keyring is asked below
+    }
     // The keyring is asked only once sync is on (or a folder is chosen): opening Settings must not touch it, because
     // that can show the keyring's unlock window or ClipItTo's note about it for a feature that is off.
-    const bool lookUp = (m_syncEnabled && m_syncEnabled->isChecked()) || !m_syncFolder->text().trimmed().isEmpty();
+    // Nor before the keyring is known to answer: the window would wait for it.
+    const bool lookUp = m_syncSupport.available && !m_syncSupport.checking
+        && ((m_syncEnabled && m_syncEnabled->isChecked()) || !m_syncFolder->text().trimmed().isEmpty());
+    m_syncLookingUp = true;
     const bool has = lookUp && m_syncSupport.hasPassphrase && m_syncSupport.hasPassphrase();
+    m_syncLookingUp = false;
     const bool folder = !m_syncFolder->text().trimmed().isEmpty();
-    m_syncPassphraseState->setText(!m_syncSupport.available
+    m_syncPassphraseState->setText(m_syncSupport.checking ? tr("Asking the system keyring…")
+                                   : !m_syncSupport.available
                                        ? tr("Needs the system keyring: %1").arg(m_syncSupport.reason)
                                        : (has ? tr("Set (the key is kept in the system keyring)") : tr("Not set")));
     m_syncSet->setText(has ? tr("Change…") : tr("Set…"));

@@ -2,6 +2,10 @@
 
 #include "KeyStore.h"
 
+#include <functional>
+#include <utility>
+#include <vector>
+
 // In-memory stand-in for the system keyring.
 class FakeKeyStore : public clipitto::KeyStore {
 public:
@@ -11,9 +15,29 @@ public:
     bool loseWrites = false; // reports success but keeps nothing (session-only keyring)
     std::optional<QByteArray> stored;
 
+    bool slow = false; // availableAsync() answers only when the test calls answer()
+    int waits = 0; // calls of available() while slow: each would have held up the caller
+    std::vector<std::function<void(bool, const QString&)>> waiting;
+
+    void availableAsync(std::function<void(bool, const QString&)> done) override
+    {
+        if (slow) {
+            waiting.push_back(std::move(done));
+            return;
+        }
+        KeyStore::availableAsync(std::move(done));
+    }
+    void answer()
+    {
+        for (const auto& done : std::exchange(waiting, {})) {
+            done(isAvailable, isAvailable ? QString() : QStringLiteral("no keyring in this test"));
+        }
+    }
+
     bool mayAsk() const override { return asks; }
     bool available(QString* why) override
     {
+        waits += slow ? 1 : 0;
         if (!isAvailable && why) {
             *why = QStringLiteral("no keyring in this test");
         }

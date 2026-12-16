@@ -880,19 +880,20 @@ void Daemon::reloadConfig()
     reload(false);
 }
 
+QString Daemon::encryptionMissing() const
+{
+    return !db::encryptionSupported() ? tr("this build has no encryption support")
+        : !m_options.keyStore         ? tr("this build has no system keyring support")
+                                      : QString();
+}
+
 bool Daemon::encryptionAvailable(QString* why) const
 {
-    const auto fail = [why](const QString& reason) {
+    if (const QString missing = encryptionMissing(); !missing.isEmpty()) {
         if (why) {
-            *why = reason;
+            *why = missing;
         }
         return false;
-    };
-    if (!db::encryptionSupported()) {
-        return fail(tr("this build has no encryption support"));
-    }
-    if (!m_options.keyStore) {
-        return fail(tr("this build has no system keyring support"));
     }
     return m_options.keyStore->available(why);
 }
@@ -1128,7 +1129,10 @@ void Daemon::openSettings()
         support.note = tr("Bind \"clipitto --toggle\" to a shortcut in your desktop's keyboard settings.");
     }
     ui::EncryptionSupport encryption;
-    encryption.available = encryptionAvailable(&encryption.reason);
+    // The keyring is asked once the window is made, and the window does not wait: a keyring can take 10 seconds to
+    // answer (locked, or none running), and Settings seemed not to open.
+    encryption.reason = encryptionMissing();
+    encryption.checking = encryption.reason.isEmpty();
     encryption.active = m_encrypted;
     encryption.problem = m_encryptionError;
     ui::PasswordSupport passwords;
@@ -1148,7 +1152,7 @@ void Daemon::openSettings()
     ui::SyncSupport syncing;
     if (m_sync) {
         SyncService* service = m_sync.get();
-        syncing.available = service->available(&syncing.reason);
+        syncing.checking = true;
         syncing.hasPassphrase = [service] { return service->hasPassphrase(); };
         syncing.setPassphrase = [service](const QString& folder, QByteArray passphrase, bool startNew,
                                           std::function<void(QString, bool)> done) {
@@ -1169,6 +1173,24 @@ void Daemon::openSettings()
     dialog.setPhone(phoneSupport());
     dialog.setUpdates(updateSupport());
     m_settingsDialog = &dialog;
+    const QPointer<ui::SettingsDialog> open(&dialog); // an answer may come after it was closed
+    if (encryption.checking) {
+        m_options.keyStore->availableAsync([open, encryption](bool ok, const QString& why) mutable {
+            if (open) {
+                encryption.checking = false;
+                encryption.available = ok;
+                encryption.reason = why;
+                open->setEncryptionSupport(encryption);
+            }
+        });
+    }
+    if (m_sync) {
+        m_sync->availableAsync([open](bool ok, const QString& why) {
+            if (open) {
+                open->setSyncAvailable(ok, why);
+            }
+        });
+    }
     const int result = m_popup->execDialog(dialog);
     m_settingsDialog = nullptr; // before anything below can ask for Settings again
     if (std::exchange(m_reloadAfterSettings, false)) {

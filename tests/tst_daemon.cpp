@@ -22,6 +22,8 @@
 #include <QMenu>
 #include <QClipboard>
 #include <QImage>
+#include <QCheckBox>
+#include <QLabel>
 #include <QMimeData>
 #include <QPixmap>
 #include <QFile>
@@ -363,6 +365,57 @@ private slots:
         d.openSettings();
         QCOMPARE(windows, 1);
         QVERIFY(width <= QGuiApplication::primaryScreen()->availableGeometry().width());
+    }
+
+    // Settings seemed not to open on Linux: it waited for the keyring's answer first, up to 10 seconds.
+    void settingsOpensWithoutWaitingForTheKeyring()
+    {
+        writeConfig("");
+        DaemonOptions o = options();
+        const auto history = std::make_shared<FakeKeyStore>();
+        const auto sync = std::make_shared<FakeKeyStore>();
+        o.keyStore = history;
+        o.syncKeyStore = sync;
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        history->slow = true;
+        sync->slow = true;
+        bool visible = false;
+        bool lockedWhileAsking = false;
+        bool answered = false;
+        QTimer::singleShot(0, this, [&] {
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                auto* dialog = qobject_cast<clipitto::ui::SettingsDialog*>(widget);
+                if (!dialog) {
+                    continue;
+                }
+                visible = dialog->isVisible();
+                lockedWhileAsking = !dialog->encryptBox()->isEnabled()
+                    && dialog->syncPassphraseLabel()->text().contains(QLatin1String("Asking"));
+                history->answer();
+                sync->answer();
+                answered = dialog->encryptBox()->isEnabled() == d.encryptionMissing().isEmpty()
+                    && dialog->syncPassphraseLabel()->text() == QLatin1String("Not set");
+                dialog->reject();
+            }
+        });
+        d.openSettings();
+        QVERIFY(visible);
+        QVERIFY(lockedWhileAsking);
+        QVERIFY(answered);
+        QCOMPARE(history->waits + sync->waits, 0);
+
+        // Closed before the keyring answers: the late answer is dropped.
+        QTimer::singleShot(0, this, [] {
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                if (auto* dialog = qobject_cast<clipitto::ui::SettingsDialog*>(widget)) {
+                    dialog->reject();
+                }
+            }
+        });
+        d.openSettings();
+        history->answer();
+        sync->answer();
     }
 
     void ingestRequestStoresText()

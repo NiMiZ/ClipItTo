@@ -168,6 +168,7 @@ public:
     bool isHistoryEncrypted() const { return m_encrypted; }
     // Whether encryption can be turned on here (build support + reachable keyring).
     bool encryptionAvailable(QString* why = nullptr) const;
+    QString encryptionMissing() const; // what this build lacks for it, without asking the keyring; empty: nothing
 
     const Config& config() const { return m_config; }
     db::Repository* repository() const { return m_repo.get(); }

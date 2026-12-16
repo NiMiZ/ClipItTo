@@ -14,7 +14,9 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
   you paste it, and `{ask:Name}` asks you for a value. The stored copy stays as it is, and what was filled in is not kept by ClipItTo.
   A password on the clipboard is never put into a snippet. See [Using ClipItTo](docs/usage.md).
 
-**Bug fixes (1)**
+**Bug fixes (2)**
+- Linux: Settings opens at once. It waited for the system keyring to answer first, which could take 10 seconds or more when
+  the keyring was slow, locked or not running.
 - Pasting waits until Ctrl, Alt, Shift and Win are let go. Before, keys still held after Ctrl+Shift+Enter could turn the
   paste into another shortcut.
 

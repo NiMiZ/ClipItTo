@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLoggingCategory>
+#include <QPointer>
 #include <QSysInfo>
 #include <QtConcurrent>
 
@@ -148,6 +149,24 @@ bool SyncService::available(QString* why)
         *why = m_availableWhy;
     }
     return m_availableState == 1;
+}
+
+void SyncService::availableAsync(std::function<void(bool ok, const QString& why)> done)
+{
+    if (m_availableState >= 0 || !m_keys) {
+        QString why;
+        const bool ok = available(&why);
+        done(ok, why);
+        return;
+    }
+    m_keys->availableAsync([self = QPointer<SyncService>(this), done = std::move(done)](bool ok, const QString& why) {
+        if (!self) {
+            return;
+        }
+        self->m_availableState = ok ? 1 : 0;
+        self->m_availableWhy = why.isEmpty() && !ok ? tr("no system keyring is available") : why;
+        done(ok, self->m_availableWhy);
+    });
 }
 
 bool SyncService::loadKey()

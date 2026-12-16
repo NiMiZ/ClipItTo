@@ -60,6 +60,36 @@ bool KeychainKeyStore::available(QString* why)
     return false;
 }
 
+void KeychainKeyStore::availableAsync(std::function<void(bool ok, const QString& why)> done)
+{
+    if (!QKeychain::isAvailable()) {
+        done(false, QStringLiteral("no system keyring is available"));
+        return;
+    }
+    auto* probe = new QKeychain::ReadPasswordJob(kService);
+    probe->setAutoDelete(false);
+    probe->setKey(m_entry);
+    // Answered once: by the keyring or by the timeout, whichever is first. The job goes with the answer.
+    auto answer = [probe, done = std::move(done)](bool ok, const QString& why) {
+        probe->disconnect();
+        probe->deleteLater();
+        done(ok, why);
+    };
+    QObject::connect(probe, &QKeychain::Job::finished, probe, [probe, answer] {
+        const auto reply = answer; // disconnecting below deletes this lambda and what it holds
+        const bool ok = probe->error() == QKeychain::NoError || probe->error() == QKeychain::EntryNotFound;
+        reply(ok, ok ? QString() : probe->errorString());
+    });
+    auto* timeout = new QTimer(probe);
+    timeout->setSingleShot(true);
+    QObject::connect(timeout, &QTimer::timeout, probe, [answer] {
+        const auto reply = answer;
+        reply(false, QStringLiteral("the system keyring did not answer"));
+    });
+    timeout->start(kTimeoutMs);
+    probe->start();
+}
+
 std::optional<QByteArray> KeychainKeyStore::read(QString* error)
 {
     QKeychain::ReadPasswordJob job(kService);

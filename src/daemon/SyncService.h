@@ -47,6 +47,7 @@ public:
 
     // Whether a keyring can keep the key (asked once).
     bool available(QString* why = nullptr);
+    void availableAsync(std::function<void(bool ok, const QString& why)> done); // the same without waiting
     bool hasPassphrase();
     // Joins the group of the files in `folder` (they must open with `passphrase`) or, with `startNew`, makes a new group.
     // The Argon2id work is on a worker. `done(error, mismatch)`: empty error = worked; `mismatch` = files exist that this
