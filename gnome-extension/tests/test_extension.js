@@ -309,6 +309,38 @@ test('Paste types the requested shortcut', () => {
     ext.disable();
 });
 
+test('Paste waits until the keys of the shortcut are let go', () => {
+    const context = GLib.MainContext.default();
+    const run = ms => {
+        const end = GLib.get_monotonic_time() + ms * 1000;
+        while (GLib.get_monotonic_time() < end) {
+            context.iteration(false);
+            GLib.usleep(1000);
+        }
+    };
+    const ext = enabled();
+    state.modifiers = 4; // Ctrl
+    state.service.Paste('ctrl+v');
+    run(60);
+    assertEq(state.keyEvents, [], 'still held');
+    state.modifiers = 2; // Caps Lock does not count
+    run(60);
+    assertEq(state.keyEvents.length, 4, 'typed once');
+    state.keyEvents.length = 0;
+    state.modifiers = 8; // Alt
+    state.service.Paste('ctrl+v');
+    state.service.SetClipboard(''); // the panic key
+    state.modifiers = 0;
+    run(60);
+    assertEq(state.keyEvents, [], 'nothing is typed once the clipboard was emptied');
+    state.modifiers = 8;
+    state.service.Paste('ctrl+v');
+    ext.disable();
+    state.modifiers = 0;
+    run(60);
+    assertEq(state.keyEvents, [], 'nothing is typed once the extension is off');
+});
+
 test('toggle shortcut follows the setting and auto-starts the daemon', () => {
     const ext = enabled();
     assertEq(state.keybindings.size, 0, 'none by default');
@@ -385,6 +417,24 @@ test('the popup is found among ClipItTo windows, not a dialog of its own', () =>
     state.windows = [dialog, main];
     state.service.ActivateWindowAt('center');
     assert(state.activated[0] === main, 'the popup, not the dialog');
+    ext.disable();
+});
+
+test('"dialog" focuses the window above the popup, and moves nothing', () => {
+    const ext = enabled();
+    const main = popup();
+    const settings = makeWindow({wmClass: 'io.github.nimiz.ClipItTo', transientFor: main});
+    const question = makeWindow({wmClass: 'io.github.nimiz.ClipItTo', transientFor: settings});
+    const other = makeWindow({wmClass: 'org.gnome.TextEditor'});
+    state.windows = [main, settings, question, other];
+    state.service.ActivateWindowAt('dialog');
+    assert(state.activated[0] === question, 'the topmost one');
+    assertEq(state.moved.length, 0);
+    state.windows = [main, other];
+    state.service.ActivateWindowAt('dialog');
+    assert(state.activated[1] === main, 'no dialog: the popup');
+    state.service.ActivateWindowAt('center');
+    assertEq(main.handlerCount(), 1, 'one position-changed handler however often it is focused');
     ext.disable();
 });
 

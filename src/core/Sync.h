@@ -57,6 +57,7 @@ struct Item {
     QString group;
     bool favorite = false;
     bool pinned = false;
+    std::optional<bool> snippet = std::nullopt; // not said by a device with ClipItTo before 1.4.0: what is here stays
     bool offRecent = false;
     QString created; // ISO times, UTC, milliseconds
     QString lastUsed;

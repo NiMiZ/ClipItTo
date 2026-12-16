@@ -65,6 +65,7 @@ struct EncryptionSupport {
     QString reason; // why not, when unavailable
     bool active = false; // the history file is encrypted right now
     QString problem; // last failure, if any
+    bool checking = false; // the keyring has not answered yet: see setEncryptionSupport()
 };
 
 // Password copies: the master password is set, changed and removed right away (like
@@ -101,6 +102,7 @@ struct SyncSupport {
     std::function<void()> syncNow;
     std::function<QString()> status; // last sync, devices seen, files ignored and why
     std::function<QString()> computerName; // what an empty device name means
+    bool checking = false; // the keyring has not answered yet: see setSyncAvailable()
 };
 
 // Start with the user's session (the checkbox is shown where it is offered: macOS). Applied
@@ -182,6 +184,9 @@ public:
     void removeSyncPassphrase();
     void startSyncPassphrase(const QString& folder, QByteArray bytes, bool startNew);
     void refreshSync(); // button states and the status text
+    // The keyring's answers, which may come after the window opened (it never waits for them).
+    void setEncryptionSupport(const EncryptionSupport& encryption);
+    void setSyncAvailable(bool available, const QString& reason);
     QCheckBox* syncEnabledBox() const { return m_syncEnabled; }
     QLineEdit* syncFolderEdit() const { return m_syncFolder; }
     QLineEdit* syncNameEdit() const { return m_syncName; }
@@ -241,6 +246,10 @@ public:
     QCheckBox* startupBox() const { return m_startup; }
     QCheckBox* pasteBox() const { return m_paste; }
     QCheckBox* latestBox() const { return m_latest; }
+    QCheckBox* quickPasteBox() const { return m_quickPaste; }
+    QComboBox* quickPasteKeyBox() const { return m_quickPasteKey; }
+    QSpinBox* quickPasteCountBox() const { return m_quickPasteCount; }
+    QComboBox* quickPasteFromBox() const { return m_quickPasteFrom; }
     // Paste keys per program (Popup & pasting page): the switch and one row per rule "program = keys".
     QComboBox* pasteKeysBox() const { return m_pasteKeys; }
     QCheckBox* pasteKeysPerAppBox() const { return m_pasteKeysPerApp; }
@@ -464,6 +473,10 @@ private:
     QCheckBox* m_startup;
     QCheckBox* m_paste;
     QCheckBox* m_latest;
+    QCheckBox* m_quickPaste;
+    QComboBox* m_quickPasteKey;
+    QSpinBox* m_quickPasteCount;
+    QComboBox* m_quickPasteFrom;
     QComboBox* m_pasteKeys;
     QCheckBox* m_pasteKeysPerApp;
     QCheckBox* m_ignoreCase;
@@ -617,6 +630,7 @@ private:
     QLabel* m_syncStatus = nullptr;
     QLabel* m_syncPassphraseState = nullptr;
     bool m_syncBusy = false; // a key is being derived
+    bool m_syncLookingUp = false; // the keyring is being asked for the key (its wait runs events)
     FolderPrompt m_folderPrompt;
     SyncPassphrasePrompt m_syncPrompt;
     std::optional<Config> m_imported; // settings taken from a backup: what config() returns

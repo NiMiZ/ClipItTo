@@ -231,6 +231,16 @@ const std::map<QString, std::function<void(SettingsDialog&)>>& controlChanges()
              d.pasteKeysChordBox(0)->setCurrentIndex(d.pasteKeysChordBox(0)->findData(int(clipitto::PasteKeys::ShiftInsert)));
          }},
         {"latest_after_paste", [](SettingsDialog& d) { toggle(d.latestBox()); }},
+        {"quick_paste", [](SettingsDialog& d) { toggle(d.quickPasteBox()); }},
+        {"quick_paste_key",
+         [](SettingsDialog& d) {
+             d.quickPasteKeyBox()->setCurrentIndex(d.quickPasteKeyBox()->findData(int(clipitto::QuickPasteKey::Alt)));
+         }},
+        {"quick_paste_count", [](SettingsDialog& d) { d.quickPasteCountBox()->setValue(4); }},
+        {"quick_paste_from",
+         [](SettingsDialog& d) {
+             d.quickPasteFromBox()->setCurrentIndex(d.quickPasteFromBox()->findData(int(clipitto::QuickPasteFrom::Pinned)));
+         }},
         {"keep_passwords", [](SettingsDialog& d) { toggle(d.keepPasswordsBox()); }},
         {"passwords_in_group", [](SettingsDialog& d) { toggle(d.passwordsInGroupBox()); }},
         {"detect_secrets", [](SettingsDialog& d) { toggle(d.detectSecretsBox()); }},
@@ -407,6 +417,8 @@ private slots:
             {"max_images", "100"},        {"favorites_limit", "10"},     {"saved_cap", "15"},
             {"show_saved_on_top", "true"}, {"paste_on_enter", "true"},   {"latest_after_paste", "true"},
             {"paste_keys_per_app", "true"}, {"paste_keys_apps", "[]"},
+            {"quick_paste", "true"},      {"quick_paste_key", "\"ctrl\""}, {"quick_paste_count", "9"},
+            {"quick_paste_from", "\"latest\""},
             {"paste_keys", "\"ctrl+v\""}, {"click_to_copy", "\"single\""}, {"hide_on_focus_loss", "true"},
             {"search_debounce_ms", "100"}, {"hotkey", "\"" CLIPITTO_DEFAULT_HOTKEY "\""},
             {"theme", "\"system\""},      {"popup_position", "\"cursor\""}, {"start_focus", "\"pinned\""},
@@ -807,7 +819,8 @@ private slots:
         // Spin boxes and fields carry their meaning in a tooltip (the row label is not part of the widget).
         for (QWidget* w : QList<QWidget*>{d->copiesBox(), d->keptBox(), d->imagesBox(), d->linesBox(), d->favoritesBox(),
                                           d->clearSecondsBox(), d->keywordEdit(), d->ocrLanguagesEdit(),
-                                          d->positionBox(), d->startFocusBox()}) {
+                                          d->positionBox(), d->startFocusBox(), d->quickPasteKeyBox(),
+                                          d->quickPasteCountBox(), d->quickPasteFromBox()}) {
             QVERIFY2(!w->toolTip().isEmpty(), w->metaObject()->className());
         }
         for (QCheckBox* w : {d->ignoreCaseBox(), d->latestBox(), d->pasteBox(), d->keepFormattingBox(), d->indexPicturesBox(),

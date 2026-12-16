@@ -140,6 +140,7 @@ export function resetState() {
     state.windows = [];
     state.currentMonitor = 1;
     state.pointer = [1920 + 1000, 300];
+    state.modifiers = 0;
     state.monitorOf = null;
     state.content = {};
     state.selection = new FakeSelection();
@@ -148,6 +149,6 @@ export function resetState() {
     globalThis.global = {
         display: state.display,
         get_window_actors: () => state.windows.map(w => ({meta_window: w})),
-        get_pointer: () => [...state.pointer, 0],
+        get_pointer: () => [...state.pointer, state.modifiers],
     };
 }

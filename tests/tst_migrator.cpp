@@ -170,11 +170,11 @@ private slots:
         Db db(QStringLiteral(":memory:"));
         configureConnection(db);
         const auto migrations = builtinMigrations();
-        QCOMPARE(migrations.back().version, 12);
+        QCOMPARE(migrations.back().version, 13);
         migrate(db, std::vector<Migration>(migrations.begin(), migrations.begin() + 10));
         db.exec("INSERT INTO clips(content, content_hash) VALUES ('old copy', 'h-old')");
         migrate(db);
-        QCOMPARE(schemaVersion(db), 12);
+        QCOMPARE(schemaVersion(db), 13);
         const auto scalar = [&db](const char* sql) {
             Stmt s(db, sql);
             return s.step() ? s.colText(0) : QStringLiteral("<none>");
@@ -200,6 +200,28 @@ private slots:
         QCOMPARE(scalar("SELECT shared FROM sync_tombstones"), QStringLiteral("0")); // not a deletion the user asked for
     }
 
+    void snippetsMigrationKeepsTheFilingTimes()
+    {
+        Db db(QStringLiteral(":memory:"));
+        configureConnection(db);
+        const auto migrations = builtinMigrations();
+        migrate(db, std::vector<Migration>(migrations.begin(), migrations.begin() + 12));
+        db.exec("INSERT INTO clips(content, content_hash) VALUES ('old copy', 'h-old')");
+        migrate(db);
+        const auto scalar = [&db](const char* sql) {
+            Stmt s(db, sql);
+            return s.step() ? s.colText(0) : QStringLiteral("<none>");
+        };
+        QCOMPARE(scalar("SELECT snippet FROM clips"), QStringLiteral("0"));
+        QVERIFY(scalar("SELECT meta_changed FROM clips").isEmpty());
+        db.exec("UPDATE clips SET snippet = 1"); // filing, like the star
+        QVERIFY(!scalar("SELECT meta_changed FROM clips").isEmpty());
+        db.exec("UPDATE clips SET meta_changed = NULL");
+        db.exec("UPDATE clips SET is_favorite = 1"); // the others still count
+        QVERIFY(!scalar("SELECT meta_changed FROM clips").isEmpty());
+        QVERIFY_THROWS_EXCEPTION(DbError, db.exec("UPDATE clips SET snippet = 2"));
+    }
+
     void passwordsMigrationAddsSecretsAndVault()
     {
         Db db(QStringLiteral(":memory:"));
@@ -208,7 +230,7 @@ private slots:
         migrate(db, {migrations[0], migrations[1], migrations[2], migrations[3]}); // schema 4
         db.exec("INSERT INTO clips(content, content_hash) VALUES ('old text', 'h1')");
         migrate(db);
-        QCOMPARE(schemaVersion(db), 12);
+        QCOMPARE(schemaVersion(db), 13);
 
         Stmt secret(db, "SELECT secret FROM clips WHERE content = 'old text'");
         QVERIFY(secret.step());

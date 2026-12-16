@@ -358,6 +358,203 @@ private slots:
         QVERIFY(!f.popup->isVisible());
     }
 
+    void quickPasteByNumber()
+    {
+        Fixture f;
+        QSignalSpy quick(f.popup.get(), &PopupWindow::quickActivated);
+        QSignalSpy plain(f.popup.get(), &PopupWindow::entryActivated);
+        const auto pasted = [&quick] { return quick.isEmpty() ? QString() : quick.takeLast().at(0).value<Entry>().content; };
+        QVERIFY(f.show());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_2, Qt::ControlModifier); // gamma ray, beta, alpha
+        QCOMPARE(pasted(), QStringLiteral("beta"));
+        QVERIFY(!f.popup->isVisible());
+        QVERIFY(f.show());
+        f.enterList();
+        QTest::keyClick(f.popup->view(), Qt::Key_3, Qt::ControlModifier); // from the list too
+        QCOMPARE(pasted(), QStringLiteral("alpha"));
+        QVERIFY(f.show());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_4, Qt::ControlModifier); // no fourth one
+        QVERIFY(quick.isEmpty());
+        QVERIFY(f.popup->isVisible());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::AltModifier); // not the chosen keys
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(quick.isEmpty());
+        // A search numbers its results, also right after typing.
+        f.popup->searchBar()->clear();
+        QTest::keyClicks(f.popup->searchBar(), QStringLiteral("alp"));
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QCOMPARE(pasted(), QStringLiteral("alpha"));
+        // The help list has nothing to paste.
+        QVERIFY(f.show());
+        QTest::keyClicks(f.popup->searchBar(), QStringLiteral("/?"));
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QVERIFY(quick.isEmpty());
+        QCOMPARE(plain.size(), 0);
+    }
+
+    void quickPasteFollowsItsSettings()
+    {
+        Config cfg;
+        cfg.quickPasteKey = clipitto::QuickPasteKey::Alt;
+        cfg.quickPasteCount = 1;
+        cfg.quickPasteFrom = clipitto::QuickPasteFrom::Pinned;
+        Fixture f(cfg);
+        QSignalSpy quick(f.popup.get(), &PopupWindow::quickActivated);
+        QVERIFY(f.show());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QVERIFY(quick.isEmpty());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(quick.size(), 1);
+        QCOMPARE(quick.takeFirst().at(0).value<Entry>().content, QStringLiteral("ssh -J bastion app"));
+
+        // Starred: the group it is in is open, so that its number can be seen.
+        const qint64 alpha = f.t.repo->search(QStringLiteral("alpha")).front().id;
+        f.t.repo->setGroup(alpha, QStringLiteral("Work/Servers"));
+        f.t.repo->setFavorite(alpha, true);
+        cfg.hideOnFocusLoss = false;
+        cfg.quickPasteFrom = clipitto::QuickPasteFrom::Starred;
+        f.popup->applyConfig(cfg);
+        QVERIFY(f.show());
+        QCOMPARE(f.model()->entryAt(f.model()->quickEntry(1))->id, alpha);
+        QVERIFY(f.popup->view()->isExpanded(f.model()->findGroup(QStringLiteral("Work/Servers"))));
+        QVERIFY(f.popup->view()->isExpanded(f.model()->groupsRoot()));
+
+        // Off: no numbers, and the keys do nothing.
+        cfg.quickPaste = false;
+        f.popup->applyConfig(cfg);
+        QVERIFY(!f.model()->quickEntry(1).isValid());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::AltModifier);
+        QVERIFY(quick.isEmpty());
+    }
+
+    void quickPasteOfAPasswordAsksToUnlock()
+    {
+        PasswordFixture f;
+        QSignalSpy quick(f.popup.get(), &PopupWindow::quickActivated);
+        QVERIFY(f.show());
+        QCOMPARE(f.model()->entryAt(f.model()->quickEntry(1))->id, f.secretId);
+        f.answer = std::nullopt; // cancelled
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QCOMPARE(f.prompts.size(), 1);
+        QVERIFY(quick.isEmpty());
+        f.answer = QStringLiteral("master");
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QTRY_COMPARE(quick.size(), 1);
+    }
+
+    void aSnippetIsFilledInWhenPasted()
+    {
+        using Clip = PopupWindow::ClipboardText;
+        Fixture f;
+        QStringList messages;
+        f.popup->setNotify([&messages](QWidget*, const QString& message) { messages << message; });
+        QStringList asked;
+        std::optional<QStringList> answer = QStringList{QStringLiteral("Dana")};
+        f.popup->setSnippetPrompt([&](QWidget*, const QStringList& names) {
+            asked = names;
+            return answer;
+        });
+        Clip clip{Clip::State::Ok, QStringLiteral("{ask:Other}")};
+        int reads = 0;
+        f.popup->setClipboardText([&] {
+            ++reads;
+            return clip;
+        });
+        const QString text = QStringLiteral("Hi {ask:Name}: {clipboard}");
+        const qint64 id = f.t.repo->ingest(text).id;
+        QSignalSpy plain(f.popup.get(), &PopupWindow::entryActivated);
+        QSignalSpy quick(f.popup.get(), &PopupWindow::quickActivated);
+
+        // Not marked: pasted as it is written, and the clipboard is not read.
+        QVERIFY(f.show());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QCOMPARE(quick.takeFirst().at(0).value<Entry>().content, text);
+        QCOMPARE(reads, 0);
+
+        f.popup->toggleSnippet(id);
+        QVERIFY(f.t.repo->get(id)->snippet);
+        QCOMPARE(f.t.repo->get(id)->group, PopupWindow::snippetsGroup()); // kept: it was in no group
+        QVERIFY(f.show());
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QCOMPARE(quick.size(), 1);
+        QCOMPARE(quick.takeFirst().at(0).value<Entry>().content, QStringLiteral("Hi Dana: {ask:Other}"));
+        QCOMPARE(asked, QStringList{QStringLiteral("Name")});
+        QCOMPARE(f.t.repo->get(id)->content, text); // the stored one is untouched
+        QVERIFY(f.show());
+        QTest::keyClick(f.popup->view(), Qt::Key_Return); // the selection starts on the pinned copy
+        plain.clear();
+        QVERIFY(f.show());
+        f.popup->view()->selectIndex(f.model()->quickEntry(1));
+        QTest::keyClick(f.popup->view(), Qt::Key_Return);
+        QCOMPARE(plain.takeFirst().at(0).value<Entry>().content, QStringLiteral("Hi Dana: {ask:Other}"));
+
+        // Cancelled, a password on the clipboard, nothing on it: nothing is pasted and the popup stays.
+        QVERIFY(f.show());
+        answer.reset();
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        answer = QStringList{QStringLiteral("Dana")};
+        QVERIFY(messages.isEmpty());
+        for (const Clip::State state : {Clip::State::Marked, Clip::State::Empty, Clip::State::Busy}) {
+            clip = Clip{state};
+            QTest::keyClick(f.popup->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        }
+        QCOMPARE(messages.size(), 3);
+        QVERIFY(messages.front().contains(QStringLiteral("password")));
+        QVERIFY(quick.isEmpty());
+        QVERIFY(f.popup->isVisible());
+
+        f.popup->toggleSnippet(id);
+        QVERIFY(!f.t.repo->get(id)->snippet);
+        QCOMPARE(f.t.repo->get(id)->group, PopupWindow::snippetsGroup());
+    }
+
+    void theSnippetBoxAsksForEachValue()
+    {
+        const auto prompt = clipitto::ui::defaultSnippetPrompt();
+        bool plainText = false;
+        QTimer::singleShot(0, this, [&plainText] {
+            QWidget* box = QApplication::activeModalWidget();
+            plainText = true;
+            for (const QLabel* label : box->findChildren<QLabel*>()) {
+                plainText = plainText && label->textFormat() == Qt::PlainText;
+            }
+            box->findChild<QLineEdit*>(QStringLiteral("snippetField0"))->setText(QStringLiteral("one"));
+            box->findChild<QLineEdit*>(QStringLiteral("snippetField1"))->setText(QStringLiteral("two"));
+            qobject_cast<QDialog*>(box)->accept();
+        });
+        const auto answers = prompt(nullptr, {QStringLiteral("<img src=x>"), QString()});
+        QVERIFY(answers);
+        QCOMPARE(*answers, (QStringList{QStringLiteral("one"), QStringLiteral("two")}));
+        QVERIFY(plainText);
+        QTimer::singleShot(0, this, [] { qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject(); });
+        QVERIFY(!prompt(nullptr, {QString()}));
+    }
+
+    void theMenuMarksASnippetButNeverAPictureOrPassword()
+    {
+        PasswordFixture f;
+        const auto item = [](QMenu* menu) -> QAction* {
+            for (QAction* a : menu->actions()) {
+                if (a->text().startsWith(QLatin1String("Snippet"))) {
+                    return a;
+                }
+            }
+            return nullptr;
+        };
+        const Entry alpha = f.t.repo->search(QStringLiteral("alpha")).front();
+        std::unique_ptr<QMenu> menu(f.popup->createContextMenu(alpha, nullptr));
+        QVERIFY(item(menu.get()));
+        QVERIFY(!item(menu.get())->isChecked());
+        item(menu.get())->trigger();
+        QVERIFY(f.t.repo->get(alpha.id)->snippet);
+        menu.reset(f.popup->createContextMenu(*f.t.repo->get(alpha.id), nullptr));
+        QVERIFY(item(menu.get())->isChecked());
+        menu.reset(f.popup->createContextMenu(*f.t.repo->get(f.secretId), nullptr));
+        QVERIFY(!item(menu.get()));
+        f.popup->toggleSnippet(f.secretId);
+        QVERIFY(!f.t.repo->get(f.secretId)->snippet);
+    }
+
     void enterInSearchUsesFreshResults()
     {
         Fixture f;

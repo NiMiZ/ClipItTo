@@ -386,14 +386,39 @@ private slots:
         QCOMPARE(b.repo->get(mine.id)->lastUsed, before->lastUsed);
     }
 
+    void theSnippetMarkTravels()
+    {
+        TestDb a;
+        TestDb b;
+        const QString text = QStringLiteral("Dear {ask:Name}");
+        const auto xa = a.repo->ingest(text);
+        const auto xb = b.repo->ingest(text);
+        a.repo->setGroup(xa.id, QStringLiteral("Snippets"));
+        a.repo->setSnippet(xa.id, true);
+        mergeInto(b, {exportOf(a)}); // a copy that is there already takes the newer filing, the mark with it
+        QVERIFY(b.repo->get(xb.id)->snippet);
+        TestDb c;
+        mergeInto(c, {exportOf(a)}); // and a new one comes with it
+        QVERIFY(c.repo->allEntries().front().snippet);
+
+        // A ClipItTo before 1.4.0 says nothing about the mark: its newer filing is taken, the mark stays.
+        s::Content old = exportOf(b);
+        old.items.front().snippet.reset();
+        old.items.front().note = QStringLiteral("from the old one");
+        old.items.front().metaChanged = QStringLiteral("2027-01-01T00:00:00.000Z");
+        mergeInto(a, {old});
+        QCOMPARE(a.repo->get(xa.id)->note, QStringLiteral("from the old one"));
+        QVERIFY(a.repo->get(xa.id)->snippet);
+    }
+
     void theNewestFilingWinsAsOneSet()
     {
         TestDb a;
         TestDb b;
         const auto xa = a.repo->ingest(QStringLiteral("x"));
         const auto xb = b.repo->ingest(QStringLiteral("x"));
-        a.repo->syncBatch([&] { a.repo->syncSetMeta(xa.id, QStringLiteral("note A"), QStringLiteral("GroupA"), false, true, QStringLiteral("2026-03-01T10:00:00.000Z")); });
-        b.repo->syncBatch([&] { b.repo->syncSetMeta(xb.id, QStringLiteral("note B"), QString(), true, false, QStringLiteral("2026-03-02T10:00:00.000Z")); });
+        a.repo->syncBatch([&] { a.repo->syncSetMeta(xa.id, QStringLiteral("note A"), QStringLiteral("GroupA"), false, true, false, QStringLiteral("2026-03-01T10:00:00.000Z")); });
+        b.repo->syncBatch([&] { b.repo->syncSetMeta(xb.id, QStringLiteral("note B"), QString(), true, false, false, QStringLiteral("2026-03-02T10:00:00.000Z")); });
 
         mergeInto(a, {exportOf(b)}); // b is newer: a takes b's whole filing (not group A with b's note)
         auto e = *a.repo->get(xa.id);
@@ -414,9 +439,9 @@ private slots:
         TestDb b;
         const auto xa = a.repo->ingest(QStringLiteral("x"));
         b.repo->ingest(QStringLiteral("x"));
-        a.repo->syncBatch([&] { a.repo->syncSetMeta(xa.id, QStringLiteral("mine"), QString(), false, false, QStringLiteral("2026-05-01T00:00:00.000Z")); });
+        a.repo->syncBatch([&] { a.repo->syncSetMeta(xa.id, QStringLiteral("mine"), QString(), false, false, false, QStringLiteral("2026-05-01T00:00:00.000Z")); });
         const auto xb = *b.repo->findByHash(hashOf(b, QStringLiteral("x")));
-        b.repo->syncBatch([&] { b.repo->syncSetMeta(xb, QStringLiteral("theirs"), QString(), false, false, QStringLiteral("2026-04-01T00:00:00.000Z")); });
+        b.repo->syncBatch([&] { b.repo->syncSetMeta(xb, QStringLiteral("theirs"), QString(), false, false, false, QStringLiteral("2026-04-01T00:00:00.000Z")); });
         const auto stats = mergeInto(a, {exportOf(b)});
         QCOMPARE(stats.updated, 0);
         QCOMPARE(a.repo->get(xa.id)->note, QStringLiteral("mine"));

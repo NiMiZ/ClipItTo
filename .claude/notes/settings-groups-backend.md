@@ -15,6 +15,7 @@ trigram. Migrations `src/core/db/migrations/001..006_*.sql`; each new one must b
 - 009: auto grouping: `clips.auto_filed`, `auto_examples(group_name, examples)`, `auto_tokens(group_name, token hash, weight)`.
 
 - 010: `clips.paste_once` (Paste once, roadmap 17).
+- 013: `clips.snippet` (roadmap 3); `clips_meta` stamps it as filing, so it syncs (`s` in an item, absent before 1.4.0).
 
 ## Paste once (`paste_once_clear_seconds`, roadmap 17)
 Flag `clips.paste_once`, `Entry::pasteOnce`, `HistoryModel::PasteOnceRole` ("once" tag in `HistoryDelegate`). Enter on a marked copy or

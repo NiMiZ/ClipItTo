@@ -17,6 +17,14 @@ public:
 
     // False (with the reason) when no keyring service can be reached.
     virtual bool available(QString* why = nullptr) = 0;
+    // The same without waiting: a keyring may take seconds to answer, and no window may wait for that. `done` runs on
+    // the calling thread, at once where the answer is immediate (the default).
+    virtual void availableAsync(std::function<void(bool ok, const QString& why)> done)
+    {
+        QString why;
+        const bool ok = available(&why);
+        done(ok, why);
+    }
     // nullopt with an empty error: no key stored yet. nullopt with an error: lookup failed.
     virtual std::optional<QByteArray> read(QString* error = nullptr) = 0;
     virtual bool write(const QByteArray& key, QString* error = nullptr) = 0;
@@ -37,6 +45,10 @@ public:
     {
     }
     bool available(QString* why = nullptr) override { return m_inner->available(why); } // only a probe: no word
+    void availableAsync(std::function<void(bool ok, const QString& why)> done) override
+    {
+        m_inner->availableAsync(std::move(done));
+    }
     bool mayAsk() const override { return m_inner->mayAsk(); }
     std::optional<QByteArray> read(QString* error = nullptr) override { say(); return m_inner->read(error); }
     bool write(const QByteArray& key, QString* error = nullptr) override { say(); return m_inner->write(key, error); }

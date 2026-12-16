@@ -45,6 +45,28 @@ class TestRepository : public QObject {
     Q_OBJECT
 
 private slots:
+    void snippetMark()
+    {
+        TestDb t;
+        const auto text = t.repo->ingest(QStringLiteral("{date}")).id;
+        const auto picture = t.repo->ingestImage(fakeImage(1)).id;
+        QVERIFY(!t.repo->get(text)->snippet);
+        t.repo->setSnippet(text, true);
+        t.repo->setSnippet(picture, true);
+        QVERIFY(t.repo->get(text)->snippet);
+        QVERIFY(!t.repo->get(picture)->snippet); // text only
+        // It comes back with an undo.
+        const auto removed = t.repo->snapshot(text);
+        QVERIFY(removed && t.repo->forgetNow(text));
+        const auto back = t.repo->restore(*removed);
+        QVERIFY(t.repo->get(back)->snippet);
+        // A password copy is never one.
+        t.repo->convertToSecret(back, QByteArray("sealed"), QString());
+        QVERIFY(!t.repo->get(back)->snippet);
+        t.repo->setSnippet(back, true);
+        QVERIFY(!t.repo->get(back)->snippet);
+    }
+
     void ingestInsertsNewText()
     {
         TestDb t;

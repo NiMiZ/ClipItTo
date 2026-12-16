@@ -306,6 +306,10 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     , m_startup(new QCheckBox(tr("Start ClipItTo when I sign in"), this))
     , m_paste(new QCheckBox(tr("Paste it into the window I came from"), this))
     , m_latest(new QCheckBox(tr("Make it the latest copy in the history"), this))
+    , m_quickPaste(new QCheckBox(tr("Paste the numbered copies with the number keys"), this))
+    , m_quickPasteKey(new QComboBox(this))
+    , m_quickPasteCount(new QSpinBox(this))
+    , m_quickPasteFrom(new QComboBox(this))
     , m_pasteKeys(new QComboBox(this))
     , m_pasteKeysPerApp(new QCheckBox(tr("Choose the paste keys by the program (Ctrl+Shift+V in terminals)"), this))
     , m_ignoreCase(new QCheckBox(tr("Ignore letter case (ABC = abc)"), this))
@@ -512,6 +516,9 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
             if (m_openUrl) {
                 m_openUrl(url);
             }
+            // A browser may take long, or none may be set up: the address is shown either way.
+            QToolTip::showText(m_supportButton->mapToGlobal(QPoint(0, m_supportButton->height())),
+                               tr("Opening %1 in your browser").arg(url.toString()), m_supportButton, QRect(), 4000);
         });
     } else {
         auto* menu = new QMenu(m_supportButton);
@@ -612,6 +619,37 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_latest->setChecked(config.latestAfterPaste);
     m_latest->setToolTip(tr("As if you had copied it again. Off: it keeps its place in Recent."));
     pasteForm->addRow(QString(), m_latest);
+
+    // Quick paste: a small number beside the first copies, and one press that pastes by it.
+    m_quickPaste->setChecked(config.quickPaste);
+    m_quickPaste->setToolTip(tr("While the popup is open, a small number stands beside the first copies, and holding the keys "
+                                "below with that number pastes the copy at once. The history keeps its order: copy 3 "
+                                "is still copy 3 afterwards. During a search the results get the numbers."));
+    pasteForm->addRow(tr("Quick paste:"), m_quickPaste);
+    m_quickPasteKey->addItem(platformKeys(tr("Ctrl+1 … 9")), int(QuickPasteKey::Ctrl));
+    m_quickPasteKey->addItem(platformKeys(tr("Alt+1 … 9")), int(QuickPasteKey::Alt));
+    m_quickPasteKey->addItem(platformKeys(tr("Ctrl+Alt+1 … 9")), int(QuickPasteKey::CtrlAlt));
+    m_quickPasteKey->setCurrentIndex(m_quickPasteKey->findData(int(config.quickPasteKey)));
+    m_quickPasteKey->setToolTip(tr("The keys held together with the number. They work while the popup is open."));
+    pasteForm->addRow(tr("Quick paste shortcut:"), m_quickPasteKey);
+    m_quickPasteCount->setRange(1, 9);
+    m_quickPasteCount->setValue(config.quickPasteCount);
+    m_quickPasteCount->setToolTip(tr("How many copies get a number, 1 to 9"));
+    pasteForm->addRow(tr("Copies with a number:"), m_quickPasteCount);
+    m_quickPasteFrom->addItem(tr("Latest copies"), int(QuickPasteFrom::Latest));
+    m_quickPasteFrom->addItem(tr("Pinned copies"), int(QuickPasteFrom::Pinned));
+    m_quickPasteFrom->addItem(tr("Starred copies"), int(QuickPasteFrom::Starred));
+    m_quickPasteFrom->setCurrentIndex(m_quickPasteFrom->findData(int(config.quickPasteFrom)));
+    m_quickPasteFrom->setToolTip(tr("Which copies get the numbers. Starred: Favorites first, then the starred copies in "
+                                    "your groups; the popup opens those groups so the numbers can be seen."));
+    pasteForm->addRow(tr("Number the:"), m_quickPasteFrom);
+    const auto enableQuickPaste = [this](bool on) {
+        m_quickPasteKey->setEnabled(on);
+        m_quickPasteCount->setEnabled(on);
+        m_quickPasteFrom->setEnabled(on);
+    };
+    enableQuickPaste(config.quickPaste);
+    connect(m_quickPaste, &QCheckBox::toggled, this, enableQuickPaste);
 
     // The global paste keys: for every program no rule names, and for all of them where the program cannot be told.
     m_pasteKeys->addItem(tr("Ctrl+V"), int(PasteKeys::CtrlV));
@@ -776,25 +814,8 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         m_startup->hide();
     }
     privacyForm->addRow(QString(), encryptRow);
-    // The explanation lives behind the (i); the window only says something when it's wrong.
-    QString info = tr(kEncryptionNote).toHtmlEscaped();
-    QString status;
-    if (!encryption.available) {
-        m_encrypt->setEnabled(false); // keep the current state visible but unchangeable
-        status = tr("Not available on this system.");
-        info = tr("<b>Not available:</b> %1").arg(encryption.reason.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
-    }
-    if (config.encryptHistory && !encryption.active) {
-        // The setting asks for it, the file is not: say so plainly, never let it look done.
-        status = tr("<b>Currently NOT encrypted.</b>") + (encryption.available ? QString() : QLatin1Char(' ') + status);
-        if (!encryption.problem.isEmpty()) {
-            info = tr("<b>Last problem:</b> %1").arg(encryption.problem.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
-        }
-    }
-    setInfo(m_encryptionInfo, info);
     m_encryptionStatus->setWordWrap(true);
-    m_encryptionStatus->setEnabled(config.encryptHistory && !encryption.active); // a warning isn't dimmed
-    setNote(m_encryptionStatus, status);
+    setEncryptionSupport(encryption);
     privacyForm->addRow(QString(), m_encryptionStatus);
     connect(resetShortcut, &QPushButton::clicked, this, [this] {
         if (m_shortcutWin) {
@@ -1401,6 +1422,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_syncName->setToolTip(tr("How this PC is named in the other PCs' lists."));
     syncForm->addRow(tr("This PC is called:"), m_syncName);
     m_syncPassphraseState = new QLabel(syncPage);
+    m_syncPassphraseState->setWordWrap(true); // the keyring's own error can be long
     m_syncSet = new QPushButton(syncPage);
     m_syncRemove = new QPushButton(tr("Remove…"), syncPage);
     auto* passRow = new QHBoxLayout;
@@ -2100,6 +2122,10 @@ Config SettingsDialog::config() const
     c.encryptHistory = m_encrypt->isChecked();
     c.pasteOnEnter = m_paste->isChecked();
     c.latestAfterPaste = m_latest->isChecked();
+    c.quickPaste = m_quickPaste->isChecked();
+    c.quickPasteKey = QuickPasteKey(m_quickPasteKey->currentData().toInt());
+    c.quickPasteCount = m_quickPasteCount->value();
+    c.quickPasteFrom = QuickPasteFrom(m_quickPasteFrom->currentData().toInt());
     c.pasteKeys = PasteKeys(m_pasteKeys->currentData().toInt());
     c.pasteKeysPerApp = m_pasteKeysPerApp->isChecked();
     c.pasteKeysApps.clear();
@@ -2169,14 +2195,55 @@ void SettingsDialog::browseSyncFolder()
     }
 }
 
+void SettingsDialog::setEncryptionSupport(const EncryptionSupport& encryption)
+{
+    // The explanation lives behind the (i); the window only says something when it's wrong.
+    QString info = tr(kEncryptionNote).toHtmlEscaped();
+    QString status;
+    m_encrypt->setEnabled(encryption.available); // otherwise: the current state stays visible but unchangeable
+    if (encryption.checking) {
+        status = tr("Asking the system keyring…");
+    } else if (!encryption.available) {
+        status = tr("Not available on this system.");
+        info = tr("<b>Not available:</b> %1").arg(encryption.reason.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
+    }
+    const bool warn = m_config.encryptHistory && !encryption.active;
+    if (warn) {
+        // The setting asks for it, the file is not: say so plainly, never let it look done.
+        status = tr("<b>Currently NOT encrypted.</b>") + (encryption.available ? QString() : QLatin1Char(' ') + status);
+        if (!encryption.problem.isEmpty()) {
+            info = tr("<b>Last problem:</b> %1").arg(encryption.problem.toHtmlEscaped()) + QStringLiteral("<br><br>") + info;
+        }
+    }
+    setInfo(m_encryptionInfo, info);
+    m_encryptionStatus->setEnabled(warn); // a warning isn't dimmed
+    setNote(m_encryptionStatus, status);
+}
+
+void SettingsDialog::setSyncAvailable(bool available, const QString& reason)
+{
+    m_syncSupport.checking = false;
+    m_syncSupport.available = available;
+    m_syncSupport.reason = reason;
+    refreshSync();
+}
+
 void SettingsDialog::refreshSync()
 {
+    if (m_syncLookingUp) {
+        return; // called from the events that run while the keyring is asked below
+    }
     // The keyring is asked only once sync is on (or a folder is chosen): opening Settings must not touch it, because
     // that can show the keyring's unlock window or ClipItTo's note about it for a feature that is off.
-    const bool lookUp = (m_syncEnabled && m_syncEnabled->isChecked()) || !m_syncFolder->text().trimmed().isEmpty();
+    // Nor before the keyring is known to answer: the window would wait for it.
+    const bool lookUp = m_syncSupport.available && !m_syncSupport.checking
+        && ((m_syncEnabled && m_syncEnabled->isChecked()) || !m_syncFolder->text().trimmed().isEmpty());
+    m_syncLookingUp = true;
     const bool has = lookUp && m_syncSupport.hasPassphrase && m_syncSupport.hasPassphrase();
+    m_syncLookingUp = false;
     const bool folder = !m_syncFolder->text().trimmed().isEmpty();
-    m_syncPassphraseState->setText(!m_syncSupport.available
+    m_syncPassphraseState->setText(m_syncSupport.checking ? tr("Asking the system keyring…")
+                                   : !m_syncSupport.available
                                        ? tr("Needs the system keyring: %1").arg(m_syncSupport.reason)
                                        : (has ? tr("Set (the key is kept in the system keyring)") : tr("Not set")));
     m_syncSet->setText(has ? tr("Change…") : tr("Set…"));

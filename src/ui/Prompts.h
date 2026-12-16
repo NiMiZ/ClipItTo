@@ -66,6 +66,11 @@ inline constexpr int kMinSyncPassphrase = 10;
 using SyncPassphrasePrompt = std::function<std::optional<QString>(QWidget* parent, bool change)>;
 SyncPassphrasePrompt defaultSyncPassphrasePrompt();
 
+// The values a snippet asks for ({ask:Name}), one field per name ("" = a plain {ask}), all in one box. One answer per
+// name, in their order; nullopt = cancelled. The fields' object names are "snippetField0", "snippetField1"...
+using SnippetPrompt = std::function<std::optional<QStringList>(QWidget* parent, const QStringList& names)>;
+SnippetPrompt defaultSnippetPrompt();
+
 // Shows a copy's text as a QR code to scan with a phone (modal, closes with Esc). `text` is never logged.
 using QrView = std::function<void(QWidget* parent, const QString& text)>;
 QrView defaultQrView();

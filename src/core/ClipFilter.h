@@ -42,6 +42,9 @@ public:
     // write more than once, the last after the native reader's retries), so pasting never
     // reorders the history by itself; latest_after_paste does that explicitly.
     void noteOwnWrite(const QString& text);
+    // The same for a filled-in snippet, which no stored copy matches: its echo is ignored until the clipboard holds
+    // something else, however late it comes, so what was filled in is not stored. Nothing is pending to be cleared.
+    void noteOwnFilled(const QString& text);
     // The same, for a picture. With `pendingClear` (a Paste once picture) it is also ignored for as long as it is the
     // last thing on the clipboard, however late its echo comes, and ownImagePending() says it may be cleared.
     void noteOwnImage(const QString& pixelHash, bool pendingClear = false);
@@ -78,6 +81,7 @@ private:
     QByteArray m_hashKey; // random, this process only
     QByteArray m_ownTextHash;
     QByteArray m_ownPasswordHash; // until the clipboard holds something else
+    QByteArray m_ownFilledHash; // a filled-in snippet: likewise
     bool m_ownPasswordCleared = false; // cleared (or given up on) already: no longer pending
     qint64 m_ownAtMs = 0;
     bool m_hasOwn = false;

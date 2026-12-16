@@ -6,6 +6,7 @@ export default {
     KEY_Insert: 0xff63,
     KEY_v: 0x076,
     KeyState: {RELEASED: 0, PRESSED: 1},
+    ModifierType: {SHIFT_MASK: 1, CONTROL_MASK: 4, MOD1_MASK: 8, MOD4_MASK: 64, SUPER_MASK: 1 << 26},
     InputDeviceType: {KEYBOARD_DEVICE: 1},
     get_default_backend: () => ({
         get_default_seat: () => ({

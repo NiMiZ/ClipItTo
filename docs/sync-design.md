@@ -103,7 +103,7 @@ Merge rules, per copy, matched by content hash (a picture by its pixel hash):
 | Situation | Result |
 |---|---|
 | Copy is new here | Added, with the other device's `created`, `last_used` and metadata. Not marked auto-filed. `last_used` is kept as it was, so the history order has no surprises (a synced old copy lands where it belongs, not at the top). |
-| Copy exists here | `last_used` stays as it is here. If the other `meta_changed` is **newer** than ours, pin, star, group and note are taken **as a set** from the newer side (a partial mix could contradict itself). Pins and stars obey the caps (a full list refuses, the copy keeps its old state). |
+| Copy exists here | `last_used` stays as it is here. If the other `meta_changed` is **newer** than ours, pin, star, group, note and the snippet mark are taken **as a set** from the newer side (a partial mix could contradict itself). A file written before 1.4.0 says nothing about the mark (item key `s`); then ours stays. Pins and stars obey the caps (a full list refuses, the copy keeps its old state). |
 | Tombstone, copy here | The copy is deleted (secure delete, search index merged, WAL folded in once at the end of the run) **unless** it is newer here than the tombstone (last used or changed after the deletion = the user used it again). |
 | Tombstone, copy not here | Remembered; the copy is not re-added from another device's file. |
 | Copy in a file and a newer local or foreign tombstone | Not added (deleted after it was last used there). |

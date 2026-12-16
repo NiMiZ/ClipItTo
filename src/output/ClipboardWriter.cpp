@@ -143,9 +143,20 @@ void ClipboardWriter::setImage(const QByteArray& png, const QString& pixelHash, 
 
 void ClipboardWriter::setText(const QString& text)
 {
+    m_filter.noteOwnWrite(text);
+    writeText(text);
+}
+
+void ClipboardWriter::setFilledSnippet(const QString& text)
+{
+    m_filter.noteOwnFilled(text);
+    writeText(text);
+}
+
+void ClipboardWriter::writeText(const QString& text)
+{
     m_pendingImage = {};
     m_filter.ownImageDone();
-    m_filter.noteOwnWrite(text);
     if (m_integration && m_integration->isAvailable()) {
         m_integration->setClipboard(text);
     } else {

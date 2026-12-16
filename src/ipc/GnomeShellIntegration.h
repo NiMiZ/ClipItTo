@@ -23,6 +23,7 @@ public:
 
     void activatePopup() override;
     void activatePopup(PopupPosition position) override;
+    void activateDialog() override;
     void setClipboard(const QString& text) override;
     void setClipboardImage(const QByteArray& png) override;
     void paste(PasteKeys keys) override;

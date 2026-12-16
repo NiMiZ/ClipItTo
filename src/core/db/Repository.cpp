@@ -32,7 +32,7 @@ void setMeta(Db& db, const char* key, const QString& value);
 #define CLIP_COLUMNS                                                                                   \
     "c.id, c.content, c.tag_or_note, c.group_name, c.is_favorite, c.created_at, c.last_used, c.pin_position, " \
     "c.kind, c.content_hash, c.secret, EXISTS (SELECT 1 FROM clip_rich r WHERE r.clip_id = c.id), " \
-    "c.auto_filed, c.paste_once"
+    "c.auto_filed, c.paste_once, c.snippet"
 
 Entry readEntry(const Stmt& s)
 {
@@ -51,6 +51,7 @@ Entry readEntry(const Stmt& s)
     e.rich = s.colInt(11) != 0;
     e.autoFiled = s.colInt(12) != 0;
     e.pasteOnce = s.colInt(13) != 0;
+    e.snippet = s.colInt(14) != 0;
     return e;
 }
 
@@ -399,7 +400,8 @@ qint64 Repository::convertToSecret(qint64 id, const QByteArray& sealed, const QS
             remove(id); // the same password is already kept
             holder = existing->id;
         } else {
-            Stmt update(m_db, "UPDATE clips SET content = ?2, content_hash = ?3, secret = 1, kind = 'text' WHERE id = ?1");
+            Stmt update(m_db, "UPDATE clips SET content = ?2, content_hash = ?3, secret = 1, kind = 'text', "
+                              "snippet = 0 WHERE id = ?1");
             // The same password under another note (passwords_per_note) needs a hash of its own.
             const bool taken = !match.isEmpty() && !findSecrets(match).empty();
             const QString hash = match.isEmpty() ? QStringLiteral("secret:unmatched:") + QString::fromLatin1(PasswordVault::randomBytes(16).toHex())
@@ -1321,6 +1323,12 @@ void Repository::setPasteOnce(qint64 id, bool once)
     s.bindInt(1, id).bindInt(2, once ? 1 : 0).run();
 }
 
+void Repository::setSnippet(qint64 id, bool snippet)
+{
+    Stmt s(m_db, "UPDATE clips SET snippet = ?2 WHERE id = ?1 AND kind = 'text' AND secret = 0");
+    s.bindInt(1, id).bindInt(2, snippet ? 1 : 0).run();
+}
+
 std::optional<Repository::Removed> Repository::snapshot(qint64 id)
 {
     const std::optional<Entry> entry = get(id);
@@ -1403,6 +1411,9 @@ qint64 Repository::restore(const Removed& removed)
     if (e.autoFiled) {
         Stmt flag(m_db, "UPDATE clips SET auto_filed = 1 WHERE id = ?1");
         flag.bindInt(1, id).run();
+    }
+    if (e.snippet) {
+        setSnippet(id, true);
     }
     return id;
 }
@@ -1841,28 +1852,31 @@ qint64 Repository::syncAdd(const SyncItem& item, const ImageClip& image)
     const QString noteText = e.note.trimmed();
     const bool filed = !noteText.isEmpty() || !path.isEmpty();
     Stmt s(m_db, filed ? "UPDATE clips SET created_at = ?2, last_used = ?3, tag_or_note = ?4, group_name = ?5, is_favorite = ?6, "
-                         "off_recent = ?7, meta_changed = ?8 WHERE id = ?1"
-                       : "UPDATE clips SET created_at = ?2, last_used = ?3, is_favorite = ?6, off_recent = ?7, meta_changed = ?8 "
-                         "WHERE id = ?1");
+                         "off_recent = ?7, meta_changed = ?8, snippet = ?9 WHERE id = ?1"
+                       : "UPDATE clips SET created_at = ?2, last_used = ?3, is_favorite = ?6, off_recent = ?7, meta_changed = ?8, "
+                         "snippet = ?9 WHERE id = ?1");
     s.bindInt(1, id).bindText(2, isoStamp(e.createdAt.isValid() ? e.createdAt : e.lastUsed)).bindText(3, isoStamp(e.lastUsed));
     if (filed) {
         s.bindTextOrNull(4, noteText).bindTextOrNull(5, path);
     }
     s.bindInt(6, e.favorite ? 1 : 0).bindInt(7, item.offRecent ? 1 : 0);
+    s.bindInt(9, e.snippet && !e.image ? 1 : 0);
     s.bindTextOrNull(8, item.metaChanged).run();
     return id;
 }
 
 void Repository::syncSetMeta(qint64 id, const QString& note, const QString& group, bool favorite, bool pinned,
-                             const QString& metaChanged)
+                             bool snippet, const QString& metaChanged)
 {
     const QString path = groups::normalize(group);
     if (!path.isEmpty()) {
         createGroup(path);
     }
     {
-        Stmt s(m_db, "UPDATE clips SET tag_or_note = ?2, group_name = ?3, is_favorite = ?4, meta_changed = ?5 WHERE id = ?1");
+        Stmt s(m_db, "UPDATE clips SET tag_or_note = ?2, group_name = ?3, is_favorite = ?4, meta_changed = ?5, "
+                     "snippet = (CASE WHEN kind = 'text' AND secret = 0 THEN ?6 ELSE 0 END) WHERE id = ?1");
         s.bindInt(1, id).bindTextOrNull(2, note.trimmed()).bindTextOrNull(3, path).bindInt(4, favorite ? 1 : 0);
+        s.bindInt(6, snippet ? 1 : 0);
         s.bindTextOrNull(5, metaChanged).run();
     }
     const auto e = get(id);

@@ -35,7 +35,10 @@ ClipFilter::ClipFilter(qint64 maxBytes, MsClock clock)
 
 QByteArray ClipFilter::ownHash(const QString& text) const
 {
-    return QMessageAuthenticationCode::hash(text.toUtf8(), m_hashKey, QCryptographicHash::Sha256);
+    // The capture side hands over LF line ends, whatever was written.
+    QString lf = text;
+    lf.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    return QMessageAuthenticationCode::hash(lf.toUtf8(), m_hashKey, QCryptographicHash::Sha256);
 }
 
 bool ClipFilter::isSensitive(const QStringList& mimeTypes)
@@ -113,13 +116,14 @@ bool ClipFilter::isTransient(const QStringList& mimeTypes)
 ClipFilter::Verdict ClipFilter::check(const QString& text, const QStringList& mimeTypes)
 {
     // First: pasting a password back from the history must not store it a second time.
-    if (!m_ownPasswordHash.isEmpty() || (m_hasOwn && isOwnEcho(m_hasOwn, m_ownAtMs))) {
+    if (!m_ownPasswordHash.isEmpty() || !m_ownFilledHash.isEmpty() || isOwnEcho(m_hasOwn, m_ownAtMs)) {
         const QByteArray hash = ownHash(text);
-        if (hash == m_ownPasswordHash || (isOwnEcho(m_hasOwn, m_ownAtMs) && hash == m_ownTextHash)) {
+        if (hash == m_ownPasswordHash || hash == m_ownFilledHash || (isOwnEcho(m_hasOwn, m_ownAtMs) && hash == m_ownTextHash)) {
             return Verdict::OwnWrite;
         }
         if (!text.isEmpty()) {
             m_ownPasswordHash.clear(); // the clipboard moved on
+            m_ownFilledHash.clear();
             m_ownPasswordCleared = false;
         }
     }
@@ -173,6 +177,12 @@ void ClipFilter::noteOwnWrite(const QString& text)
     m_ownTextHash = ownHash(text);
     m_ownAtMs = m_clock();
     m_hasOwn = true;
+}
+
+void ClipFilter::noteOwnFilled(const QString& text)
+{
+    noteOwnWrite(text);
+    m_ownFilledHash = m_ownTextHash;
 }
 
 bool ClipFilter::isOwnPassword(const QString& text) const

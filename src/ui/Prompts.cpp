@@ -166,6 +166,45 @@ ConfirmPrompt defaultDeletePasswordPrompt()
     };
 }
 
+SnippetPrompt defaultSnippetPrompt()
+{
+    return [](QWidget* parent, const QStringList& names) -> std::optional<QStringList> {
+        const auto tr = [](const char* s) { return QCoreApplication::translate("clipitto::ui::PopupWindow", s); };
+        QDialog dialog(parent);
+        dialog.setWindowTitle(tr("Fill in the snippet"));
+        auto* layout = new QVBoxLayout(&dialog);
+        auto* form = new QFormLayout;
+        layout->addLayout(form);
+        QList<QLineEdit*> fields;
+        for (const QString& name : names) {
+            auto* label = new QLabel(name.isEmpty() ? tr("Value") : name.left(80), &dialog);
+            label->setTextFormat(Qt::PlainText); // it comes from a copy: never rendered as HTML
+            auto* field = new QLineEdit(&dialog);
+            field->setObjectName(QStringLiteral("snippetField%1").arg(fields.size()));
+            field->setMinimumWidth(280);
+            form->addRow(label, field);
+            fields << field;
+        }
+        auto* buttons = new QDialogButtonBox(&dialog);
+        buttons->addButton(tr("Paste"), QDialogButtonBox::AcceptRole)->setDefault(true);
+        buttons->addButton(QDialogButtonBox::Cancel);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        if (!fields.isEmpty()) {
+            fields.front()->setFocus();
+        }
+        if (dialog.exec() != QDialog::Accepted) {
+            return std::nullopt;
+        }
+        QStringList answers;
+        for (const QLineEdit* field : std::as_const(fields)) {
+            answers << field->text();
+        }
+        return answers;
+    };
+}
+
 QrView defaultQrView()
 {
     return [](QWidget* parent, const QString& text) {

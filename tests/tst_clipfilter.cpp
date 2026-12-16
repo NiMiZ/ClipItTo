@@ -9,6 +9,20 @@ class TestClipFilter : public QObject {
     Q_OBJECT
 
 private slots:
+    void aFilledSnippetIsNeverTakenForACopy()
+    {
+        qint64 now = 0;
+        ClipFilter f(1000, [&now] { return now; });
+        f.noteOwnFilled(QStringLiteral("Hi Dana\r\nbye"));
+        QVERIFY(!f.ownPasswordPending()); // nothing to clear
+        now = 60'000; // a capture that starts again reports what is there, long after
+        QVERIFY(f.check(QStringLiteral("Hi Dana\nbye"), {}) == ClipFilter::Verdict::OwnWrite); // LF, as the capture reads it
+        QVERIFY(f.check(QStringLiteral("other"), {}) == ClipFilter::Verdict::Accept);
+        QVERIFY(f.check(QStringLiteral("Hi Dana\nbye"), {}) == ClipFilter::Verdict::Accept); // a real copy of it
+        f.noteOwnPassword(QStringLiteral("a\r\nb"));
+        QVERIFY(f.isOwnPassword(QStringLiteral("a\nb")));
+    }
+
     void acceptsOrdinaryText()
     {
         ClipFilter f(1024);

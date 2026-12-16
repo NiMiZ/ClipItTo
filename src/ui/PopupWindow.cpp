@@ -17,11 +17,13 @@
 #include "SnapshotsWindow.h"
 #include "SearchController.h"
 #include "SearchHelp.h"
+#include "Snippet.h"
 #include "TextTransform.h"
 #include "Theme.h"
 #include "db/Repository.h"
 #include "db/Sqlite.h"
 
+#include <QApplication>
 #include <QCursor>
 #include <QHash>
 #include <QDialog>
@@ -209,6 +211,7 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     , m_confirm(defaultConfirmPrompt())
     , m_deletePassword(defaultDeletePasswordPrompt())
     , m_qrView(defaultQrView())
+    , m_snippetPrompt(defaultSnippetPrompt())
     , m_notify([](QWidget* parent, const QString& message) {
         QMessageBox::warning(parent, QStringLiteral("ClipItTo"), message);
     })
@@ -221,6 +224,9 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     setAttribute(Qt::WA_MacAlwaysShowToolWindow);
     resize(560, 480);
 
+    m_reopen = new QTimer(this);
+    m_reopen->setSingleShot(true);
+    connect(m_reopen, &QTimer::timeout, this, [this] { showPopup(std::exchange(m_reopenToken, QString())); });
     m_moveEnd = new QTimer(this);
     m_moveEnd->setSingleShot(true);
     connect(m_moveEnd, &QTimer::timeout, this, &PopupWindow::endSystemMove);
@@ -278,9 +284,6 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     m_clearButton->setMenu(clearMenu);
     connect(m_clearButton, &QToolButton::clicked, this, [this] { clearHistory(false); });
 
-    m_footerHint = platformKeys(tr("Enter copy · → open · Ctrl+S ★ · Ctrl+P pin · Ctrl+G group · Ctrl+E edit · "
-                                   "Alt+↑↓ move · Del remove"));
-    m_footer->setText(m_footerHint);
     m_footer->setToolTip(platformKeys(tr("Alt+↑/↓ moves a group, or a pinned copy, up or down. Esc closes.")));
     m_footer->setFont(scaledFont(m_footer->font(), 0.85));
     m_footer->setEnabled(false); // dim
@@ -330,6 +333,14 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     m_searchNote->setEnabled(false); // dim, like the footer
     m_searchNote->hide();
     inner->addWidget(m_searchNote);
+    m_warning = new QLabel(this);
+    m_warning->setObjectName(QStringLiteral("captureWarning"));
+    m_warning->setTextFormat(Qt::PlainText);
+    m_warning->setFont(scaledFont(m_warning->font(), 0.9));
+    m_warning->setWordWrap(true);
+    m_warning->setTextInteractionFlags(Qt::TextSelectableByMouse); // it can name a command to copy
+    m_warning->hide();
+    inner->addWidget(m_warning);
     inner->addWidget(m_view, 1);
     auto* footerRow = new QHBoxLayout;
     footerRow->setContentsMargins(0, 0, 0, 0);
@@ -550,10 +561,109 @@ void PopupWindow::applyConfig(const Config& config)
     m_singleClick = config.clickToCopy == ClickMode::Single;
     m_position = config.popupPosition;
     m_startFocus = config.startFocus;
+    m_quickPaste = config.quickPaste;
+    m_quickPasteKey = config.quickPasteKey;
+    m_quickPasteCount = config.quickPasteCount;
+    m_quickPasteFrom = config.quickPasteFrom;
+    updateFooterHint();
     m_search->setPasswordKeyword(config.passwordSearchKeyword);
     if (isVisible()) {
         refresh(); // preview lines or counts may have changed
     }
+}
+
+namespace {
+
+QString quickPasteModifier(QuickPasteKey key)
+{
+    switch (key) {
+    case QuickPasteKey::Ctrl:
+        break;
+    case QuickPasteKey::Alt:
+        return QStringLiteral("Alt+");
+    case QuickPasteKey::CtrlAlt:
+        return QStringLiteral("Ctrl+Alt+");
+    }
+    return QStringLiteral("Ctrl+");
+}
+
+// The digit (1..9) of a key press; 0 for any other key. The digit row is told by the key itself where the layout puts
+// something else on it (French AZERTY types digits with Shift).
+int digitOf(const QKeyEvent& event)
+{
+    if (event.key() >= Qt::Key_1 && event.key() <= Qt::Key_9) {
+        return event.key() - Qt::Key_0;
+    }
+#if defined(Q_OS_WIN)
+    const quint32 vk = event.nativeVirtualKey();
+    return vk >= '1' && vk <= '9' ? int(vk - '0') : 0;
+#elif defined(Q_OS_MACOS)
+    switch (event.nativeVirtualKey()) { // kVK_ANSI_1 … kVK_ANSI_9
+    case 18: return 1;
+    case 19: return 2;
+    case 20: return 3;
+    case 21: return 4;
+    case 23: return 5;
+    case 22: return 6;
+    case 26: return 7;
+    case 28: return 8;
+    case 25: return 9;
+    default: return 0;
+    }
+#else
+    const quint32 code = event.nativeScanCode(); // X11 key codes, on Wayland too
+    return code >= 10 && code <= 18 ? int(code - 9) : 0;
+#endif
+}
+
+} // namespace
+
+void PopupWindow::updateFooterHint()
+{
+    const bool shown = m_footer->text() == m_footerHint;
+    m_footerHint = tr("Enter copy · → open · Ctrl+S ★ · Ctrl+P pin · Ctrl+G group · Ctrl+E edit · Alt+↑↓ move · Del remove");
+    if (m_quickPaste) {
+        const QString digits = m_quickPasteCount > 1 ? QStringLiteral("1…%1").arg(m_quickPasteCount) : QStringLiteral("1");
+        m_footerHint += tr(" · %1 paste").arg(quickPasteModifier(m_quickPasteKey) + digits);
+    }
+    m_footerHint = platformKeys(m_footerHint);
+    if (shown) {
+        m_footer->setText(m_footerHint);
+    }
+}
+
+bool PopupWindow::quickPasteKey(const QKeyEvent& event)
+{
+    if (!m_quickPaste || isBusy()) {
+        return false;
+    }
+    Qt::KeyboardModifiers wanted = Qt::ControlModifier;
+    if (m_quickPasteKey == QuickPasteKey::Alt) {
+        wanted = Qt::AltModifier;
+    } else if (m_quickPasteKey == QuickPasteKey::CtrlAlt) {
+        wanted = Qt::ControlModifier | Qt::AltModifier;
+    }
+    if ((event.modifiers() & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != wanted) {
+        return false;
+    }
+    if ((event.modifiers() & Qt::KeypadModifier) && (wanted & Qt::AltModifier)) {
+        return false; // Alt with the number pad types a character by its code on Windows
+    }
+    const int digit = digitOf(event);
+    if (digit == 0 || digit > m_quickPasteCount) {
+        return false;
+    }
+    if (event.isAutoRepeat()) {
+        return true;
+    }
+    if (m_controller->isPending()) {
+        m_controller->refresh(); // right after typing: the numbers of the up-to-date results
+    }
+    const QModelIndex index = m_model->quickEntry(digit);
+    if (index.isValid()) {
+        activateWith(index, Activation::Quick);
+    }
+    return true;
 }
 
 void PopupWindow::showPopup(const QString& activationToken)
@@ -562,6 +672,7 @@ void PopupWindow::showPopup(const QString& activationToken)
         emit aboutToShow();
         m_restore.reset();
         m_expanded.clear(); // the group tree starts collapsed
+        m_openQuickGroups = true;
         if (isBusy()) {
             // keep the busy message; no queries
         } else if (m_search->text().isEmpty()) {
@@ -591,15 +702,39 @@ void PopupWindow::showPopup(const QString& activationToken)
 
 void PopupWindow::hidePopup()
 {
+    m_reopen->stop(); // hidden meanwhile (--hide, panic): it stays hidden
     hide();
 }
 
 void PopupWindow::togglePopup(const QString& activationToken)
 {
-    if (isVisible()) {
-        hidePopup();
-    } else {
+    // Open but left for another window (it stays open under Settings or a dialog): it may be hidden behind that window, and
+    // closing it there looked as if the shortcut did nothing. A focus lost just now is the click on the tray icon itself.
+    const bool leftBehind = isVisible() && !isActiveWindow() && m_unfocused.isValid()
+        && m_unfocused.hasExpired(kLeftBehindMs);
+    if (!isVisible()) {
         showPopup(activationToken);
+    } else if (!leftBehind) {
+        hidePopup();
+    } else if (QWidget* dialog = QApplication::activeModalWidget()) {
+        // The popup waits for this window (Settings, a question).
+        const bool brought = m_bringForward && m_bringForward(/*dialog=*/true);
+        if (!activationToken.isEmpty() && QGuiApplication::platformName() == QLatin1String("wayland")) {
+            qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
+        }
+        dialog->raise();
+        dialog->activateWindow();
+        if (!brought && activationToken.isEmpty()) {
+            emit dialogLeftBehind();
+        }
+    } else if (m_bringForward && m_bringForward(/*dialog=*/false)) {
+        m_search->setFocus();
+    } else {
+        // Opened anew: on Wayland a window cannot raise itself. The old one must be gone first, or the desktop takes the
+        // new one for it and leaves it behind.
+        hidePopup();
+        m_reopenToken = activationToken;
+        m_reopen->start(kReopenMs);
     }
 }
 
@@ -769,21 +904,21 @@ PopupWindow::Selection PopupWindow::selectionOf(const QModelIndex& index) const
 
 void PopupWindow::activate(const QModelIndex& index)
 {
-    activateWith(index, false);
+    activateWith(index, Activation::Normal);
 }
 
 void PopupWindow::activateOnce(const QModelIndex& index)
 {
-    activateWith(index, true);
+    activateWith(index, Activation::Once);
 }
 
-// `once`: Ctrl+Shift+Enter, which pastes and forgets a copy whether it is marked or not. (Enter on a marked copy
-// is the plain signal: the owner sees the mark on the entry.)
-void PopupWindow::activateWith(const QModelIndex& index, bool once)
+// Once: Ctrl+Shift+Enter, which pastes and forgets a copy whether it is marked or not. (Enter or quick paste on a marked
+// copy is their own signal: the owner sees the mark on the entry.)
+void PopupWindow::activateWith(const QModelIndex& index, Activation how)
 {
     const QModelIndex target = index.isValid() ? index : m_model->firstEntry();
     if (m_model->isExpandable(target)) {
-        if (!once) {
+        if (how == Activation::Normal) {
             m_view->toggleExpanded(target);
         }
         return;
@@ -792,12 +927,21 @@ void PopupWindow::activateWith(const QModelIndex& index, bool once)
     if (!e) {
         return; // a header or an empty group
     }
-    const Entry chosen = *e; // receivers may refresh the model
-    const auto paste = [this, chosen, once] {
-        if (once) {
-            emit onceActivated(chosen);
-        } else {
+    Entry chosen = *e; // receivers may refresh the model
+    if (chosen.snippet && !fillSnippet(chosen)) {
+        return;
+    }
+    const auto paste = [this, chosen, how] {
+        switch (how) {
+        case Activation::Normal:
             emit entryActivated(chosen);
+            break;
+        case Activation::Once:
+            emit onceActivated(chosen);
+            break;
+        case Activation::Quick:
+            emit quickActivated(chosen);
+            break;
         }
         hidePopup();
     };
@@ -806,6 +950,78 @@ void PopupWindow::activateWith(const QModelIndex& index, bool once)
         return;
     }
     paste();
+}
+
+// The filled text replaces the entry's own in this copy of it only: it is pasted, and never stored or logged.
+bool PopupWindow::fillSnippet(Entry& entry)
+{
+    if (entry.secret || entry.image) {
+        return true;
+    }
+    const snippet::Needs needs = snippet::needs(entry.content);
+    snippet::Values values;
+    if (needs.clipboard) {
+        const ClipboardText clipboard = m_clipboardText ? m_clipboardText() : ClipboardText();
+        switch (clipboard.state) {
+        case ClipboardText::State::Ok:
+            values.clipboard = clipboard.text;
+            break;
+        case ClipboardText::State::Marked:
+            showMessage(tr("The clipboard holds a password: it is not put into a snippet. Nothing was pasted."));
+            return false;
+        case ClipboardText::State::Empty:
+            showMessage(tr("This snippet uses {clipboard}, and there is no text on the clipboard. Nothing was pasted."));
+            return false;
+        case ClipboardText::State::Busy:
+            showMessage(tr("Another program is using the clipboard. Try again in a moment."));
+            return false;
+        }
+    }
+    if (!needs.questions.isEmpty()) {
+        std::optional<QStringList> answers;
+        {
+            ModalGuard guard(m_modalDepth);
+            answers = m_snippetPrompt(this, needs.questions);
+        }
+        if (!answers) {
+            return false;
+        }
+        for (qsizetype i = 0; i < needs.questions.size(); ++i) {
+            values.answers.insert(needs.questions.at(i), answers->value(i));
+        }
+    }
+    values.now = QDateTime::currentDateTime();
+    const std::optional<QString> filled = snippet::fill(entry.content, values);
+    if (!filled) {
+        showMessage(tr("This snippet gets too long when it is filled in. Nothing was pasted."));
+        return false;
+    }
+    if (filled->isEmpty()) {
+        flash(tr("Nothing was filled in, so nothing was pasted."));
+        return false;
+    }
+    entry.content = *filled;
+    return true;
+}
+
+void PopupWindow::toggleSnippet(qint64 id)
+{
+    try {
+        const auto e = m_repo.get(id);
+        if (!e || e->secret || e->image) {
+            return;
+        }
+        if (!e->snippet && !e->isSaved()) {
+            m_repo.setGroup(id, snippetsGroup());
+        }
+        m_repo.setSnippet(id, !e->snippet);
+        if (!e->snippet && !snippet::hasPlaceholders(e->content)) {
+            flash(platformKeys(tr("Marked. Now write {date}, {time}, {clipboard} or {ask:Name} in its text (Ctrl+E).")));
+        }
+    } catch (const db::DbError& err) {
+        qCWarning(lcPopup) << "snippet mark failed:" << err.what();
+    }
+    refreshSelecting(Selection{Kind::Entry, id, {}});
 }
 
 void PopupWindow::togglePasteOnce(qint64 id)
@@ -1395,6 +1611,17 @@ void PopupWindow::forgetHoverPicture()
     m_hoverId = 0;
 }
 
+QString PopupWindow::warning() const
+{
+    return m_warning->isHidden() ? QString() : m_warning->text();
+}
+
+void PopupWindow::setWarning(const QString& message)
+{
+    m_warning->setText(message.isEmpty() ? QString() : QStringLiteral("⚠ ") + message);
+    m_warning->setVisible(!message.isEmpty());
+}
+
 void PopupWindow::flash(const QString& message)
 {
     m_footer->setText(message);
@@ -1717,6 +1944,19 @@ void PopupWindow::onResultsUpdated()
                                                                                                      : tr("No matches"));
     }
 
+    if (m_quickPaste) {
+        const bool searching = m_controller->isPasswordSearch() || !m_controller->query().trimmed().isEmpty();
+        m_model->setQuickNumbers(m_quickPasteCount, searching ? std::nullopt : std::optional(m_quickPasteFrom));
+        if (m_openQuickGroups && !searching && m_quickPasteFrom == QuickPasteFrom::Starred) {
+            for (int n = 1; n <= m_quickPasteCount; ++n) { // a number nobody sees is no use
+                for (QModelIndex up = m_model->quickEntry(n).parent(); up.isValid(); up = up.parent()) {
+                    m_expanded.insert(expandKey(*m_model, up));
+                }
+            }
+        }
+    }
+    m_openQuickGroups = false;
+
     // Re-open what was open (the model rebuild collapsed everything).
     const QSet<QString> expanded = m_expanded;
     for (const QString& key : expanded) {
@@ -1839,6 +2079,10 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent)
         menu->addMenu(createPasteAsMenu(entry, menu)); // Paste text from picture comes first in it
     } else {
         menu->addMenu(createPasteAsMenu(entry, menu));
+        QAction* snippet = menu->addAction(tr("Snippet (fill in {date}, {ask:Name}… when pasted)"), this,
+                                           [this, id] { toggleSnippet(id); });
+        snippet->setCheckable(true);
+        snippet->setChecked(entry.snippet);
         menu->addAction(tr("Show as QR code…"), this, [this, id] { showQrCode(id); });
         menu->addAction(tr("Show similar copies"), this, [this, id] { showSimilar(id); });
         if (m_similar) {
@@ -2369,6 +2613,14 @@ void PopupWindow::pasteAs(const QModelIndex& index)
     const QRect row = m_view->visualRect(index);
     {
         ModalGuard guard(m_modalDepth); // the menu takes the focus; the popup must not hide because of it
+        if (first) {
+            // On Wayland the choice is lost while the menu's window opens, and Enter did nothing: set it again after that.
+            QTimer::singleShot(0, menu, [menu, first] {
+                if (!menu->activeAction()) {
+                    menu->setActiveAction(first);
+                }
+            });
+        }
         menu->exec(m_view->viewport()->mapToGlobal(row.bottomLeft()), first);
     }
     if (isVisible()) {
@@ -2487,6 +2739,9 @@ void PopupWindow::showContextMenu(const QModelIndex& index, const QPoint& global
 
 bool PopupWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::KeyPress && quickPasteKey(*static_cast<QKeyEvent*>(event))) {
+        return true;
+    }
     if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
         if (m_similar) { // the first Esc leaves the "similar copies" view, the next one closes the popup
             endSimilar(true);
@@ -2550,12 +2805,14 @@ void PopupWindow::changeEvent(QEvent* event)
         return;
     }
     if (isActiveWindow()) {
+        m_unfocused.invalidate();
         if (m_systemMove) { // a compositor move ends with the focus back here
             m_systemMove = false;
             m_moveEnd->stop();
         }
         return;
     }
+    m_unfocused.start();
     // While the compositor moves us (Wayland) it may hold the focus: no reason to close yet.
     if (m_hideOnFocusLoss && m_modalDepth == 0 && !m_systemMove) {
         hidePopup();
@@ -2565,6 +2822,7 @@ void PopupWindow::changeEvent(QEvent* event)
 void PopupWindow::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    m_unfocused.invalidate();
     m_fileThumbnails->clear(); // a file may have changed or gone since the popup was last open
     emit visibilityChanged(true);
 }

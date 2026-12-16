@@ -91,6 +91,9 @@ QJsonObject toJson(const Item& it)
     o[QStringLiteral("g")] = it.group;
     o[QStringLiteral("f")] = it.favorite;
     o[QStringLiteral("p")] = it.pinned;
+    if (it.snippet) {
+        o[QStringLiteral("s")] = *it.snippet;
+    }
     o[QStringLiteral("o")] = it.offRecent;
     o[QStringLiteral("cr")] = it.created;
     o[QStringLiteral("lu")] = it.lastUsed;
@@ -115,6 +118,9 @@ Item itemFromJson(const QJsonObject& o)
     it.group = o.value(QStringLiteral("g")).toString();
     it.favorite = o.value(QStringLiteral("f")).toBool();
     it.pinned = o.value(QStringLiteral("p")).toBool();
+    if (const QJsonValue snippet = o.value(QStringLiteral("s")); snippet.isBool()) {
+        it.snippet = snippet.toBool();
+    }
     it.offRecent = o.value(QStringLiteral("o")).toBool();
     it.created = normalizeStamp(o.value(QStringLiteral("cr")).toString());
     it.lastUsed = normalizeStamp(o.value(QStringLiteral("lu")).toString());
@@ -596,6 +602,7 @@ bool Collector::step(int budget)
         it.group = e.group;
         it.favorite = e.favorite;
         it.pinned = e.pinned();
+        it.snippet = e.snippet;
         it.offRecent = row->offRecent;
         it.created = stamp(e.createdAt);
         it.lastUsed = stamp(e.lastUsed);
@@ -635,10 +642,10 @@ QString changeTime(const QString& lastUsed, const QString& metaChanged)
     return std::max(lastUsed, metaChanged);
 }
 
-QString canonical(const QString& note, const QString& group, bool favorite, bool pinned)
+QString canonical(const QString& note, const QString& group, bool favorite, bool pinned, bool snippet)
 {
     return group + QLatin1Char('\x1f') + (favorite ? QLatin1Char('1') : QLatin1Char('0')) + (pinned ? QLatin1Char('1') : QLatin1Char('0'))
-        + QLatin1Char('\x1f') + note;
+        + QLatin1Char('\x1f') + note + QLatin1Char('\x1f') + (snippet ? QLatin1Char('1') : QLatin1Char('0'));
 }
 
 } // namespace
@@ -752,14 +759,16 @@ void Merger::item(const Item& it)
             return;
         }
         const Entry& e = local->entry;
-        if (e.note == note && e.group == group && e.favorite == it.favorite && e.pinned() == it.pinned) {
+        const bool snippet = !e.image && it.snippet.value_or(e.snippet);
+        if (e.note == note && e.group == group && e.favorite == it.favorite && e.pinned() == it.pinned && e.snippet == snippet) {
             return; // the same filing
         }
         const bool newer = it.metaChanged > local->metaChanged
             || (it.metaChanged == local->metaChanged
-                && canonical(note, group, it.favorite, it.pinned) > canonical(e.note, e.group, e.favorite, e.pinned()));
+                && canonical(note, group, it.favorite, it.pinned, snippet)
+                    > canonical(e.note, e.group, e.favorite, e.pinned(), e.snippet));
         if (newer) {
-            m_repo.syncSetMeta(*id, note, group, it.favorite, it.pinned, it.metaChanged);
+            m_repo.syncSetMeta(*id, note, group, it.favorite, it.pinned, snippet, it.metaChanged);
             ++m_stats.updated;
         }
         return;
@@ -790,6 +799,7 @@ void Merger::item(const Item& it)
     add.entry.note = note;
     add.entry.group = group;
     add.entry.favorite = it.favorite;
+    add.entry.snippet = !it.image && it.snippet.value_or(false);
     add.entry.createdAt = QDateTime::fromString(it.created.isEmpty() ? it.lastUsed : it.created, Qt::ISODateWithMs);
     add.entry.lastUsed = QDateTime::fromString(it.lastUsed, Qt::ISODateWithMs);
     add.metaChanged = it.metaChanged;
@@ -810,7 +820,7 @@ void Merger::item(const Item& it)
         }
     }
     if (it.pinned) {
-        m_repo.syncSetMeta(id, note, group, it.favorite, true, it.metaChanged);
+        m_repo.syncSetMeta(id, note, group, it.favorite, true, add.entry.snippet, it.metaChanged);
     }
     ++m_stats.added;
 }

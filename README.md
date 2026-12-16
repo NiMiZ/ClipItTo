@@ -28,6 +28,9 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
   pretty or minified, URL and Base64 encode or decode, a number in hex, decimal or bits, text typed with the **wrong
   keyboard layout** (`xccv` → `סבבה`), or **with formatting** (bold, links, tables) as it was copied. You choose and
   order the items.
+- **Quick paste**: the latest copies wear a small number, and **Ctrl+1 … 9** pastes by it. Choose the keys, how many copies
+  (1 to 9), and whether the latest, pinned or starred ones are numbered, or turn it off.
+- **Snippets**: a copy that fills in `{date}`, `{time}`, `{clipboard}` or a value it asks for, when you paste it.
 - **Paste once** (Ctrl+Shift+Enter): paste a copy and forget it.
 - **Edit** a copy's text and note (Ctrl+E); **notes** give a copy a readable title.
 - **Paste keys per program**, and Shift+Insert for programs that want it.
@@ -78,6 +81,7 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
 |---|---|
 | type | filter history |
 | `↑` / `↓`, `Enter` | move, copy the entry back and paste it into the window you came from |
+| `Ctrl+1` … `Ctrl+9` | quick paste: paste the copy with that number; the history keeps its order |
 | `Shift+Enter` | paste as…: upper / lower case, JSON pretty, URL or Base64 encode, wrong keyboard layout (`xccv` → `סבבה`), and more |
 | `Ctrl+Shift+Enter` | paste once: paste the copy and forget it (see *Paste once* in the usage guide) |
 | `Ctrl+S` / `Ctrl+P` | star / pin |

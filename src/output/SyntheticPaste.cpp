@@ -298,7 +298,20 @@ bool copyWithSyntheticKeys()
 
 bool modifierKeysHeld()
 {
-    return false;
+    auto* x11 = qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QX11Application>() : nullptr;
+    Display* display = x11 ? x11->display() : nullptr;
+    if (!display) {
+        return false;
+    }
+    Window root = 0;
+    Window child = 0;
+    int rootX = 0;
+    int rootY = 0;
+    int x = 0;
+    int y = 0;
+    unsigned int mask = 0;
+    XQueryPointer(display, DefaultRootWindow(display), &root, &child, &rootX, &rootY, &x, &y, &mask);
+    return (mask & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask)) != 0; // Mod1: Alt, Mod4: Super
 }
 
 qint64 clipboardChangeCount()

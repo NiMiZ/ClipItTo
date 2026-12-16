@@ -14,6 +14,7 @@ public:
     explicit KeychainKeyStore(QString entry) : m_entry(std::move(entry)) {}
 
     bool available(QString* why = nullptr) override;
+    void availableAsync(std::function<void(bool ok, const QString& why)> done) override;
     std::optional<QByteArray> read(QString* error = nullptr) override;
     bool write(const QByteArray& key, QString* error = nullptr) override;
     bool remove(QString* error = nullptr) override;

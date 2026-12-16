@@ -22,6 +22,8 @@
 #include <QMenu>
 #include <QClipboard>
 #include <QImage>
+#include <QCheckBox>
+#include <QLabel>
 #include <QMimeData>
 #include <QPixmap>
 #include <QFile>
@@ -363,6 +365,100 @@ private slots:
         d.openSettings();
         QCOMPARE(windows, 1);
         QVERIFY(width <= QGuiApplication::primaryScreen()->availableGeometry().width());
+    }
+
+    // With Settings open behind another program, the shortcut closed the popup nobody saw: "no reaction".
+    void theShortcutBringsBackAPopupLeftBehind()
+    {
+        writeConfig("hide_on_focus_loss = false\n"); // stays open, as it does under Settings
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        emit d.control()->showRequested(QString());
+        QTRY_VERIFY(d.popup()->isActiveWindow());
+        QWidget other;
+        other.show();
+        other.activateWindow();
+        QTRY_VERIFY(!d.popup()->isActiveWindow());
+        QTest::qWait(700);
+        emit d.control()->toggleRequested(QString());
+        QTRY_VERIFY(d.popup()->isVisible());
+        QTRY_VERIFY(d.popup()->isActiveWindow());
+        emit d.control()->toggleRequested(QString());
+        QVERIFY(!d.popup()->isVisible());
+    }
+
+    // On GNOME without the extension copies were missed and nothing was pasted, and only the log said so.
+    void aSessionThatHidesCopiesIsSaidInThePopup()
+    {
+        writeConfig("backend = \"qt-clipboard\"\npaste_on_enter = true\n");
+        DaemonOptions o = options();
+        o.session = {};
+        o.session.display = clipitto::SessionEnv::Display::Wayland;
+        o.syntheticPaste = [](PasteKeys) { return false; };
+        QStringList said;
+        o.notify = [&said](const QString&, const QString& body) { said << body; return true; };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        QVERIFY(d.popup()->warning().contains(QStringLiteral("does not let ClipItTo see your copies")));
+        emit d.control()->ingestRequested(QStringLiteral("by hand"), {});
+        for (int i = 0; i < 2; ++i) {
+            emit d.control()->showRequested(QString());
+            QTest::keyClick(d.popup()->searchBar(), Qt::Key_1, Qt::ControlModifier);
+            QTest::qWait(150);
+        }
+        QCOMPARE(said.size(), 1); // once, not at every paste
+        QVERIFY(said.front().contains(QStringLiteral("Ctrl+V")));
+    }
+
+    // Settings seemed not to open on Linux: it waited for the keyring's answer first, up to 10 seconds.
+    void settingsOpensWithoutWaitingForTheKeyring()
+    {
+        writeConfig("");
+        DaemonOptions o = options();
+        const auto history = std::make_shared<FakeKeyStore>();
+        const auto sync = std::make_shared<FakeKeyStore>();
+        o.keyStore = history;
+        o.syncKeyStore = sync;
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        history->slow = true;
+        sync->slow = true;
+        bool visible = false;
+        bool lockedWhileAsking = false;
+        bool answered = false;
+        QTimer::singleShot(0, this, [&] {
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                auto* dialog = qobject_cast<clipitto::ui::SettingsDialog*>(widget);
+                if (!dialog) {
+                    continue;
+                }
+                visible = dialog->isVisible();
+                lockedWhileAsking = !dialog->encryptBox()->isEnabled()
+                    && dialog->syncPassphraseLabel()->text().contains(QLatin1String("Asking"));
+                history->answer();
+                sync->answer();
+                answered = dialog->encryptBox()->isEnabled() == d.encryptionMissing().isEmpty()
+                    && dialog->syncPassphraseLabel()->text() == QLatin1String("Not set");
+                dialog->reject();
+            }
+        });
+        d.openSettings();
+        QVERIFY(visible);
+        QVERIFY(lockedWhileAsking);
+        QVERIFY(answered);
+        QCOMPARE(history->waits + sync->waits, 0);
+
+        // Closed before the keyring answers: the late answer is dropped.
+        QTimer::singleShot(0, this, [] {
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                if (auto* dialog = qobject_cast<clipitto::ui::SettingsDialog*>(widget)) {
+                    dialog->reject();
+                }
+            }
+        });
+        d.openSettings();
+        history->answer();
+        sync->answer();
     }
 
     void ingestRequestStoresText()
@@ -1144,6 +1240,103 @@ private slots:
         QGuiApplication::clipboard()->setImage(picture); // copied in another app
         QTest::qWait(300);
         QCOMPARE(d.repository()->countImages(), 0);
+    }
+
+    void quickPasteKeepsTheOrder()
+    {
+        writeConfig("latest_after_paste = true\n");
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        for (const char* text : {"quick0", "quick1", "quick2"}) {
+            emit d.control()->ingestRequested(QString::fromLatin1(text), {});
+        }
+        const auto order = [&d] {
+            QStringList out;
+            for (const auto& e : d.repository()->recentUnpinned(3)) {
+                out << e.content;
+            }
+            return out;
+        };
+        emit d.control()->showRequested(QString());
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_3, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("quick0"));
+        QTest::qWait(150); // the clipboard's echo must not move it either
+        QCOMPARE(order(), (QStringList{"quick2", "quick1", "quick0"})); // number 3 is still number 3
+        // Enter, by contrast, makes it the latest.
+        emit d.control()->showRequested(QString());
+        QTest::keyClicks(d.popup()->searchBar(), QStringLiteral("quick0"));
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_Return);
+        QTRY_COMPARE(order(), (QStringList{"quick0", "quick2", "quick1"}));
+    }
+
+    void thePasteWaitsForTheShortcutsKeysToBeLetGo()
+    {
+        writeConfig("paste_on_enter = true\n");
+        bool held = true;
+        int typed = 0;
+        DaemonOptions o = options();
+        o.modifiersHeld = [&held] { return held; };
+        o.syntheticPaste = [&typed](PasteKeys) {
+            ++typed;
+            return true;
+        };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        emit d.control()->ingestRequested(QStringLiteral("wait for me"), {});
+        emit d.control()->showRequested(QString());
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QTest::qWait(300);
+        QCOMPARE(typed, 0); // Ctrl is still down
+        held = false;
+        QTRY_COMPARE(typed, 1);
+
+        // A panic while it waits: nothing is pasted afterwards.
+        held = true;
+        emit d.control()->showRequested(QString());
+        QTest::keyClick(d.popup()->searchBar(), Qt::Key_1, Qt::ControlModifier);
+        QTest::qWait(120);
+        d.panic();
+        held = false;
+        QTest::qWait(150);
+        QCOMPARE(typed, 1);
+    }
+
+    void aSnippetTakesTheClipboardButNeverAPassword()
+    {
+        writeConfig("");
+        Daemon d(options(), std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        int refused = 0;
+        d.popup()->setNotify([&refused](QWidget*, const QString&) { ++refused; });
+        const qint64 id = d.repository()->ingest(QStringLiteral("<{clipboard}>")).id;
+        d.popup()->toggleSnippet(id);
+        const auto paste = [&d, id] {
+            emit d.control()->showRequested(QString());
+            emit d.popup()->view()->activateRequested(d.popup()->model()->findEntry(id));
+        };
+        QGuiApplication::clipboard()->setText(QStringLiteral("inside"));
+        paste();
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("<inside>"));
+        QTest::qWait(150);
+        QCOMPARE(d.repository()->get(id)->content, QStringLiteral("<{clipboard}>"));
+        for (const auto& e : d.repository()->allEntries()) {
+            QVERIFY(e.content != QLatin1String("<inside>")); // what was filled in is not kept
+        }
+        auto* marked = new QMimeData;
+        marked->setText(QStringLiteral("hunter2"));
+        marked->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+        QGuiApplication::clipboard()->setMimeData(marked);
+        paste();
+        QCOMPARE(refused, 1);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("hunter2")); // left alone
+        // A password pasted from ClipItTo counts too when nothing marks it (the GNOME extension).
+        Entry once;
+        once.content = QStringLiteral("hunter3");
+        emit d.popup()->onceActivated(once); // put on the clipboard as a password is
+        QGuiApplication::clipboard()->setText(QStringLiteral("hunter3"));
+        paste();
+        QCOMPARE(refused, 2);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("hunter3"));
     }
 
     void latestAfterPasteCanBeTurnedOff()

@@ -25,6 +25,9 @@ QString popupPositionName(PopupPosition position);
 // Where the selection starts when the popup opens and after each search: on the first copy
 // of that kind in the list (the first copy, when there is none).
 enum class StartFocus { Pinned, Grouped, Unsaved };
+// Quick paste: the keys held with 1…9 in the popup (on a Mac, Ctrl is ⌘ and Alt is ⌥), and which copies get the numbers.
+enum class QuickPasteKey { Ctrl, Alt, CtrlAlt };
+enum class QuickPasteFrom { Latest, Pinned, Starred };
 
 // User settings from ~/.config/clipitto/config.toml. Missing or invalid keys fall back to defaults.
 struct Config {
@@ -51,6 +54,10 @@ struct Config {
     bool capturePrimary = false;
     bool pasteOnEnter = true; // choosing a copy also pastes it into the window you came from
     bool latestAfterPaste = true; // a chosen copy becomes the latest in the history, as if copied
+    bool quickPaste = true; // Ctrl+1…9 in the popup paste the numbered copies; their order never changes by it
+    QuickPasteKey quickPasteKey = QuickPasteKey::Ctrl;
+    int quickPasteCount = 9; // copies that get a number (1..9)
+    QuickPasteFrom quickPasteFrom = QuickPasteFrom::Latest; // a search numbers its results, whatever this says
     PasteKeys pasteKeys = PasteKeys::CtrlV; // ctrl+v | shift+insert | ctrl+shift+v, for every program no rule names
     bool pasteKeysPerApp = true; // the keys follow the program that gets the paste (terminals: ctrl+shift+v)
     QList<PasteKeyRule> pasteKeysApps; // your own "program = keys" rules (up to 16), tried before the built-in terminals
