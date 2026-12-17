@@ -16,6 +16,8 @@ or (no group) it is starred and meta `favorites_hide_from_recent = 1`.
 - **Delete** (`PopupWindow::remove`) on a top-level, non-pinned, starred/grouped copy in Recent only
   sets `off_recent` (stays in group). In a group / search results / similar view / unfiled copy: really deletes.
   `HistoryModel::isRecent(index)` says which rows are Recent (`Section::recent`, set by SearchController).
+  The right-click menu decides which of the two (`deleteKind`) when it is built, not when Delete is chosen: a sync or
+  auto-grouping can change the copy in between.
 - **Clear** button = `clearRecent`: deletes unfiled, sets off_recent on filed, pinned stay. Menu has
   "Clear everything, also in groups". Both confirm.
 - Group menu: checkable **Keep out of Recent** (after "Move down"; tests index actions by position,

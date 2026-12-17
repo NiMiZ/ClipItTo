@@ -1782,7 +1782,22 @@ void PopupWindow::openSnapshots()
     execDialog(window);
 }
 
+// Delete on a starred or grouped copy in the Recent list only takes it off Recent: it stays in its group. Anywhere
+// else (a group, Pinned, search results, similar copies, or an unfiled copy) it deletes.
+PopupWindow::DeleteKind PopupWindow::deleteKind(const Entry& copy, const QModelIndex& row) const
+{
+    const bool filed = copy.favorite || !copy.group.isEmpty();
+    return m_model->isRecent(row) && !copy.pinned() && filed ? DeleteKind::LeaveRecent : DeleteKind::Delete;
+}
+
 void PopupWindow::remove(const QModelIndex& index, bool focusList)
+{
+    if (const Entry* e = entryFor(index)) {
+        removeRow(index, deleteKind(*e, index), focusList);
+    }
+}
+
+void PopupWindow::removeRow(const QModelIndex& index, DeleteKind kind, bool focusList)
 {
     const Entry* e = entryFor(index);
     if (!e) {
@@ -1806,21 +1821,19 @@ void PopupWindow::remove(const QModelIndex& index, bool focusList)
             }
         }
     }
-    deleteCopy(*e, m_model->isRecent(index));
+    deleteCopy(*e, kind);
     refreshSelecting(next, focusList);
 }
 
-// Delete on a starred or grouped copy in the Recent list only takes it off Recent: it stays in its group. Anywhere
-// else (a group, Pinned, search results, similar copies, or an unfiled copy) it deletes.
-void PopupWindow::deleteCopy(const Entry& copy, bool fromRecent)
+void PopupWindow::deleteCopy(const Entry& copy, DeleteKind kind)
 {
     const qint64 id = copy.id;
     if (copy.image) {
         QPixmapCache::remove(QStringLiteral("clipitto-thumb-") + copy.contentHash); // see HistoryModel
     }
     try {
-        if (fromRecent && !copy.pinned() && (copy.favorite || !copy.group.isEmpty())) {
-            m_repo.takeOffRecent(id);
+        if (kind == DeleteKind::LeaveRecent) {
+            m_repo.takeOffRecent(id); // does nothing when the copy is no longer filed: it is kept, not deleted
         } else {
             m_repo.remove(id);
         }
@@ -2124,14 +2137,13 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent, const
         }
     }
     menu->addSeparator();
-    // The list may be read again while the menu is open (a new copy, a sync): then the copy is found by its id, and a
-    // filed one that was in the Recent list is still only taken off it.
+    // The copy can be filed, unfiled or pinned (auto-grouping, a sync) and the list read again while the menu is open:
+    // Delete does what it meant for the row that was clicked, and the copy is found by its id.
     const QModelIndex shown = clicked.isValid() ? clicked : m_model->findEntry(id);
     menu->addAction(tr("Delete"), this, [this, id, path = m_model->pathAt(shown),
-                                         inRecent = m_model->isRecent(shown)] {
-        const QModelIndex index = m_model->findEntry(id, path);
-        if (index.isValid() && m_model->isRecent(index) == inRecent) {
-            remove(index);
+                                         kind = deleteKind(entry, shown)] {
+        if (const QModelIndex index = m_model->findEntry(id, path); index.isValid()) {
+            removeRow(index, kind);
             return;
         }
         std::optional<Entry> copy;
@@ -2142,7 +2154,7 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent, const
         }
         if (copy) {
             endUndo();
-            deleteCopy(*copy, inRecent);
+            deleteCopy(*copy, kind);
             refreshSelecting(selectionOf(m_view->currentIndex()));
         }
     });

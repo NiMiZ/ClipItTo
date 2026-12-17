@@ -3,6 +3,13 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.4.3: the right-click Delete does what you clicked
+
+**Bug fixes (1)**
+- *Delete* in the right-click menu now does what it meant when the menu opened, even if a sync or automatic grouping changes
+  the copy while the menu is open. Before, in such a rare case it could keep a copy you wanted to delete, or delete one that
+  should only have left the Recent list. If a copy left its group or lost its star meanwhile, *Delete* now keeps it.
+
 ## ClipItTo 1.4.2: Delete in a group or a search really deletes
 
 **Bug fixes (3)**
