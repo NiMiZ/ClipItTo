@@ -321,8 +321,11 @@ private:
     void moveGroup(const QString& path, int delta);
     void editGroup(qint64 id);
     void editNote(qint64 id);
+    enum class DeleteKind { Delete, LeaveRecent };
+    DeleteKind deleteKind(const Entry& copy, const QModelIndex& row) const;
     void remove(const QModelIndex& index, bool focusList = true);
-    void deleteCopy(const Entry& copy, bool fromRecent);
+    void removeRow(const QModelIndex& index, DeleteKind kind, bool focusList = true);
+    void deleteCopy(const Entry& copy, DeleteKind kind);
     void newGroup(const QString& parentPath);
     void renameGroup(const QString& path);
     void renameIndex(const QModelIndex& index); // F2

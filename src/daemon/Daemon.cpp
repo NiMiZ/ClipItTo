@@ -246,6 +246,11 @@ Daemon::PanicResult Daemon::panic()
     if (m_popup) {
         m_popup->panicReset(/*hide=*/true, /*keepBusy=*/m_converting); // hides, shows nothing: no list, no search text, no revealed password, no undo
     }
+    if (m_pipeline) {
+        // Again: the quiet period counts from the end. Wiping a big history can take longer than it, and a copy made before
+        // the panic is delivered only after this returns.
+        m_pipeline->discardPending(m_options.panicQuietMs);
+    }
     qCInfo(lcDaemon) << "panic: history wiped" << result.wiped << "(" << result.deleted << "copies, deferred"
                      << result.deferred << "), passwords locked" << result.locked << ", clipboard"
                      << (result.clipboard == ClipboardWriter::ClearResult::Cleared ? "cleared" : "NOT cleared (unsupported here)");
@@ -1135,6 +1140,7 @@ void Daemon::finishConversion(bool encrypted, const QString& error)
         const bool wiped = wipeHistory(&deleted);
         qCInfo(lcDaemon) << "panic after the conversion: history wiped" << wiped << "(" << deleted << "copies)";
         m_popup->panicReset(/*hide=*/false);
+        m_pipeline->discardPending(m_options.panicQuietMs); // again, as in panic(): it counts from the end
     }
     m_pipeline->setPaused(false); // store what was copied meanwhile
     m_popup->setBusy(QString());

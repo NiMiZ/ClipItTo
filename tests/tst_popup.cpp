@@ -623,6 +623,59 @@ private slots:
         }
     }
 
+    // Auto-grouping or a sync changes the copy while the menu is open: Delete does what it meant when the menu opened.
+    void deleteInTheMenuKeepsItsMeaning_data()
+    {
+        QTest::addColumn<bool>("grouped");
+        QTest::addColumn<bool>("starred");
+        QTest::addColumn<QString>("change");
+        QTest::addColumn<bool>("kept");
+        QTest::newRow("plain, then grouped") << false << false << "group" << false;
+        QTest::newRow("plain, then starred") << false << false << "star" << false;
+        QTest::newRow("plain, then in a group kept out of Recent") << false << false << "hidden group" << false;
+        QTest::newRow("grouped, then ungrouped") << true << false << "ungroup" << true;
+        QTest::newRow("grouped, then ungrouped and pushed off") << true << false << "pushed off, ungroup" << true;
+        QTest::newRow("grouped, then pinned") << true << false << "pin" << true;
+        QTest::newRow("starred, then unstarred") << false << true << "unstar" << true;
+    }
+
+    void deleteInTheMenuKeepsItsMeaning()
+    {
+        QFETCH(bool, grouped);
+        QFETCH(bool, starred);
+        QFETCH(QString, change);
+        QFETCH(bool, kept);
+        Fixture f;
+        QVERIFY(f.show());
+        const qint64 id = f.t.repo->ingest(QStringLiteral("changes under the menu")).id;
+        f.t.repo->setGroup(id, grouped ? QStringLiteral("Work") : QString());
+        f.t.repo->setFavorite(id, starred);
+        f.popup->refresh();
+        const QModelIndex row = f.model()->findEntry(id);
+        QVERIFY(f.model()->isRecent(row));
+        const std::unique_ptr<QMenu> menu(f.popup->createContextMenu(*f.model()->entryAt(row), nullptr, row));
+        if (change == QLatin1String("pin")) {
+            f.t.repo->setPinned(id, true);
+        } else if (change.endsWith(QLatin1String("ungroup"))) {
+            f.t.repo->setGroup(id, QString());
+        } else if (change.endsWith(QLatin1String("group"))) {
+            f.t.repo->setGroup(id, QStringLiteral("Work"));
+        } else {
+            f.t.repo->setFavorite(id, change == QLatin1String("star"));
+        }
+        if (change.startsWith(QLatin1String("hidden"))) {
+            f.t.repo->setGroupHiddenFromRecent(QStringLiteral("Work"), true);
+        }
+        for (int i = 0; change.startsWith(QLatin1String("pushed off")) && i < 200; ++i) {
+            f.t.repo->ingest(QStringLiteral("newer %1").arg(i));
+        }
+        f.popup->refresh();
+        const bool unlisted = change.startsWith(QLatin1String("hidden")) || change.startsWith(QLatin1String("pushed off"));
+        QCOMPARE(f.model()->findEntry(id).isValid(), !unlisted); // a closed group's copies are not read
+        menu->actions().last()->trigger();
+        QCOMPARE(f.t.repo->get(id).has_value(), kept);
+    }
+
     // Search results are not the Recent list: Delete there deletes a filed or starred copy too.
     void deleteInSearchResultsDeletesFiledCopies()
     {
