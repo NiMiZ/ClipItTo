@@ -23,6 +23,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 
 using clipitto::Config;
 using clipitto::Daemon;
@@ -445,7 +446,17 @@ private slots:
         QBuffer buffer(&big);
         buffer.open(QIODevice::WriteOnly);
         perf::noisyImage(1600, 1200).save(&buffer, "PNG");
+        // Wiping a big history takes longer than the quiet period, which must not be used up by it.
+        d.popup()->showPopup();
+        bool slow = false;
+        connect(d.popup(), &clipitto::ui::PopupWindow::visibilityChanged, this, [&slow](bool visible) {
+            if (!visible) {
+                slow = true;
+                QThread::msleep(150);
+            }
+        });
         d.panic();
+        QVERIFY(slow);
         emit d.control()->ingestImageRequested(big, QStringLiteral("image/png"), {QStringLiteral("image/png")});
         QTest::qWait(1500);
         QCOMPARE(d.repository()->count(), qint64(0));
