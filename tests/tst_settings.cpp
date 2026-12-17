@@ -25,6 +25,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QSet>
 #include <QTabBar>
 #include <QTest>
@@ -63,6 +64,56 @@ private:
     }
 
 private slots:
+    void theLogWindowShowsFiltersFollowsAndCopiesTheLog()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("debug.log"));
+        const auto append = [&path](const QByteArray& lines) {
+            QFile file(path);
+            return file.open(QIODevice::Append) && file.write(lines) == lines.size();
+        };
+        TestDb t;
+        SettingsDialog d(Config{}, *t.repo, {});
+        QStringList copied;
+        d.setLogViewer(path, [&copied](const QString& text) { copied << text; });
+        d.logButton()->click();
+        clipitto::ui::LogWindow* log = d.logWindow();
+        QVERIFY(log && log->isVisible());
+        QVERIFY(log->view()->toPlainText().isEmpty()); // no log yet: the box says how to turn it on
+        QVERIFY(!log->view()->placeholderText().isEmpty());
+        QVERIFY(!log->copyButton()->isEnabled());
+
+        QVERIFY(append("info first\nwarning second\ninfo third\n"));
+        QTRY_COMPARE(log->view()->toPlainText(), QStringLiteral("info first\nwarning second\ninfo third")); // by itself
+        log->filterEdit()->setText(QStringLiteral("WARNING"));
+        QCOMPARE(log->view()->toPlainText(), QStringLiteral("warning second"));
+        log->copyButton()->click();
+        QCOMPARE(copied, QStringList{QStringLiteral("warning second")}); // what is shown
+
+        // Selected text is left alone; it goes on when the selection is gone. Ctrl+C is not the view's own copy.
+        log->view()->selectAll();
+        QTest::keyClick(log->view(), Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(copied.size(), 2);
+        QCOMPARE(copied.last(), QStringLiteral("warning second"));
+        QVERIFY(append("warning fourth\n"));
+        QTest::qWait(1200);
+        QCOMPARE(log->view()->toPlainText(), QStringLiteral("warning second"));
+        log->view()->moveCursor(QTextCursor::End);
+        QTRY_COMPARE(log->view()->toPlainText(), QStringLiteral("warning second\nwarning fourth"));
+
+        // A long log: only the newest lines are shown.
+        log->filterEdit()->clear();
+        QByteArray many;
+        const int count = clipitto::ui::LogWindow::kMaxLines + 10;
+        for (int i = 0; i < count; ++i) {
+            many += "line " + QByteArray::number(i) + '\n';
+        }
+        QVERIFY(append(many));
+        log->refresh();
+        QCOMPARE(log->view()->blockCount(), clipitto::ui::LogWindow::kMaxLines);
+        QVERIFY(log->view()->toPlainText().endsWith(QStringLiteral("line %1").arg(count - 1)));
+    }
+
     // "Wipe everything now…" is the panic action on a button: it asks first, and does nothing on No.
     void theWipeNowButtonAsksBeforeThePanicAction()
     {
@@ -292,6 +343,7 @@ private slots:
         QCOMPARE(pageOf(d.shortcutEdit()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.updateButton()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.selfTestButton()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.logButton()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.phoneButton()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.debugLogBox()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.keptBox()), QStringLiteral("History & storage"));

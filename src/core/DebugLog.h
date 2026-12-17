@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 
 namespace clipitto::debuglog {
@@ -19,6 +20,9 @@ namespace clipitto::debuglog {
 bool start(const QString& path, qint64 maxBytes = 2 * 1024 * 1024);
 // Restores the message handler that was installed before start() and closes the file (the files stay on disk).
 void stop();
+// The newest whole lines of the log (the rotated file, then the current one), at most `maxBytes`; empty when there is none.
+// Nothing is written meanwhile: on Windows an open file could not be renamed when the log rotates.
+QByteArray tail(const QString& path, qint64 maxBytes);
 // Deletes the log file and the rotated one.
 void remove(const QString& path);
 

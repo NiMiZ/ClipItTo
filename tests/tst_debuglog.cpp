@@ -40,9 +40,13 @@ private slots:
         const QString path = dir.filePath(QStringLiteral("debug.log"));
         QVERIFY(clipitto::debuglog::start(path));
         qCInfo(lcTestLog) << "old run";
+        QFile rotated(path + QLatin1String(".1"));
+        QVERIFY(rotated.open(QIODevice::WriteOnly) && rotated.write("rotated in an old run\n") > 0);
+        rotated.close();
         QVERIFY(clipitto::debuglog::start(path));
         qCInfo(lcTestLog) << "new run";
         clipitto::debuglog::stop();
+        QVERIFY(!clipitto::debuglog::tail(path, 10000).contains("rotated in an old run"));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QString text = QString::fromUtf8(file.readAll());
@@ -69,6 +73,31 @@ private slots:
         current.close(); // Windows cannot delete a file that is open
         clipitto::debuglog::remove(path);
         QVERIFY(!QFile::exists(path) && !QFile::exists(path + QLatin1String(".1")));
+    }
+
+    void tailGivesTheNewestWholeLines()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("debug.log"));
+        const auto write = [](const QString& name, const QByteArray& bytes) {
+            QFile file(name);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QCOMPARE(clipitto::debuglog::tail(path, 100), QByteArray()); // no log
+        QVERIFY(write(path, "three\nfour\n"));
+        QVERIFY(write(path + QLatin1String(".1"), "one\ntwo\n"));
+        QCOMPARE(clipitto::debuglog::tail(path, 100), QByteArray("one\ntwo\nthree\nfour\n"));
+        QCOMPARE(clipitto::debuglog::tail(path, 16), QByteArray("two\nthree\nfour\n")); // cut inside "one"
+        QCOMPARE(clipitto::debuglog::tail(path, 15), QByteArray("two\nthree\nfour\n")); // cut right after it
+        QCOMPARE(clipitto::debuglog::tail(path, 7), QByteArray("four\n"));
+        QCOMPARE(clipitto::debuglog::tail(path, 3), QByteArray());
+
+        // Reading while the log is written loses no line.
+        QVERIFY(clipitto::debuglog::start(path, 300));
+        for (int i = 0; i < 50; ++i) {
+            qCInfo(lcTestLog) << "line" << i;
+            QVERIFY(clipitto::debuglog::tail(path, 600).trimmed().endsWith(QByteArray("line ") + QByteArray::number(i)));
+        }
     }
 
     void doesNotChangeTheMessageFormatOfTheProcess()

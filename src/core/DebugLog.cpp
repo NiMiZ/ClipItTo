@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QtGlobal>
@@ -107,6 +108,7 @@ bool start(const QString& path, qint64 maxBytes)
     if (!file) {
         return false;
     }
+    QFile::remove(path + QStringLiteral(".1")); // an earlier run's lines are not this log
     QMutexLocker lock(&g_mutex);
     g_file = file.release();
     g_path = path;
@@ -131,6 +133,31 @@ void stop()
     g_file->close();
     delete g_file;
     g_file = nullptr;
+}
+
+QByteArray tail(const QString& path, qint64 maxBytes)
+{
+    if (path.isEmpty()) {
+        return {}; // Qt would warn about it, and the handler needs the lock
+    }
+    QMutexLocker lock(&g_mutex);
+    const auto end = [](const QString& name, qint64 bytes) {
+        QFile file(name);
+        if (bytes <= 0 || !file.open(QIODevice::ReadOnly)) {
+            return QByteArray();
+        }
+        const qint64 skipped = qMax<qint64>(0, file.size() - bytes);
+        if (skipped == 0) {
+            return file.readAll();
+        }
+        file.seek(skipped - 1); // with the byte before: a cut right after a line end keeps the whole line
+        const QByteArray part = file.read(bytes + 1);
+        const qsizetype lineEnd = part.indexOf('\n');
+        return lineEnd < 0 ? QByteArray() : part.mid(lineEnd + 1);
+    };
+    const QByteArray current = end(path, maxBytes);
+    const qint64 left = maxBytes - QFileInfo(path).size();
+    return end(path + QStringLiteral(".1"), left) + current;
 }
 
 void remove(const QString& path)

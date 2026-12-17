@@ -7,6 +7,7 @@
 #include "Prompts.h"
 #include "PhoneWindow.h"
 #include "UpdateController.h"
+#include "LogWindow.h"
 #include "SelfTestWindow.h"
 
 #include <QDialog>
@@ -136,6 +137,11 @@ public:
     QPushButton* selfTestButton() const { return m_selfTestButton; }
     SelfTestWindow* selfTestWindow() const { return m_selfTestWindow; }
     void openSelfTest(); // what the button does
+    // View the log (General page, roadmap 32): a window with the diagnostic log. The default file is paths::debugLogFile().
+    void setLogViewer(const QString& path, LogWindow::TextCopier copyText);
+    QPushButton* logButton() const { return m_logButton; }
+    LogWindow* logWindow() const { return m_logWindow; }
+    void openLog(); // what the button does
     // Receive from phone (General page, roadmap 28): the button asks the daemon to open its window, owned by this dialog.
     void setPhone(PhoneSupport support);
     QPushButton* phoneButton() const { return m_phoneButton; }
@@ -451,6 +457,10 @@ private:
     QCheckBox* m_keepFormatting;
     QCheckBox* m_ignoreWhileGaming;
     QCheckBox* m_debugLog;
+    QPushButton* m_logButton = nullptr;
+    QPointer<LogWindow> m_logWindow;
+    QString m_logPath;
+    LogWindow::TextCopier m_copyLog;
     QPushButton* m_selfTestButton = nullptr;
     QPushButton* m_phoneButton = nullptr;
     QPushButton* m_supportButton = nullptr;

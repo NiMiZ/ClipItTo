@@ -27,3 +27,9 @@ User view: `docs/usage.md` "Check this installation". `clipitto --selftest`, Set
   leaves (when sync is on) is local only (a hash of the random text).
 - Keyring reads go through the announcing stores; `Daemon::announceKeyring` is safe to call from a worker (it hops to the GUI thread).
 - No new config key. Tests must not use tight wall-clock limits; the hanging-check tests use 300 ms limits against 1.5 s sleeps.
+
+## Log viewer (roadmap 32)
+`src/ui/LogWindow` shows `debug.log` (Settings › General › View the log…). It reads through `debuglog::tail`, which holds the
+log's own lock: on Windows an open file could not be renamed when the log rotates. Copy goes through the daemon's own write, so
+the log is not recorded as a copy. Password copies are logged in `CapturePipeline` as `password copied: …`, at debug level (so
+nothing is written with the log off), and never with the password, its note or the source app (the note defaults to it).

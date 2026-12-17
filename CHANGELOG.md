@@ -3,6 +3,15 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.5.0: see the diagnostic log in the app
+
+**New (2)**
+- *Settings › General › View the log…* shows the diagnostic log in a window. It follows the log while it is open, has a box to
+  show only the lines with a word, and a *Copy* button. What you copy there is not added to your history. The log itself is
+  still off until you turn it on.
+- The diagnostic log now says when a password was copied and whether it was kept, and if not, why. It never contains the
+  password, its note or the app it came from. With the log off, nothing about it is written.
+
 ## ClipItTo 1.4.3: the right-click Delete does what you clicked
 
 **Bug fixes (2)**

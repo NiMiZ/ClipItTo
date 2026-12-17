@@ -476,9 +476,18 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                     "send the file. ClipItTo writes what it does, with the time, to <b>%1</b> (and an older part next to it). "
                     "Turning this off stops the log and deletes the files; quitting ClipItTo leaves them.")
                      .arg(QDir::toNativeSeparators(paths::debugLogFile()).toHtmlEscaped()),
-                 tr("It does not contain what you copied (text, pictures, notes, group names). It does contain file paths "
-                    "(with your user name), error messages and the times things happened, so look at it before you send it.")));
+                 tr("It does not contain what you copied (text, pictures, passwords, notes, group names). It does contain file "
+                    "paths (with your user name), error messages and the times things happened, also when a password was copied, "
+                    "so look at it before you send it.")));
     helpForm->addRow(QString(), m_debugLog);
+    m_logPath = paths::debugLogFile();
+    m_logButton = new QPushButton(tr("View the log…"), this);
+    m_logButton->setObjectName(QStringLiteral("logButton"));
+    m_logButton->setToolTip(QStringLiteral("<p>%1</p>")
+                                .arg(tr("Shows the diagnostic log in a window, with a filter and a button that copies it. It is "
+                                        "empty until the log is turned on.")));
+    connect(m_logButton, &QPushButton::clicked, this, &SettingsDialog::openLog);
+    helpForm->addRow(QString(), m_logButton);
     m_selfTestButton = new QPushButton(tr("Check this installation…"), this);
     m_selfTestButton->setObjectName(QStringLiteral("selfTestButton"));
     m_selfTestButton->setToolTip(QStringLiteral("<p>%1</p>")
@@ -2045,6 +2054,23 @@ void SettingsDialog::setSelfTest(SelfTestSupport support)
 {
     m_selfTest = std::move(support);
     m_selfTestButton->setEnabled(m_selfTest.create != nullptr);
+}
+
+void SettingsDialog::setLogViewer(const QString& path, LogWindow::TextCopier copyText)
+{
+    m_logPath = path;
+    m_copyLog = std::move(copyText);
+}
+
+void SettingsDialog::openLog()
+{
+    if (!m_logWindow) {
+        m_logWindow = new LogWindow(m_logPath, m_copyLog, this);
+        m_logWindow->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    m_logWindow->show();
+    m_logWindow->raise();
+    m_logWindow->activateWindow();
 }
 
 void SettingsDialog::setUpdates(UpdateSupport support)

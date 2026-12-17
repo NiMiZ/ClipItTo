@@ -211,12 +211,14 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
     }
     if (verdict == ClipFilter::Verdict::Sensitive && m_keepPasswords && !keepsPasswords()) {
         // Backends don't even read the text then; say why nothing was kept.
+        qCDebug(lcCapture) << "password copied: not kept, no master password is set";
         emit rejected(verdict);
         emit passwordSkipped();
         return;
     }
     if (verdict == ClipFilter::Verdict::Sensitive && keepsPasswords() && !text.trimmed().isEmpty()
         && text.toUtf8().size() > m_filter.maxBytes()) {
+        qCDebug(lcCapture) << "password copied: not kept, too large";
         emit rejected(ClipFilter::Verdict::TooLarge); // the same cap as any copy (max_item_bytes)
         return;
     }
@@ -240,7 +242,11 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
         return;
     }
     if (verdict != ClipFilter::Verdict::Accept) {
-        qCDebug(lcCapture) << "skipped clip, verdict" << int(verdict);
+        if (verdict == ClipFilter::Verdict::Sensitive) {
+            qCDebug(lcCapture) << "password copied: not kept," << (keepsPasswords() ? "it had no text" : "password copies are off");
+        } else {
+            qCDebug(lcCapture) << "skipped clip, verdict" << int(verdict);
+        }
         emit rejected(verdict);
         return;
     }
@@ -273,6 +279,9 @@ void CapturePipeline::storeSecret(const SealedCopy& copy)
         if (result.inserted) {
             m_repo.prune(m_maxHistory);
         }
+        // That it happened, never the password or its note (the app it came from, or what it looks like). Debug level: with the
+        // diagnostic log off, nothing about when passwords were copied is kept.
+        qCDebug(lcCapture) << "password copied:" << (result.inserted ? "kept, encrypted" : "already kept");
         emit stored(result.id, result.inserted);
         if (result.inserted) {
             emit passwordStored(result.id, copy.note);
