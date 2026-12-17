@@ -65,7 +65,7 @@ const QList<PasteKeyRule>& builtInRules();
 
 struct Choice {
     PasteKeys keys = PasteKeys::CtrlV;
-    QString rule; // the pattern that decided, "" when the global setting did; for the debug log only
+    QString rule; // the pattern that decided, "" when the global setting did; for the self-test's report only
     bool builtIn = false;
 };
 

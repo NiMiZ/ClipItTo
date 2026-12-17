@@ -36,8 +36,7 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 - **Paste once and auto-forget by app** (need item 21); automatic *Paste once* rules (such as a 6-digit code).
 
 ### Translation
-- An in-app "download this pack" button (off unless pressed), a short list of recommended packs, translating a picture
-  in place, and more pairs through English.
+- A short list of recommended packs, translating a picture in place, and more pairs through English.
 - **Meanings of a word (dictionary lookup), to investigate first:** a translation model gives one reading. Find out the
   data and licences (Wiktionary extracts, CC-CEDICT, FreeDict), the size on disk, lookup speed, how it sits next to the
   translation packs, and how inflected forms are handled.
@@ -51,7 +50,6 @@ still needs a person with the hardware. The numbers are kept (code comments refe
   network use of that kind).
 - **28. Receive from phone:** the other direction (PC to phone), HTTPS, files that are not pictures, or a watched drop
   folder.
-- **32. A small log viewer** for the diagnostic log, with a copy button.
 - **33. The longest GUI pause** since start in `--status`.
 - **Ignore while gaming on Linux and macOS** (Windows only today).
 
@@ -100,7 +98,7 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 - **28.** Receive a picture or text from a phone.
 - macOS: focus after closing, dialogs over full-screen apps, Finder file copies, paste on layouts that move V (1.2.1; still
   to be checked on a Mac, see [untested.md](untested.md)). The global shortcut goes by the QWERTY key position.
-- **31.** *Check this installation*.
+- **31.** *Check this installation*. **32.** A window for the diagnostic log, with a filter and a copy button (1.5.0).
 - Paste as another keyboard layout (Hebrew, Russian, Greek), offline translation, password ignore rules, password copies
   lock with the screen, keyring prompts explained.
 - Settings window with a sidebar, a search box and the long General page split into three (1.0.0).

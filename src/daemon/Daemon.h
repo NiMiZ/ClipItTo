@@ -229,6 +229,7 @@ private:
     PasteTarget currentPasteTarget() const; // what the next paste goes to, as far as the platform can tell
     QString passwordStateText() const; // the "passwords" line of --status, without the match-key note
     void loadConfig();
+    QString debugLogPath() const;
     void applyDebugLog(); // debug lines and the log file follow --verbose and the debug_log setting
     void reload(bool forceShortcut);
     void openHistory();

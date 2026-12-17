@@ -2,6 +2,7 @@
 #include "PasswordVault.h"
 #include "TestDb.h"
 
+#include <QLoggingCategory>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -21,6 +22,13 @@ clipitto::ImageClip fakeImage(int n, int w = 800, int h = 600)
     clip.height = h;
     clip.pixelHash = QStringLiteral("hash%1").arg(n);
     return clip;
+}
+
+QStringList g_log;
+
+void collectLog(QtMsgType, const QMessageLogContext&, const QString& message)
+{
+    g_log << message;
 }
 
 } // namespace
@@ -346,6 +354,42 @@ private slots:
         QVERIFY(announced.at(1).at(1).toString().isEmpty());
         p.process(QStringLiteral("not a password"), {});
         QCOMPARE(announced.size(), 2);
+    }
+
+    // The log says that a password was copied and what became of it, never the password or its note.
+    void aPasswordCopyIsLoggedWithoutThePasswordOrItsNote()
+    {
+        TestDb t;
+        CapturePipeline p(*t.repo, 100, 64);
+        clipitto::PasswordVault vault;
+        vault.load(clipitto::PasswordVault::create("master", {64, 1}));
+        vault.setMatchKey(QByteArray(32, 'm'));
+        vault.setMatchCost({64, 1});
+        clipitto::PasswordVault noMasterPassword;
+        const QString password = QStringLiteral("zqxw-secret");
+        const QStringList marked = {QStringLiteral("x-kde-passwordManagerHint"),
+                                    ClipFilter::sourceMimeType(QStringLiteral("ZqxwManager"))};
+
+        g_log.clear();
+        QLoggingCategory::setFilterRules(QStringLiteral("clipitto.*=true"));
+        const QtMessageHandler old = qInstallMessageHandler(collectLog);
+        p.process(password, marked); // password copies are off
+        p.setPasswords(&noMasterPassword, true, QString());
+        p.process(password, marked);
+        p.setPasswords(&vault, true, QString());
+        p.process(password, marked);
+        p.process(password, marked); // the same one again
+        p.process(password + QString(100, QLatin1Char('x')), marked);
+        p.process(QString(), marked);
+        qInstallMessageHandler(old);
+        QLoggingCategory::setFilterRules(QString());
+
+        QCOMPARE(g_log, (QStringList{QStringLiteral("password copied: not kept, password copies are off"),
+                                     QStringLiteral("password copied: not kept, no master password is set"),
+                                     QStringLiteral("password copied: kept, encrypted"),
+                                     QStringLiteral("password copied: already kept"),
+                                     QStringLiteral("password copied: not kept, too large"),
+                                     QStringLiteral("password copied: not kept, it had no text")}));
     }
 
     void markedCopiesWithoutAMasterPasswordAreDropped()

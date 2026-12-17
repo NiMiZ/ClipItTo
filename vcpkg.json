@@ -1,6 +1,6 @@
 {
   "name": "clipitto",
-  "version-string": "1.4.3",
+  "version-string": "1.5.0",
   "description": "Used on Windows (vcpkg manifest mode); Linux builds use distro packages.",
   "dependencies": [
     {

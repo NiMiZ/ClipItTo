@@ -4,6 +4,7 @@ add_library(clipitto_ui STATIC
     HistoryDelegate.cpp HistoryDelegate.h
     HistoryModel.cpp HistoryModel.h
     HistoryView.cpp HistoryView.h
+    LogWindow.cpp LogWindow.h
     PopupWindow.cpp PopupWindow.h
     PopupSimilar.cpp PopupSimilar.h
     PhoneWindow.cpp PhoneWindow.h

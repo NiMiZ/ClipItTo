@@ -492,7 +492,7 @@ every copy is recorded.
 
 The pages are listed down the left (use the arrow keys, or Tab and Enter, to move between them); the settings of the
 chosen page are on the right. **General** holds the shortcut, theme, start-up, *Donate…*, *Contact support…*, *Check this
-installation…*, *Receive from phone…*, the diagnostic log and the update check (not in the Microsoft Store build);
+installation…*, *Receive from phone…*, the diagnostic log (with *View the log…*) and the update check (not in the Microsoft Store build);
 **History & storage** what is kept (how many copies and pictures, formatting, letter case, reading text in pictures) and
 *Encrypt the history on disk*; **Popup & pasting** how the popup looks and opens, and what happens after you choose a copy
 (paste keys, per-program rules, keyboard layouts). Then Groups, Passwords, Backup, Sync, Paste as and Translation.
@@ -608,7 +608,7 @@ Touch ID. A check that does not apply on your system says SKIPPED and why. Every
 **Privacy.** The report holds versions, the platform, on/off settings, counts, language-pack ids and the paths of ClipItTo's
 own files (settings, history, log). It never holds what you copied, window titles, passwords, keys or the names of copies, so it
 is meant to be pasted into a bug report. The test copy is taken out of the history right away; the clipboard may still hold it
-(short text starting "ClipItTo self-test copy"). This is not the log viewer (the diagnostic log below stays a file you send).
+(short text starting "ClipItTo self-test copy"). The diagnostic log below is separate.
 
 ## When something does not work: the diagnostic log
 
@@ -622,6 +622,9 @@ nothing to a log; with the log on it writes what it does (its debug lines), each
 
 - **In Settings:** tick *Write a diagnostic log (for troubleshooting)* (`debug_log = true` in `config.toml`), repeat what went
   wrong, and send the file. Unticking it stops the log and **deletes** the file. No restart is needed.
+- **To read it:** Settings › General › *View the log…* shows the newest lines (up to 5,000, from the last 1 MB) and follows the log while it is
+  open; scroll up or select text and it waits. Type a word to see only the lines with it, such as `warning` or `password`.
+  *Copy* copies the selected text, or all the lines shown, without adding it to your history.
 - **From a command line**, for one run, including the start-up: `clipitto-daemon --verbose` (on Windows quit ClipItTo first, then in
   PowerShell `& "C:\Program Files\ClipItTo\bin\clipitto-daemon.exe" --verbose`, with the path of your installation; on macOS
   `/Applications/ClipItTo.app/Contents/MacOS/clipitto-daemon --verbose`). The lines also appear in the terminal on Linux and macOS.
@@ -632,6 +635,7 @@ The file is `debug.log` in the same folder as the history: `%LOCALAPPDATA%\clipi
 The file is created readable by you only (Linux and macOS; on Windows your user folder's permissions apply, as for the history), a
 symbolic link at its path is refused, and it is emptied each time the log is switched on. At 2 MB it becomes `debug.log.1` and a new
 `debug.log` starts, so the newest lines are always there (at most 4 MB in all). It does **not** contain what you copied (text,
-pictures, notes, group names). It **does** contain file paths (with your user name), error messages and the times things happened,
-for example when a copy that looked like a password was not taken, so look at it before sending it to anyone. Unticking the
+pictures, passwords, notes, group names). It **does** contain file paths (with your user name), error messages and the times things happened,
+for example when a password was copied and whether it was kept (*password copied: kept, encrypted*; never the password, its note or
+the app it came from), so look at it before sending it to anyone. Unticking the
 setting deletes both files; quitting ClipItTo leaves them, and `--verbose` never deletes them.

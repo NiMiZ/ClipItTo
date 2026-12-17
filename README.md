@@ -72,7 +72,7 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
 - **Receive from phone**: send a picture or text from your phone's browser over your own Wi-Fi.
 - **Linux** (X11, and Wayland with the GNOME extension), **Windows 10/11** (installer or Microsoft Store) and
   **macOS 11+**. Light and dark themes.
-- **Check for updates** when you click it (Settings, or the tray menu); **Check this installation** and a diagnostic log (no clipboard contents)
+- **Check for updates** when you click it (Settings, or the tray menu); **Check this installation** and a diagnostic log with a viewer (no clipboard contents)
   when something doesn't work.
 
 ## Keys

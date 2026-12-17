@@ -52,7 +52,7 @@ selftest::Env Daemon::selfTestEnv(const selftest::PasteBox* box)
     env.config = m_config;
     env.configPath = m_options.configPath;
     env.databasePath = m_options.databasePath;
-    env.logPath = m_options.debugLogPath.isEmpty() ? paths::debugLogFile() : m_options.debugLogPath;
+    env.logPath = debugLogPath();
     env.historyConverting = m_converting;
 
     env.historyKeys = m_options.keyStore;

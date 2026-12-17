@@ -395,7 +395,14 @@ Daemon::StartResult Daemon::start(QString* error)
     if (!m_config.keepFormatting) {
         m_repo->clearAllRich(); // turned off while the daemon was down or converting: nothing stays behind
     }
-    m_control->setPasswordsWantedProvider([this] { return m_pipeline && m_pipeline->keepsPasswords(); });
+    // Asked by the GNOME extension when a password was copied; after a no, the copy never gets here.
+    m_control->setPasswordsWantedProvider([this] {
+        const bool wanted = m_pipeline && m_pipeline->keepsPasswords();
+        if (!wanted) {
+            qCDebug(lcDaemon) << "password copied: not kept, password copies are off or no master password is set";
+        }
+        return wanted;
+    });
     connect(m_passwords.get(), &PasswordKeeper::vaultChanged, this, &Daemon::applyPasswordSettings);
     connect(m_control, &ControlChannel::lockPasswordsRequested, m_passwords.get(), &PasswordKeeper::lock);
     if (m_options.screenLockWatcher) {
@@ -533,9 +540,9 @@ Daemon::StartResult Daemon::start(QString* error)
     // "Ask for a name after copying a password": open the popup with a name box on the new copy.
     connect(m_pipeline.get(), &CapturePipeline::passwordStored, this, [this](qint64 id, const QString& source) {
         if (!m_config.passwordAskNote) {
-            qCInfo(lcDaemon) << "name box not asked: password_ask_note is off";
+            qCDebug(lcDaemon) << "name box not asked: password_ask_note is off";
         } else if (!m_popup) {
-            qCInfo(lcDaemon) << "name box not asked: no popup";
+            qCDebug(lcDaemon) << "name box not asked: no popup";
         } else {
             m_popup->askPasswordNote(id, source);
         }
@@ -543,9 +550,9 @@ Daemon::StartResult Daemon::start(QString* error)
     // The same name box after a copy was turned into a password by hand (it has no source app to suggest).
     connect(m_popup.get(), &ui::PopupWindow::passwordMarked, this, [this](qint64 id) {
         if (!m_config.passwordAskNote) {
-            qCInfo(lcDaemon) << "name box not asked: password_ask_note is off";
+            qCDebug(lcDaemon) << "name box not asked: password_ask_note is off";
         } else if (!m_popup) {
-            qCInfo(lcDaemon) << "name box not asked: no popup";
+            qCDebug(lcDaemon) << "name box not asked: no popup";
         } else {
             m_popup->askPasswordNote(id, QString());
         }
@@ -876,11 +883,11 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
     const PasteTarget target = currentPasteTarget();
     const pastekeys::Choice choice = pastekeys::choose(m_config.pasteKeys, m_config.pasteKeysPerApp,
                                                        m_config.pasteKeysApps, target);
-    // Which rule decided, never the window or what is pasted.
+    // Which kind of rule decided, never its pattern (the program's name) or what is pasted.
     qCDebug(lcDaemon).noquote() << "paste keys" << pastekeys::chordName(choice.keys)
                                 << (choice.rule.isEmpty() ? QStringLiteral("(paste_keys)")
-                                    : choice.builtIn      ? QStringLiteral("(built-in rule %1)").arg(choice.rule)
-                                                          : QStringLiteral("(your rule %1)").arg(choice.rule));
+                                    : choice.builtIn      ? QStringLiteral("(a built-in rule)")
+                                                          : QStringLiteral("(one of your rules)"));
     if (integrationAvailable()) {
         m_integration->paste(choice.keys); // a call over D-Bus with no answer: taken as sent
     } else if (!(m_options.syntheticPaste ? m_options.syntheticPaste(choice.keys)
@@ -899,6 +906,11 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
     }
 }
 
+QString Daemon::debugLogPath() const
+{
+    return m_options.debugLogPath.isEmpty() ? paths::debugLogFile() : m_options.debugLogPath;
+}
+
 // Debug lines are on by default in Qt, so the off state is set explicitly. The file is for people who cannot read a console (the
 // Windows daemon has none): written while --verbose is given or debug_log is on, and deleted when the setting is turned off.
 void Daemon::applyDebugLog()
@@ -907,7 +919,7 @@ void Daemon::applyDebugLog()
     if (int(want) == m_debugLogOn) {
         return;
     }
-    const QString path = m_options.debugLogPath.isEmpty() ? paths::debugLogFile() : m_options.debugLogPath;
+    const QString path = debugLogPath();
     const bool first = m_debugLogOn < 0;
     m_debugLogOn = int(want);
     if (want) {
@@ -1229,6 +1241,7 @@ void Daemon::openSettings()
     ui::SettingsDialog dialog(m_config, *m_repo, support, encryption, m_popup.get(), passwords, startup, translationSupport(),
                               std::move(syncing));
     dialog.setSelfTest(selfTestSupport());
+    dialog.setLogViewer(debugLogPath(), selfTestSupport().copyText);
     dialog.setPhone(phoneSupport());
     dialog.setUpdates(updateSupport());
     m_settingsDialog = &dialog;

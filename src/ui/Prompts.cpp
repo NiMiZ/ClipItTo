@@ -327,7 +327,7 @@ NamePrompt defaultNamePrompt()
             bringAppToFront();
             makeKeyWindow(&dialog);
             dialog.activateWindow();
-            qCInfo(lcPrompts) << "name box: could not be brought to the front, asking for attention";
+            qCDebug(lcPrompts) << "name box: could not be brought to the front, asking for attention";
             QApplication::alert(&dialog, 0);
         });
         // Wait for an answer here, but without a modal session: a local loop, ended by the box (or by quitting,
