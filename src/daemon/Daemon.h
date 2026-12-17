@@ -92,6 +92,8 @@ struct DaemonOptions {
     // Side notification (title, body); false = none could be shown, and the popup says it instead.
     // Null: the desktop's (D-Bus notifications on Linux, the tray's message elsewhere). Tests replace it.
     std::function<bool(const QString&, const QString&)> notify;
+    // The sound for "Play a sound when something is copied". Null: the knock sound (ui/CopySound.h). Tests replace it.
+    std::function<void()> playSound;
     bool verbose = false; // --verbose: debug lines and the log file for the whole run, whatever the debug_log setting says
     QString debugLogPath; // the diagnostic log file; empty: paths::debugLogFile() (tests set one)
     // Screen lock / sleep events for lock_on_screen_lock (ScreenLockWatcher.h). Null: none here, reported as
@@ -333,6 +335,9 @@ private:
     std::unique_ptr<ui::UpdateController> m_updates;
     QThreadPool m_phonePool; // one thread: pictures from the phone are decoded one after another
     quint64 m_phoneSession = 0; // counts stops: results of an earlier session are dropped
+    bool m_selfTestCopy = false; // the self-test's marker copy is being captured: no sound for it
+    bool m_soundPending = false; // a copy sound is already queued for this turn of the event loop
+    void playCopySoundOnce();
     bool m_suppressIndex = false; // a picture from the phone is being stored: its text is set by the phone code, not read again
     quint64 m_panicEpoch = 0; // counts panics: an answer that was started before one is dropped
     bool m_panicAfterConversion = false; // a panic came while the file was being converted

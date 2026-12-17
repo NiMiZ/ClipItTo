@@ -400,6 +400,11 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_theme->addItem(tr("Dark"), int(Theme::Dark));
     m_theme->setCurrentIndex(m_theme->findData(int(config.theme)));
     appearanceForm->addRow(tr("Theme:"), m_theme);
+    m_copySound = new QCheckBox(tr("Play a sound when something is copied"), this);
+    m_copySound->setObjectName(QStringLiteral("copySoundBox"));
+    m_copySound->setChecked(config.copySound);
+    m_copySound->setToolTip(QStringLiteral("<p>%1</p>").arg(tr("A short knock sound each time ClipItTo receives a copy. Off by default.")));
+    appearanceForm->addRow(QString(), m_copySound);
 
     m_copies->setRange(1, 500);
     m_copies->setValue(config.recentCount);
@@ -2100,6 +2105,7 @@ Config SettingsDialog::config() const
     c.autoGroup = m_autoGroup->isChecked();
     c.debugLog = m_debugLog->isChecked();
     c.updateCheckAuto = m_updateAuto->isChecked();
+    c.copySound = m_copySound->isChecked();
     {
         QStringList ids;
         for (const QCheckBox* box : m_layoutBoxes) {

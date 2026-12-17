@@ -237,6 +237,7 @@ void Daemon::probeCapture(std::function<void(selftest::CaptureOutcome)> done)
             return;
         }
         state->finished = true;
+        m_selfTestCopy = false;
         QObject::disconnect(state->stored);
         QObject::disconnect(&state->timer, nullptr, nullptr, nullptr); // its lambda holds `state`: break the cycle
         state->timer.stop();
@@ -287,6 +288,7 @@ void Daemon::probeCapture(std::function<void(selftest::CaptureOutcome)> done)
     state->timer.start(5000);
 
     // Written without telling the capture filter, which is the point: the capture has to see this as a copy.
+    m_selfTestCopy = true; // it is not a copy of the user's: no sound
     if (integrationAvailable()) {
         m_integration->setClipboard(marker);
     } else {

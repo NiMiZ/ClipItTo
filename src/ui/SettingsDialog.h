@@ -157,6 +157,7 @@ public:
     void setUpdates(UpdateSupport support);
     QPushButton* updateButton() const { return m_updateButton; }
     QCheckBox* updateAutoBox() const { return m_updateAuto; }
+    QCheckBox* copySoundBox() const { return m_copySound; }
 
     Config config() const;
     bool groupsChanged() const { return m_groupsChanged; }
@@ -456,6 +457,7 @@ private:
     QPushButton* m_supportButton = nullptr;
     QPushButton* m_updateButton = nullptr;
     QCheckBox* m_updateAuto = nullptr;
+    QCheckBox* m_copySound = nullptr;
     UpdateSupport m_updates;
     UrlOpener m_openUrl;
     TextCopier m_copyText;
