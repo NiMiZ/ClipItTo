@@ -258,8 +258,8 @@ Pasting a copy from ClipItTo moves it to the top of Recent (`latest_after_paste`
 pinned and grouped copies, which stay where they are. Quick paste (`Ctrl+1` … `Ctrl+9`) never moves a copy.
 
 - *Delete* on a starred or grouped copy in Recent only takes it off Recent: it stays in its
-  group (and comes back to Recent when you copy it again). In a group, or on an unfiled copy,
-  Delete deletes it.
+  group (and comes back to Recent when you copy it again). In a group, in search results, in *Similar
+  copies*, or on an unfiled copy, Delete deletes it.
 - Right-click a group (or the *Favorites* row) › *Keep out of Recent*: its copies, and those of
   its sub-groups, don't appear in Recent. The Passwords group has this as the *Show passwords entries in
   Recent* setting.

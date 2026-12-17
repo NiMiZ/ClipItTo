@@ -287,9 +287,9 @@ void SearchController::run(bool synchronous)
             if (!pinned.empty()) {
                 sections.push_back({tr("Pinned"), std::move(pinned)});
                 // A header only separates something: with nothing pinned, recent stands alone.
-                sections.push_back({recent.empty() ? QString() : tr("Recent"), std::move(recent)});
+                sections.push_back({recent.empty() ? QString() : tr("Recent"), std::move(recent), /*recent=*/true});
             } else {
-                sections.push_back({QString(), std::move(recent)});
+                sections.push_back({QString(), std::move(recent), /*recent=*/true});
             }
         } else {
             sections.push_back({QString(), m_repo.search(m_query, searchLimit)});

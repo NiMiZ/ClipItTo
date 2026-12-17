@@ -3,12 +3,15 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
-## ClipItTo 1.4.2: Delete in a group really deletes
+## ClipItTo 1.4.2: Delete in a group or a search really deletes
 
-**Bug fixes (2)**
+**Bug fixes (3)**
 - *Delete* in the right-click menu of a copy inside a group now deletes it. Before, a copy that was also in the Recent list
   was only taken off that list and stayed in its group. The *Delete* key always deleted it. If you deleted something private
   this way, check that it is gone from its group.
+- *Delete* on a starred or grouped copy in search results, in a password search or in *Similar copies* now deletes it. Before,
+  it was only taken off the Recent list: it stayed stored and was still found. If you deleted something private this way,
+  search for it and delete it again. In the Recent list itself, *Delete* still only takes such a copy off the list.
 - Sync: when the system keyring does not answer, *Sync now* in Settings can be clicked and asks it again at once. Before, it
   was greyed out until ClipItTo asked again by itself, about a minute later.
 

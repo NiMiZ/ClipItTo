@@ -606,11 +606,55 @@ private slots:
             f.popup->refresh();
             const QModelIndex row = f.model()->findEntry(id, inTheGroup ? QStringLiteral("Work") : QString());
             QCOMPARE(row.parent().isValid(), inTheGroup);
-            const std::unique_ptr<QMenu> menu(f.popup->createContextMenu(*f.model()->entryAt(row), nullptr, row));
-            f.popup->refresh(); // the list is read again while the menu is open
-            menu->actions().last()->trigger();
+            bool opened = false;
+            QTimer::singleShot(0, f.popup.get(), [&] {
+                auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                if (!menu) {
+                    return;
+                }
+                opened = true;
+                f.popup->refresh(); // the list is read again while the menu is open
+                menu->actions().last()->trigger();
+                menu->close();
+            });
+            emit f.popup->view()->contextMenuRequested(row, f.popup->mapToGlobal(QPoint(20, 20))); // a right-click
+            QVERIFY(opened);
             QCOMPARE(f.t.repo->get(id).has_value(), !inTheGroup);
         }
+    }
+
+    // Search results are not the Recent list: Delete there deletes a filed or starred copy too.
+    void deleteInSearchResultsDeletesFiledCopies()
+    {
+        GroupFixture f;
+        f.t.repo->setFavorite(f.betaId, true);
+        QVERIFY(f.show());
+        for (const auto& [text, id] : {std::pair(QStringLiteral("alpha"), f.alphaId), std::pair(QStringLiteral("re:^bet"), f.betaId)}) {
+            f.popup->searchBar()->setText(text);
+            f.popup->refresh();
+            const QModelIndex row = f.model()->findEntry(id);
+            QVERIFY(row.isValid());
+            f.popup->view()->selectIndex(row);
+            QTest::keyClick(f.popup->view(), Qt::Key_Delete);
+            QVERIFY(!f.t.repo->get(id));
+            QVERIFY(!f.model()->findEntry(id).isValid());
+        }
+    }
+
+    void deleteInAPasswordSearchDeletesAFiledPassword()
+    {
+        PasswordFixture f;
+        f.t.repo->setGroup(f.secretId, QStringLiteral("Passwords"));
+        QVERIFY(f.show());
+        QTest::keyClicks(f.popup->searchBar(), QStringLiteral("p[] "));
+        QVERIFY(f.popup->searchBar()->isPasswordMode());
+        f.popup->refresh();
+        const QModelIndex row = f.secretRow();
+        QVERIFY(row.isValid());
+        const std::unique_ptr<QMenu> menu(f.popup->createContextMenu(*f.model()->entryAt(row), nullptr, row));
+        menu->actions().last()->trigger();
+        QVERIFY(!f.t.repo->get(f.secretId));
+        QVERIFY(!f.secretRow().isValid());
     }
 
     void enterInSearchUsesFreshResults()

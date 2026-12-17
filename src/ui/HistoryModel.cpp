@@ -83,6 +83,7 @@ struct HistoryModel::Node {
     Node* parent = nullptr;
     int row = 0;
     std::vector<std::unique_ptr<Node>> children;
+    bool recent = false;
 
     Node* add(std::unique_ptr<Node> child)
     {
@@ -193,7 +194,7 @@ void HistoryModel::setContent(std::vector<Section> sections, const std::vector<G
             m_root->add(std::move(header));
         }
         for (const Entry& e : section.entries) {
-            m_root->add(makeEntryNode(e, m_root.get()));
+            m_root->add(makeEntryNode(e, m_root.get()))->recent = section.recent;
         }
     }
     endResetModel();
@@ -421,6 +422,11 @@ const Entry* HistoryModel::entryAt(const QModelIndex& index) const
 QString HistoryModel::pathAt(const QModelIndex& index) const
 {
     return index.isValid() ? nodeFor(index)->path : QString();
+}
+
+bool HistoryModel::isRecent(const QModelIndex& index) const
+{
+    return index.isValid() && nodeFor(index)->recent;
 }
 
 bool HistoryModel::isExpandable(const QModelIndex& index) const
