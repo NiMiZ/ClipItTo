@@ -11,6 +11,8 @@
 #endif
 #ifdef Q_OS_WIN
 #include <windows.h>
+// WIN32_LEAN_AND_MEAN leaves PlaySound out of windows.h; mmsystem.h needs windows.h first.
+#include <mmsystem.h>
 #endif
 
 namespace clipitto::ui {
