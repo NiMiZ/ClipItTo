@@ -172,7 +172,8 @@ public:
     void revealPassword(qint64 id);
     static constexpr int kRevealMs = 10000;
 
-    QMenu* createContextMenu(const Entry& entry, QWidget* parent);
+    // `clicked`: the copy's row that the menu is for; a copy can be listed in Recent and in its group. Not given: its first row.
+    QMenu* createContextMenu(const Entry& entry, QWidget* parent, const QModelIndex& clicked = {});
     // The transforms for a text copy (Shift+Enter, and a submenu of the right-click menu).
     QMenu* createPasteAsMenu(const Entry& entry, QWidget* parent);
     QAction* addPasteOnceItem(QMenu* menu, const QString& label, const Entry& entry); // the "Paste once" toggle, an item of the Paste as list
@@ -311,6 +312,7 @@ private:
     void endSimilar(bool refreshList);
     void similarStep();
     void showSimilarRows();
+    void dropSimilarRow(qint64 id); // the copy was deleted: the view is not read again from the history
     void openGroups();
     void toggleFavorite(qint64 id);
     void togglePin(qint64 id);
@@ -320,7 +322,7 @@ private:
     void editGroup(qint64 id);
     void editNote(qint64 id);
     void remove(const QModelIndex& index, bool focusList = true);
-    void deleteCopy(const Entry& copy, bool fromTheList);
+    void deleteCopy(const Entry& copy, bool fromRecent);
     void newGroup(const QString& parentPath);
     void renameGroup(const QString& path);
     void renameIndex(const QModelIndex& index); // F2

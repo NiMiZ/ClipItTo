@@ -14,7 +14,8 @@ Visible if `is_saved = 0` OR (`off_recent = 0` AND not hidden by group/favorites
 excluded from Recent (listed above). Hidden when: copy's group or an ancestor has `hide_from_recent`,
 or (no group) it is starred and meta `favorites_hide_from_recent = 1`.
 - **Delete** (`PopupWindow::remove`) on a top-level, non-pinned, starred/grouped copy in Recent only
-  sets `off_recent` (stays in group). In a group / unfiled copy: really deletes.
+  sets `off_recent` (stays in group). In a group / search results / similar view / unfiled copy: really deletes.
+  `HistoryModel::isRecent(index)` says which rows are Recent (`Section::recent`, set by SearchController).
 - **Clear** button = `clearRecent`: deletes unfiled, sets off_recent on filed, pinned stay. Menu has
   "Clear everything, also in groups". Both confirm.
 - Group menu: checkable **Keep out of Recent** (after "Move down"; tests index actions by position,

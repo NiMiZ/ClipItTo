@@ -138,6 +138,28 @@ private slots:
         QCOMPARE(similar::normalise(QString(similar::kMaxChars + 500, QLatin1Char('a'))).size(), qsizetype(similar::kMaxChars));
     }
 
+    // Delete in the view deletes a filed copy too, and its row goes; the last one ends the view.
+    void deleteInTheViewDeletesAndDropsTheRow()
+    {
+        Fixture f;
+        const qint64 other = f.add(kBase + QStringLiteral(" Yes."));
+        const qint64 ref = f.add(kBase);
+        f.t.repo->setGroup(other, QStringLiteral("Work"));
+        f.popup->showPopup();
+        f.popup->showSimilar(ref);
+        QVERIFY(f.waitDone());
+        QCOMPARE(f.shownIds(), (QList<qint64>{ref, other}));
+        f.popup->view()->selectIndex(f.popup->model()->findEntry(other));
+        QTest::keyClick(f.popup->view(), Qt::Key_Delete);
+        QVERIFY(!f.t.repo->get(other));
+        QCOMPARE(f.shownIds(), QList<qint64>{ref});
+        const Entry* current = f.popup->model()->entryAt(f.popup->view()->currentIndex());
+        QVERIFY(current && current->id == ref);
+        QTest::keyClick(f.popup->view(), Qt::Key_Delete);
+        QVERIFY(!f.t.repo->get(ref));
+        QVERIFY(f.shownIds().isEmpty());
+    }
+
     // ---------------- closeness ----------------
     void sameAfterNormalisingMatches()
     {

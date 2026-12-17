@@ -73,6 +73,7 @@ public:
     struct Section {
         QString header; // empty: no header row
         std::vector<Entry> entries;
+        bool recent = false; // the Recent list, where Delete only takes a filed copy off the list
     };
 
     struct GroupData {
@@ -109,6 +110,7 @@ public:
     Kind kindAt(const QModelIndex& index) const;
     const Entry* entryAt(const QModelIndex& index) const; // nullptr for anything but a copy
     QString pathAt(const QModelIndex& index) const;
+    bool isRecent(const QModelIndex& index) const; // a row of the Recent list: not Pinned, a group or a search result
     bool isExpandable(const QModelIndex& index) const; // a group (Favorites, the Groups row) with children
 
     QModelIndex groupsRoot() const; // invalid when there are no groups

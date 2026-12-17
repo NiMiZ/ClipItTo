@@ -241,13 +241,16 @@ private slots:
         support.available = true;
         support.hasPassphrase = [] { return false; };
         support.keyProblem = [&] { return problem; };
+        support.syncNow = [&] { problem.clear(); };
         Config on;
         on.syncEnabled = true;
         SettingsDialog d(on, *t.repo, {}, {}, nullptr, {}, {}, {}, support);
         QVERIFY(d.syncPassphraseLabel()->text().contains(problem));
-        problem.clear();
-        d.syncFolderEdit()->setText(QStringLiteral("/somewhere")); // looks again
+        d.syncFolderEdit()->setText(QStringLiteral("/somewhere"));
+        QVERIFY(d.syncNowButton()->isEnabled()); // the way to ask the keyring again at once
+        d.syncNowButton()->click(); // it answers now: there is no passphrase
         QCOMPARE(d.syncPassphraseLabel()->text(), QStringLiteral("Not set"));
+        QVERIFY(!d.syncNowButton()->isEnabled());
     }
 
     // The sidebar lists the pages; General is split into three by topic, and the old tab bar is hidden.

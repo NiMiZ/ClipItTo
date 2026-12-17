@@ -2252,7 +2252,8 @@ void SettingsDialog::refreshSync()
     m_syncSet->setText(has ? tr("Change…") : tr("Set…"));
     m_syncSet->setEnabled(m_syncSupport.available && m_syncSupport.setPassphrase && !m_syncBusy);
     m_syncRemove->setEnabled(has && !m_syncBusy);
-    m_syncNowButton->setEnabled(has && folder && m_syncSupport.syncNow && !m_syncBusy);
+    // Also when the keyring did not answer: Sync now is what asks it again at once.
+    m_syncNowButton->setEnabled((has || !problem.isEmpty()) && folder && m_syncSupport.syncNow && !m_syncBusy);
     QString status = m_syncSupport.status ? m_syncSupport.status() : QString();
     if (m_syncBusy) {
         status = tr("Working out the key from the passphrase…");

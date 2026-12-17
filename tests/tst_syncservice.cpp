@@ -297,6 +297,44 @@ private slots:
         QVERIFY(pc.svc.keyProblem().isEmpty());
     }
 
+    // Settings can look for the key before sync is turned on: Sync now lifts the wait then too.
+    void syncNowAsksTheKeyringAgainWhileSyncIsOff()
+    {
+        QTemporaryDir dir;
+        Pc first(dir.path(), QStringLiteral("A"));
+        QVERIFY(first.passphrase("shared passphrase").first.isEmpty());
+        Pc pc(dir.path(), QStringLiteral("B"));
+        pc.config.syncEnabled = false;
+        pc.svc.applyConfig(pc.config, false);
+        pc.keys->stored = first.keys->stored;
+        pc.keys->isAvailable = false;
+        QVERIFY(!pc.svc.hasPassphrase());
+        pc.keys->isAvailable = true;
+        QVERIFY(!pc.svc.hasPassphrase()); // waits
+        pc.svc.syncNow();
+        QVERIFY(pc.svc.hasPassphrase());
+    }
+
+    // Sync now while the keyring is being asked, and that read fails: the next look does not wait a minute.
+    void syncNowDuringAReadIsNotLost()
+    {
+        for (const bool on : {true, false}) {
+            QTemporaryDir dir;
+            Pc pc(dir.path(), QStringLiteral("A"));
+            pc.config.syncEnabled = on;
+            pc.svc.applyConfig(pc.config, false);
+            pc.keys->isAvailable = false;
+            pc.keys->duringRead = [&] { pc.svc.syncNow(); };
+            QVERIFY(!pc.svc.hasPassphrase());
+            QCOMPARE(pc.keys->reads, 1);
+            pc.keys->duringRead = {};
+            QVERIFY(!pc.svc.hasPassphrase());
+            QCOMPARE(pc.keys->reads, 2); // asked again at once
+            QVERIFY(!pc.svc.hasPassphrase());
+            QCOMPARE(pc.keys->reads, 2); // only once: then it waits as usual
+        }
+    }
+
     // The passphrase is removed while the keyring is still being asked: the late answer must not bring the key back.
     void aLateKeyringAnswerDoesNotUndoARemoval()
     {

@@ -117,6 +117,7 @@ private:
     bool m_keyLoaded = false;
     bool m_readingKey = false;
     QDeadlineTimer m_keyRetry; // after a failed read: not asked again before this
+    bool m_askKeyAgain = false; // Sync now during a read: if that read fails, the next one does not wait
     QString m_keyProblem;
     int m_availableState = -1; // -1: not asked
     QString m_availableWhy;

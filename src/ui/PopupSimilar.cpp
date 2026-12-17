@@ -179,6 +179,28 @@ void PopupWindow::showSimilarRows()
     m_footer->setText(text);
 }
 
+void PopupWindow::dropSimilarRow(qint64 id)
+{
+    if (!m_similar) {
+        return;
+    }
+    std::vector<Entry>& shown = m_similar->shown;
+    const auto gone = std::find_if(shown.begin(), shown.end(), [id](const Entry& e) { return e.id == id; });
+    if (gone == shown.end()) {
+        return;
+    }
+    gone->content.fill(QLatin1Char('\0'));
+    const auto next = shown.erase(gone);
+    if (shown.empty()) {
+        endSimilar(true);
+        return;
+    }
+    const qint64 nextId = next != shown.end() ? next->id : shown.back().id;
+    m_keepOneButton->setEnabled(m_similar->finished && shown.size() > 1);
+    showSimilarRows();
+    m_view->selectIndex(m_model->findEntry(nextId));
+}
+
 void PopupWindow::endSimilar(bool refreshList)
 {
     if (!m_similar) {

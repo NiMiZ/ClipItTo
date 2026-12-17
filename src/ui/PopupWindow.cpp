@@ -1806,26 +1806,29 @@ void PopupWindow::remove(const QModelIndex& index, bool focusList)
             }
         }
     }
-    deleteCopy(*e, !index.parent().isValid());
+    deleteCopy(*e, m_model->isRecent(index));
     refreshSelecting(next, focusList);
 }
 
 // Delete on a starred or grouped copy in the Recent list only takes it off Recent: it stays in its group. Anywhere
-// else (a group, Pinned, or an unfiled copy) it deletes.
-void PopupWindow::deleteCopy(const Entry& copy, bool fromTheList)
+// else (a group, Pinned, search results, similar copies, or an unfiled copy) it deletes.
+void PopupWindow::deleteCopy(const Entry& copy, bool fromRecent)
 {
+    const qint64 id = copy.id;
     if (copy.image) {
         QPixmapCache::remove(QStringLiteral("clipitto-thumb-") + copy.contentHash); // see HistoryModel
     }
     try {
-        if (fromTheList && !copy.pinned() && (copy.favorite || !copy.group.isEmpty())) {
-            m_repo.takeOffRecent(copy.id);
+        if (fromRecent && !copy.pinned() && (copy.favorite || !copy.group.isEmpty())) {
+            m_repo.takeOffRecent(id);
         } else {
-            m_repo.remove(copy.id);
+            m_repo.remove(id);
         }
     } catch (const db::DbError& err) {
         qCWarning(lcPopup) << "delete failed:" << err.what();
+        return;
     }
+    dropSimilarRow(id); // last: it rebuilds the rows, and `copy` may be one of them
 }
 
 void PopupWindow::newGroup(const QString& parentPath)
@@ -2035,7 +2038,7 @@ void PopupWindow::showQrCode(qint64 id)
     m_qrView(this, entry->content);
 }
 
-QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent)
+QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent, const QModelIndex& clicked)
 {
     const qint64 id = entry.id;
     auto* menu = new QMenu(parent);
@@ -2123,10 +2126,11 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent)
     menu->addSeparator();
     // The list may be read again while the menu is open (a new copy, a sync): then the copy is found by its id, and a
     // filed one that was in the Recent list is still only taken off it.
-    const QModelIndex shown = m_model->findEntry(id);
-    menu->addAction(tr("Delete"), this, [this, id, wasListed = shown.isValid() && !shown.parent().isValid()] {
-        const QModelIndex index = m_model->findEntry(id);
-        if (index.isValid() && !(wasListed && index.parent().isValid())) {
+    const QModelIndex shown = clicked.isValid() ? clicked : m_model->findEntry(id);
+    menu->addAction(tr("Delete"), this, [this, id, path = m_model->pathAt(shown),
+                                         inRecent = m_model->isRecent(shown)] {
+        const QModelIndex index = m_model->findEntry(id, path);
+        if (index.isValid() && m_model->isRecent(index) == inRecent) {
             remove(index);
             return;
         }
@@ -2138,7 +2142,7 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent)
         }
         if (copy) {
             endUndo();
-            deleteCopy(*copy, wasListed);
+            deleteCopy(*copy, inRecent);
             refreshSelecting(selectionOf(m_view->currentIndex()));
         }
     });
@@ -2763,7 +2767,7 @@ void PopupWindow::showContextMenu(const QModelIndex& index, const QPoint& global
 {
     QMenu* menu = nullptr;
     if (const Entry* e = entryFor(index)) {
-        menu = createContextMenu(*e, this);
+        menu = createContextMenu(*e, this, index);
     } else if (m_model->kindAt(index) == Kind::Group || m_model->kindAt(index) == Kind::GroupsRoot) {
         menu = createGroupMenu(expandKey(*m_model, index), this);
     } else if (m_model->kindAt(index) == Kind::Favorites) {

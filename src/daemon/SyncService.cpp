@@ -185,6 +185,7 @@ bool SyncService::loadKey()
     }
     // Events run while the keyring is asked (it may take seconds), so this can be entered again meanwhile.
     m_readingKey = true;
+    m_askKeyAgain = false;
     m_keyProblem = tr("the system keyring has not answered yet");
     QString error;
     auto bytes = m_keys->read(&error);
@@ -195,7 +196,7 @@ bool SyncService::loadKey()
         }
         m_keyProblem = bytes ? QString() : error;
         m_keyLoaded = m_keyProblem.isEmpty();
-        if (!m_keyLoaded) { // it may answer later; asking again at once would only queue up behind this call
+        if (!m_keyLoaded && !m_askKeyAgain) { // it may answer later; asking again at once would only queue up behind this call
             m_keyRetry.setRemainingTime(kKeyRetryMs);
         }
     }
@@ -305,6 +306,10 @@ void SyncService::syncNow()
 
 void SyncService::run(bool manual)
 {
+    if (manual) {
+        m_keyRetry = QDeadlineTimer(); // before the check below: Settings looks for the key while sync is still off
+        m_askKeyAgain = m_readingKey;
+    }
     if (!m_config.syncEnabled) {
         if (manual) {
             m_lastProblem = tr("Sync is turned off.");
@@ -314,7 +319,6 @@ void SyncService::run(bool manual)
     }
     if (manual) {
         m_backoffMs = 0;
-        m_keyRetry = QDeadlineTimer();
         updatePoll();
     }
     if (m_running) {
