@@ -12,6 +12,7 @@
 #include "RegexSearch.h"
 #include "SearchBar.h"
 #include "SearchController.h"
+#include "SettingsDialog.h"
 #include "StallWatchdog.h"
 #include "TestDb.h"
 #include "db/Migrator.h"
@@ -109,6 +110,105 @@ private slots:
         popup.refresh();
         QTest::qWait(50);
         QVERIFY_NO_STALL(wd, "popup open, 3k grouped copies");
+    }
+
+    // What one action costs with a big group open: every action reads the list again, the open group with it.
+    void deleteAndStarInABigOpenGroup()
+    {
+        TestDb t;
+        perf::fill(t.db, *t.repo, 0, 1500);
+        {
+            clipitto::db::Transaction tx(t.db);
+            for (const auto& e : t.repo->recent(1500, false)) {
+                t.repo->setGroup(e.id, QStringLiteral("Big"));
+            }
+            tx.commit();
+        }
+        const Config cfg = quietConfig();
+        PopupWindow popup(*t.repo, cfg);
+        popup.showPopup();
+        QTest::qWait(100);
+        popup.view()->expand(popup.model()->findGroup(QString()));
+        const QModelIndex group = popup.model()->findGroup(QStringLiteral("Big"));
+        QVERIFY(group.isValid());
+        popup.view()->expand(group);
+        QTest::qWait(50);
+        QVERIFY(popup.model()->rowCount(popup.model()->findGroup(QStringLiteral("Big"))) >= 1500);
+        qint64 worst = 0;
+        qint64 sum = 0;
+        for (int i = 0; i < 20; ++i) {
+            const QModelIndex big = popup.model()->findGroup(QStringLiteral("Big"));
+            popup.view()->setCurrentIndex(popup.model()->index(5, 0, big));
+            QElapsedTimer one;
+            one.start();
+            QTest::keyClick(popup.view(), Qt::Key_Delete);
+            QCoreApplication::processEvents();
+            worst = std::max(worst, one.elapsed());
+            sum += one.elapsed();
+        }
+        perf::note("Delete in an open group of 1,500 copies: mean (ms)", QString::number(sum / 20));
+        perf::note("Delete in an open group of 1,500 copies: worst (ms)", QString::number(worst));
+        QVERIFY(popup.model()->rowCount(popup.model()->findGroup(QStringLiteral("Big"))) < 1500);
+        QVERIFY2(worst < StallWatchdog::scaled(250), "one Delete in a big open group stalls the popup");
+    }
+
+    // Settings is built anew each time it is opened: all its pages, and what they read from the history.
+    void settingsOpen()
+    {
+        TestDb t;
+        perf::fill(t.db, *t.repo, 0, 3000);
+        {
+            clipitto::db::Transaction tx(t.db);
+            int i = 0;
+            for (const auto& e : t.repo->recent(3000, false)) {
+                t.repo->setGroup(e.id, QStringLiteral("G%1").arg(i++ % 40));
+            }
+            tx.commit();
+        }
+        qint64 worst = 0;
+        for (int i = 0; i < 3; ++i) {
+            QElapsedTimer one;
+            one.start();
+            clipitto::ui::SettingsDialog dialog(Config{}, *t.repo, {});
+            const qint64 built = one.elapsed();
+            dialog.show();
+            QCoreApplication::processEvents();
+            perf::note(i == 0 ? "Settings, first time: built (ms)" : "Settings, again: built (ms)", QString::number(built));
+            perf::note(i == 0 ? "Settings, first time: built and shown (ms)" : "Settings, again: built and shown (ms)",
+                       QString::number(one.elapsed()));
+            worst = std::max(worst, one.elapsed());
+        }
+        QVERIFY2(worst < StallWatchdog::scaled(1500), "Settings takes seconds to open");
+    }
+
+    // A search whose hits are all large copies: the list shows a few hundred characters of each.
+    void searchThatFindsManyLargeCopies()
+    {
+        TestDb t;
+        {
+            clipitto::db::Transaction tx(t.db);
+            for (int i = 0; i < 100; ++i) {
+                QString text = QStringLiteral("zebracrossing %1\n").arg(i);
+                while (text.size() < 300'000) {
+                    text += perf::sampleText(i * 1000 + int(text.size())) + QLatin1Char('\n');
+                }
+                t.repo->ingest(text);
+            }
+            tx.commit();
+        }
+        QElapsedTimer read;
+        read.start();
+        QCOMPARE(t.repo->search(QStringLiteral("zebracrossing"), 100).size(), std::size_t(100));
+        perf::note("search with 100 hits of 300 KB each, read (ms)", QString::number(read.elapsed()));
+        const Config cfg = quietConfig();
+        PopupWindow popup(*t.repo, cfg);
+        popup.showPopup();
+        QTest::qWait(100);
+        StallWatchdog wd(250);
+        QTest::keyClicks(popup.searchBar(), QStringLiteral("zebracrossing"));
+        QTest::qWait(400);
+        perf::note("the same search typed in the popup: longest stall (ms)", QString::number(wd.maxStallMs()));
+        QVERIFY_NO_STALL(wd, "a search with 100 large hits");
     }
 
     // Long texts: what is slow grows with the size of the copies, not with their number (1.4.1). A file database, encrypted
