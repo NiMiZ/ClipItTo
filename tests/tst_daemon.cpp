@@ -593,6 +593,40 @@ private slots:
         }
     } // the file is closed again here (Windows cannot reopen it otherwise)
 
+    // "Play a sound when something is copied": one sound per received copy, a repeat copy too, none when it is off.
+    void copySoundPlaysOncePerCopy()
+    {
+        writeConfig("copy_sound = true\n");
+        int played = 0;
+        DaemonOptions o = options();
+        o.playSound = [&played] { ++played; };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        ingestPlain(d, QStringLiteral("zqxw-sound-one"));
+        QCoreApplication::processEvents();
+        QCOMPARE(played, 1);
+        ingestPlain(d, QStringLiteral("zqxw-sound-one")); // the same text again is still a copy
+        QCoreApplication::processEvents();
+        QCOMPARE(played, 2);
+        ingestPlain(d, QStringLiteral("zqxw-sound-two")); // a burst in one turn of the event loop: one sound
+        ingestPlain(d, QStringLiteral("zqxw-sound-three"));
+        QCoreApplication::processEvents();
+        QCOMPARE(played, 3);
+    }
+
+    void copySoundIsSilentByDefault()
+    {
+        int played = 0;
+        DaemonOptions o = options();
+        o.playSound = [&played] { ++played; };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        QVERIFY(!d.config().copySound);
+        ingestPlain(d, QStringLiteral("zqxw-quiet"));
+        QCoreApplication::processEvents();
+        QCOMPARE(played, 0);
+    }
+
     void autoForgetRunsAtStartAndIsSilent()
     {
         seedHistory({{QStringLiteral("zqxw-ancient"), 400}, {QStringLiteral("zqxw-pinned-ancient"), 400},

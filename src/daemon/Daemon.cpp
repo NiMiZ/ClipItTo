@@ -18,6 +18,7 @@
 #include "SettingsDialog.h"
 #include "SyncService.h"
 #include "Theme.h"
+#include "CopySound.h"
 #include "ClipboardWriter.h"
 #include "PopupWindow.h"
 #include "WlPasteBackend.h"
@@ -466,6 +467,7 @@ Daemon::StartResult Daemon::start(QString* error)
     setUpWindowsHello();
     setUpOcr();
     connect(m_pipeline.get(), &CapturePipeline::stored, this, [this](qint64, bool inserted) {
+        playCopySoundOnce();
         if (inserted && !m_suppressIndex) {
             indexNextPicture();
         }
@@ -1576,6 +1578,23 @@ ui::TranslationSupport Daemon::translationSupport()
 void Daemon::setUpTranslation()
 {
     m_popup->setTranslation(translationSupport());
+}
+
+// One sound per turn of the event loop: a burst of copies (resuming from a pause) is one sound, not a rattle.
+void Daemon::playCopySoundOnce()
+{
+    if (!m_config.copySound || m_selfTestCopy || m_soundPending) {
+        return;
+    }
+    m_soundPending = true;
+    QTimer::singleShot(0, this, [this] {
+        m_soundPending = false;
+        if (m_options.playSound) {
+            m_options.playSound();
+        } else {
+            ui::playCopySound();
+        }
+    });
 }
 
 void Daemon::indexNextPicture()

@@ -50,6 +50,20 @@ private slots:
         QVERIFY(Config::fromToml("debug_log = true\n").debugLog);
     }
 
+    void copySound()
+    {
+        QVERIFY(!Config().copySound); // off by default: existing users are not surprised
+        QVERIFY(!Config::fromToml("").copySound);
+        QVERIFY(Config::fromToml("copy_sound = true\n").copySound);
+        QVERIFY(!Config::fromToml("copy_sound = false\n").copySound);
+        QStringList warnings;
+        QVERIFY(!Config::fromToml("copy_sound = \"yes\"\n", &warnings).copySound); // wrong type: default kept
+        QVERIFY(!warnings.isEmpty());
+        Config on;
+        on.copySound = true;
+        QVERIFY(Config::fromToml(on.toToml()).copySound);
+    }
+
     void updateCheckAuto()
     {
         QVERIFY(!Config().updateCheckAuto); // off by default: no connection unless the user clicks Check for updates

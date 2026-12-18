@@ -21,6 +21,7 @@ It uses the components below, under their own licenses, all compatible with the 
 | cpuinfo, clog (bundled with ruy) | BSD-2-Clause | built in (static) | built in (static) | built in (static) |
 | spdlog (bundled with CTranslate2) | MIT | built in (static) | built in (static) | built in (static) |
 | Translation models (OPUS-MT, as packaged by Argos Translate) | CC BY 4.0 | not shipped: added by the user | not shipped | not shipped |
+| "Knock" copy sound (from Maccy) | MIT | built in | built in | built in |
 | Microsoft Visual C++ runtime | Microsoft redistributable | not used | DLLs shipped | not used |
 
 The AppImage and the snap carry the Ubuntu 24.04 libraries they use (Qt 6 under the LGPL-3.0,
@@ -171,6 +172,33 @@ https://doc.qt.io/qt-6/licenses-used-in-qt.html.
 https://github.com/frankosterfeld/qtkeychain (on Linux, keeps the history key in the system
 keyring). BSD-3-Clause. Used from the distribution's package, not shipped with ClipItTo.
 
+## Knock sound
+
+The sound for *Play a sound when something is copied* is "Knock" from Maccy, https://github.com/p0deje/Maccy
+(`Maccy/Sounds/Knock.caf`), converted to WAV (`src/ui/sounds/knock.wav`). MIT License:
+
+> The MIT License (MIT)
+>
+> Copyright (c) 2025 Alex Rodionov
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in
+> all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+> THE SOFTWARE.
+
 ## Microsoft Visual C++ runtime
 
 The Windows build includes Microsoft's redistributable Visual C++ runtime DLLs
@@ -195,7 +223,7 @@ version is ever released under another licence, each component has to be looked 
 
 | Component | Can stay in a build under another licence? | What to do |
 |---|---|---|
-| SQLite, SQLite3 Multiple Ciphers, toml++, Monocypher, QR Code generator, CTranslate2, spdlog | Yes (public domain / MIT / CC0 / BSD) | Keep the copyright notices and licence texts. |
+| SQLite, SQLite3 Multiple Ciphers, toml++, Monocypher, QR Code generator, CTranslate2, spdlog, Knock sound | Yes (public domain / MIT / CC0 / BSD) | Keep the copyright notices and licence texts. |
 | SentencePiece, Tesseract, cpu_features, ruy | Yes (Apache-2.0) | Keep the licence and NOTICE texts; say so when a file is changed. |
 | Leptonica, cpuinfo, QtKeychain | Yes (BSD) | Keep the copyright notices. |
 | Qt 6 | Only as LGPL-3.0: linked dynamically, users able to replace it | Ship the LGPL text and keep it as shared libraries. Other Qt licences need a commercial Qt licence. |
