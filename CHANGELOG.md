@@ -5,6 +5,10 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
 
 ## ClipItTo 1.5.2: less work for every copy
 
+**New (1)**
+- A sound when something is copied: *Settings > General > Play a sound when something is copied* plays a short knock each
+  time ClipItTo receives a copy. It is off unless you turn it on.
+
 **Improvements (8)**
 - A copied text is checked for keys, tokens and passwords once, not twice, and is saved with one write to the history instead
   of up to three.
