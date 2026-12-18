@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QKeyEvent>
 #include <QLabel>
@@ -15,6 +16,15 @@
 #include <QVBoxLayout>
 
 namespace clipitto::ui {
+
+namespace {
+
+QStringList linesOf(const QByteArray& log)
+{
+    return QString::fromUtf8(log).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+}
+
+} // namespace
 
 LogWindow::LogWindow(QString logPath, TextCopier copyText, QWidget* parent)
     : QDialog(parent)
@@ -32,6 +42,7 @@ LogWindow::LogWindow(QString logPath, TextCopier copyText, QWidget* parent)
     m_filter->setClearButtonEnabled(true);
     m_view->setReadOnly(true);
     m_view->setLineWrapMode(QPlainTextEdit::NoWrap);
+    m_view->setMaximumBlockCount(kMaxLines); // the view drops the oldest line itself when new ones are added
     m_view->setLayoutDirection(Qt::LeftToRight);
     m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_view->setPlaceholderText(tr("Nothing to show. If the log is off, tick \"Write a diagnostic log\" in Settings, press OK, "
@@ -103,7 +114,7 @@ void LogWindow::hideEvent(QHideEvent* event)
     QDialog::hideEvent(event);
 }
 
-// New lines replace the text, so wait while the user is reading older ones or has selected some.
+// A log read again replaces the text, so wait while the user is reading older lines or has selected some.
 void LogWindow::follow()
 {
     const QScrollBar* bar = m_view->verticalScrollBar();
@@ -112,29 +123,74 @@ void LogWindow::follow()
     }
 }
 
+// Once a second while the window is open, so the usual case (nothing new) must cost next to nothing: one look at the older
+// part's size and time, and one at the current file's size. Only added lines are read, and only they are laid out.
 void LogWindow::refresh()
 {
-    QByteArray log = debuglog::tail(m_path, kMaxBytes);
-    if (log != m_log || m_summary->text().isEmpty()) {
-        m_log = std::move(log);
+    const QFileInfo rotated(debuglog::rotatedPath(m_path));
+    if (m_end < 0 || m_appended > kMaxBytes || debuglog::generation() != m_generation || rotated.size() != m_rotatedSize
+        || rotated.lastModified() != m_rotatedAt) {
+        reload();
+        return;
+    }
+    const std::optional<QByteArray> added = debuglog::readFrom(m_path, m_end, &m_end);
+    if (!added) {
+        reload(); // shorter than what was read: another log
+        return;
+    }
+    m_appended += added->size();
+    append(linesOf(*added));
+}
+
+void LogWindow::reload()
+{
+    const QFileInfo rotated(debuglog::rotatedPath(m_path));
+    m_rotatedSize = rotated.size();
+    m_rotatedAt = rotated.lastModified();
+    m_appended = 0;
+    m_generation = debuglog::generation(); // before the read: a change during it means one more whole read, never a missed one
+    const bool first = m_end < 0;
+    QStringList lines = linesOf(debuglog::tail(m_path, kMaxBytes, &m_end));
+    if (first || lines != m_lines) {
+        m_lines = std::move(lines);
         render();
     }
 }
 
+void LogWindow::append(const QStringList& added)
+{
+    if (added.isEmpty()) {
+        return;
+    }
+    m_lines += added;
+    const QString filter = m_filter->text().trimmed();
+    const QStringList shown = filter.isEmpty() ? added : added.filter(filter, Qt::CaseInsensitive);
+    if (!shown.isEmpty()) {
+        m_found += shown.size();
+        m_view->appendPlainText(shown.join(QLatin1Char('\n'))); // stays at the end when it was there
+        m_copy->setEnabled(true);
+    }
+    showSummary();
+}
+
 void LogWindow::render()
 {
-    const QStringList all = QString::fromUtf8(m_log).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     const QString filter = m_filter->text().trimmed();
-    QStringList lines = filter.isEmpty() ? all : all.filter(filter, Qt::CaseInsensitive);
-    const qsizetype found = lines.size();
-    if (found > kMaxLines) {
+    QStringList lines = filter.isEmpty() ? m_lines : m_lines.filter(filter, Qt::CaseInsensitive);
+    m_found = lines.size();
+    if (m_found > kMaxLines) {
         lines = lines.last(kMaxLines);
     }
     m_view->setPlainText(lines.join(QLatin1Char('\n')));
     m_view->verticalScrollBar()->setValue(m_view->verticalScrollBar()->maximum());
     m_copy->setEnabled(!lines.isEmpty());
-    m_summary->setText(found > lines.size() ? tr("The newest %1 of %2 lines.").arg(lines.size()).arg(found)
-                                            : tr("%1 of %2 lines.").arg(found).arg(all.size()));
+    showSummary();
+}
+
+void LogWindow::showSummary()
+{
+    m_summary->setText(m_found > kMaxLines ? tr("The newest %1 of %2 lines.").arg(kMaxLines).arg(m_found)
+                                           : tr("%1 of %2 lines.").arg(m_found).arg(m_lines.size()));
 }
 
 void LogWindow::copy()

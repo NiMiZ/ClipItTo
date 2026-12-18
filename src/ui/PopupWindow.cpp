@@ -1455,7 +1455,7 @@ void PopupWindow::assignGroup(qint64 id, const QString& group, Selection follow)
             if (holder != id) {
                 m_repo.setGroup(holder, group);
                 qCDebug(lcPopup) << "name box not asked: the same password was already kept";
-            } else if (m_repo.get(id) && m_repo.get(id)->secret) {
+            } else if (const auto marked = m_repo.get(id); marked && marked->secret) {
                 markedNow = id;
             } else {
                 qCDebug(lcPopup) << "name box not asked: marking as password returned nothing (vault or database)";

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QDateTime>
 #include <QDialog>
+#include <QStringList>
 #include <QTimer>
 
 #include <functional>
@@ -25,7 +27,7 @@ public:
     // `copyText` puts text on the clipboard as an own write, so the log is not recorded as a copy. Null: the plain clipboard.
     LogWindow(QString logPath, TextCopier copyText, QWidget* parent = nullptr);
 
-    void refresh(); // reads the log again
+    void refresh(); // shows what was added to the log; all of it again when the log was rotated, restarted or deleted
 
     QPlainTextEdit* view() const { return m_view; }
     QLineEdit* filterEdit() const { return m_filter; }
@@ -39,12 +41,21 @@ protected:
 
 private:
     void follow();
-    void render();
+    void reload(); // reads the end of the log again
+    void append(const QStringList& added); // new lines go under the ones shown
+    void render(); // all the lines again, for a new filter or a log read again
+    void showSummary();
     void copy();
 
     QString m_path;
     TextCopier m_copyText;
-    QByteArray m_log;
+    QStringList m_lines; // the log as read, split once
+    qsizetype m_found = 0; // of them, how many the filter lets through
+    qint64 m_end = -1; // how far the current file was read; -1 before the first read
+    qint64 m_appended = 0; // bytes added since the last whole read
+    qint64 m_rotatedSize = 0; // the older part as last seen: a change means the log was rotated
+    QDateTime m_rotatedAt;
+    quint64 m_generation = 0; // debuglog::generation() at the last whole read
     QTimer m_timer;
     QLabel* m_summary;
     QLineEdit* m_filter;

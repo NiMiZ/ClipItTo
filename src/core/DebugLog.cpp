@@ -4,11 +4,11 @@
 
 #include <QDateTime>
 #include <QFile>
-#include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QtGlobal>
 
+#include <atomic>
 #include <memory>
 
 #if !defined(_WIN32)
@@ -26,6 +26,7 @@ QString g_path;
 qint64 g_max = 0;
 qint64 g_written = 0;
 QtMessageHandler g_previous = nullptr;
+std::atomic<quint64> g_generation{0};
 
 // Opens `path` empty. Unix: created with mode 0600 in one step and never through a symbolic link (O_NOFOLLOW), so the file is
 // never readable by others, not even for a moment, and a link can't make us overwrite something else.
@@ -81,11 +82,12 @@ void handler(QtMsgType type, const QMessageLogContext& context, const QString& m
         if (g_file) {
             if (g_written + line.size() > g_max) { // the newest lines matter most: keep one older file, start a new one
                 g_file->close();
-                QFile::remove(g_path + QStringLiteral(".1"));
-                QFile::rename(g_path, g_path + QStringLiteral(".1"));
+                QFile::remove(rotatedPath(g_path));
+                QFile::rename(g_path, rotatedPath(g_path));
                 delete g_file;
                 g_file = openPrivate(g_path).release(); // null when that fails: stop writing, stderr still works
                 g_written = 0;
+                ++g_generation;
             }
             if (g_file) {
                 g_file->write(line);
@@ -108,12 +110,13 @@ bool start(const QString& path, qint64 maxBytes)
     if (!file) {
         return false;
     }
-    QFile::remove(path + QStringLiteral(".1")); // an earlier run's lines are not this log
+    QFile::remove(rotatedPath(path)); // an earlier run's lines are not this log
     QMutexLocker lock(&g_mutex);
     g_file = file.release();
     g_path = path;
     g_max = maxBytes;
     g_written = 0;
+    ++g_generation;
     g_previous = qInstallMessageHandler(handler);
     return true;
 }
@@ -135,18 +138,33 @@ void stop()
     g_file = nullptr;
 }
 
-QByteArray tail(const QString& path, qint64 maxBytes)
+quint64 generation()
 {
+    return g_generation.load();
+}
+
+QString rotatedPath(const QString& path)
+{
+    return path + QStringLiteral(".1");
+}
+
+QByteArray tail(const QString& path, qint64 maxBytes, qint64* end)
+{
+    if (end) {
+        *end = 0;
+    }
     if (path.isEmpty()) {
         return {}; // Qt would warn about it, and the handler needs the lock
     }
     QMutexLocker lock(&g_mutex);
-    const auto end = [](const QString& name, qint64 bytes) {
+    // The last whole lines of one file, at most `bytes`, and its size.
+    const auto endOf = [](const QString& name, qint64 bytes, qint64& size) {
         QFile file(name);
-        if (bytes <= 0 || !file.open(QIODevice::ReadOnly)) {
+        size = file.open(QIODevice::ReadOnly) ? file.size() : 0;
+        if (bytes <= 0 || size == 0) {
             return QByteArray();
         }
-        const qint64 skipped = qMax<qint64>(0, file.size() - bytes);
+        const qint64 skipped = qMax<qint64>(0, size - bytes);
         if (skipped == 0) {
             return file.readAll();
         }
@@ -155,15 +173,45 @@ QByteArray tail(const QString& path, qint64 maxBytes)
         const qsizetype lineEnd = part.indexOf('\n');
         return lineEnd < 0 ? QByteArray() : part.mid(lineEnd + 1);
     };
-    const QByteArray current = end(path, maxBytes);
-    const qint64 left = maxBytes - QFileInfo(path).size();
-    return end(path + QStringLiteral(".1"), left) + current;
+    qint64 size = 0;
+    const QByteArray current = endOf(path, maxBytes, size);
+    if (end) {
+        *end = size;
+    }
+    if (size >= maxBytes) {
+        return current;
+    }
+    qint64 rotatedSize = 0;
+    return endOf(rotatedPath(path), maxBytes - size, rotatedSize) + current;
+}
+
+std::optional<QByteArray> readFrom(const QString& path, qint64 from, qint64* end)
+{
+    Q_ASSERT(end && from >= 0);
+    *end = from;
+    if (path.isEmpty()) {
+        return from == 0 ? std::optional<QByteArray>(QByteArray()) : std::nullopt;
+    }
+    QMutexLocker lock(&g_mutex);
+    QFile file(path);
+    const qint64 size = file.open(QIODevice::ReadOnly) ? file.size() : 0; // no file reads as an empty one
+    if (size < from) {
+        return std::nullopt;
+    }
+    if (size == from || !file.seek(from)) {
+        return QByteArray();
+    }
+    QByteArray added = file.readAll();
+    added.truncate(added.lastIndexOf('\n') + 1); // half a line (not from the handler, which writes whole ones) waits
+    *end = from + added.size();
+    return added;
 }
 
 void remove(const QString& path)
 {
     QFile::remove(path);
-    QFile::remove(path + QStringLiteral(".1"));
+    QFile::remove(rotatedPath(path));
+    ++g_generation;
 }
 
 } // namespace clipitto::debuglog

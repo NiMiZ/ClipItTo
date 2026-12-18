@@ -54,6 +54,8 @@ public:
 
     void setMaxBytes(qint64 maxBytes) { m_maxBytes = maxBytes; }
     qint64 maxBytes() const { return m_maxBytes; }
+    // More than maxBytes as UTF-8. Converted only when the length alone can't tell (UTF-8 takes at most 3 bytes a unit).
+    bool tooLarge(const QString& text) const { return qint64(text.size()) * 3 > m_maxBytes && text.toUtf8().size() > m_maxBytes; }
     void setMaxImageBytes(qint64 maxBytes) { m_maxImageBytes = maxBytes; }
     qint64 maxImageBytes() const { return m_maxImageBytes; }
 

@@ -216,13 +216,14 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
         emit passwordSkipped();
         return;
     }
-    if (verdict == ClipFilter::Verdict::Sensitive && keepsPasswords() && !text.trimmed().isEmpty()
-        && text.toUtf8().size() > m_filter.maxBytes()) {
+    // A password to keep. Tested without copying the text: only the sealing below makes a copy of it.
+    const bool password = verdict == ClipFilter::Verdict::Sensitive && keepsPasswords() && !QStringView(text).trimmed().isEmpty();
+    if (password && m_filter.tooLarge(text)) {
         qCDebug(lcCapture) << "password copied: not kept, too large";
         emit rejected(ClipFilter::Verdict::TooLarge); // the same cap as any copy (max_item_bytes)
         return;
     }
-    if (verdict == ClipFilter::Verdict::Sensitive && keepsPasswords() && !text.trimmed().isEmpty()) {
+    if (password) {
         // Sealed right away: the password is never stored, queued or logged in clear.
         QByteArray plain = text.toUtf8();
         QString note = ClipFilter::sourceApp(mimeTypes);

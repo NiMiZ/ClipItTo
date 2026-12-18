@@ -92,8 +92,36 @@ private slots:
         QCOMPARE(clipitto::debuglog::tail(path, 7), QByteArray("four\n"));
         QCOMPARE(clipitto::debuglog::tail(path, 3), QByteArray());
 
+        // Following it: only what was added, in whole lines; no value when the file got shorter (another log).
+        qint64 end = -1;
+        QCOMPARE(clipitto::debuglog::tail(path, 7, &end), QByteArray("four\n"));
+        QCOMPARE(end, qint64(11)); // the size of the current file, whatever was cut
+        QCOMPARE(clipitto::debuglog::readFrom(path, end, &end).value_or("NONE"), QByteArray());
+        QCOMPARE(end, qint64(11));
+        QFile more(path);
+        QVERIFY(more.open(QIODevice::Append) && more.write("five\nsi") == 7);
+        more.close();
+        QCOMPARE(clipitto::debuglog::readFrom(path, end, &end).value_or("NONE"), QByteArray("five\n"));
+        QCOMPARE(end, qint64(16)); // "si" waits for its line end
+        QVERIFY(more.open(QIODevice::Append) && more.write("x\n") == 2);
+        more.close();
+        QCOMPARE(clipitto::debuglog::readFrom(path, end, &end).value_or("NONE"), QByteArray("six\n"));
+        QVERIFY(write(path, "new\n"));
+        QVERIFY(!clipitto::debuglog::readFrom(path, end, &end));
+        QCOMPARE(clipitto::debuglog::readFrom(dir.filePath(QStringLiteral("none.log")), 0, &end).value_or("NONE"), QByteArray()); // no log: nothing new
+        QVERIFY(!clipitto::debuglog::readFrom(dir.filePath(QStringLiteral("none.log")), 5, &end));
+
         // Reading while the log is written loses no line.
+        QVERIFY(write(path, "three\nfour\n"));
         QVERIFY(clipitto::debuglog::start(path, 300));
+        qint64 at = 0;
+        QByteArray followed = clipitto::debuglog::tail(path, 600, &at);
+        for (int i = 0; i < 3; ++i) {
+            qCInfo(lcTestLog) << "followed" << i;
+            followed += clipitto::debuglog::readFrom(path, at, &at).value_or("LOST");
+        }
+        QCOMPARE(followed.count("followed"), 3);
+        QVERIFY(!followed.contains("LOST") && followed.endsWith("followed 2\n"));
         for (int i = 0; i < 50; ++i) {
             qCInfo(lcTestLog) << "line" << i;
             QVERIFY(clipitto::debuglog::tail(path, 600).trimmed().endsWith(QByteArray("line ") + QByteArray::number(i)));
