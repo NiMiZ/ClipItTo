@@ -43,6 +43,7 @@ public:
     Db& operator=(const Db&) = delete;
 
     sqlite3* handle() const { return m_db; }
+    qint64 totalChanges() const; // rows inserted, changed or deleted through this connection so far
     void exec(const char* sql);
     void exec(const QString& sql);
     qint64 changes() const;

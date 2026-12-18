@@ -145,6 +145,11 @@ void Db::exec(const QString& sql)
     exec(sql.toUtf8().constData());
 }
 
+qint64 Db::totalChanges() const
+{
+    return sqlite3_total_changes(m_db);
+}
+
 qint64 Db::changes() const
 {
     return sqlite3_changes64(m_db);

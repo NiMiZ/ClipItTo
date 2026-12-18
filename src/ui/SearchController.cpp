@@ -256,9 +256,7 @@ void SearchController::run(bool synchronous)
                 }
                 m_needsUnlock = ids.empty() && !hashPending && !m_passwords->isUnlocked();
             } else if (m_passwords) {
-                for (const auto& [id, sealed] : m_repo.allSealedSecrets()) {
-                    ids.push_back(id);
-                }
+                ids = m_repo.secretIds(searchLimit); // the newest ones are all that is shown
             }
             std::vector<Entry> found;
             for (const qint64 id : ids) {

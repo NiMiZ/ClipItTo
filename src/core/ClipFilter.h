@@ -50,6 +50,8 @@ public:
     void noteOwnImage(const QString& pixelHash, bool pendingClear = false);
     // A pasted Paste once picture is still the last thing the capture saw on the clipboard.
     bool ownImagePending() const { return m_ownImageHeld && !m_ownImageCleared; }
+    // A picture we wrote may still come back as a copy: checkImage() must see the next picture to know.
+    bool expectsOwnImage() const { return m_ownImageHeld || isOwnEcho(m_hasOwnImage, m_ownImageAtMs); }
     void ownImageDone() { m_ownImageCleared = true; } // cleared, or given up on; its echo is still ignored
 
     void setMaxBytes(qint64 maxBytes) { m_maxBytes = maxBytes; }

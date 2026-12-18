@@ -55,17 +55,28 @@ bool matchesText(const QString& html, const QString& text)
         .replace(QStringLiteral("&quot;"), QStringLiteral("\""))
         .replace(QStringLiteral("&#39;"), QStringLiteral("'"))
         .replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+    // The first 20 words, found by walking the text: it is not split as a whole (it can be a megabyte).
+    const auto isSpace = [](QChar c) { return c == QLatin1Char(' ') || (c.unicode() >= 9 && c.unicode() <= 13); }; // as \s
+    const QStringView all(text);
     int checked = 0;
-    for (const QString& word : text.split(QRegularExpression(QStringLiteral(R"(\s+)")), Qt::SkipEmptyParts)) {
+    for (qsizetype at = 0; at < all.size() && checked < 20;) {
+        if (isSpace(all[at])) {
+            ++at;
+            continue;
+        }
+        qsizetype end = at;
+        while (end < all.size() && !isSpace(all[end])) {
+            ++end;
+        }
+        const QStringView word = all.mid(at, end - at);
+        at = end;
         if (word.size() < 3) {
             continue; // bullets, numbers and the like
         }
         if (!visible.contains(word)) {
             return false;
         }
-        if (++checked == 20) {
-            break;
-        }
+        ++checked;
     }
     return true;
 }

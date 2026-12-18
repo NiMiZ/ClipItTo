@@ -69,6 +69,7 @@ public:
                               const QString& group);
     QByteArray sealedSecret(qint64 id); // empty for other copies
     std::vector<std::pair<qint64, QByteArray>> allSealedSecrets(); // newest first
+    std::vector<qint64> secretIds(int limit); // the newest password copies, without reading what they hold
     // Every password copy with its note (empty when it has none), newest first: the password search also looks at notes.
     std::vector<std::pair<qint64, QString>> secretNotes();
     std::optional<Entry> findSecret(const QString& match);
@@ -211,7 +212,7 @@ public:
     struct ForgetCandidate {
         qint64 id = 0;
         QString hash; // content_hash: tells an edited copy from the one looked at before
-        QDateTime lastUsed;
+        QString lastUsed; // as stored (ISO, UTC, with ms): parsed only by who needs the time
     };
     // Unsaved, non-password text copies last used before `before`, oldest first (at most `limit`). No text is read.
     std::vector<ForgetCandidate> forgetCandidates(const QDateTime& before, int limit);
@@ -280,6 +281,8 @@ public:
     std::optional<SyncItem> syncItem(qint64 id);
     // What the last written sync file was made from (Collector::fingerprint), so an unchanged history is not written again.
     QString syncFingerprint();
+    // Grows with every row this connection inserts, changes or deletes: the same number means nothing was written.
+    qint64 changeCount() const;
     void setSyncFingerprint(const QString& fingerprint);
     struct Tombstone {
         QString hash;

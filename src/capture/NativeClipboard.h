@@ -29,12 +29,14 @@ struct NativeClipboardRead {
     // Format names, with privacy markers that apply reported under the names
     // ClipFilter::isSensitive() knows (e.g. "ExcludeClipboardContentFromMonitorProcessing").
     QStringList formats;
+    bool pictureSkipped = false; // NoText because the copy is a picture and `readPictures` was false
 };
 
 // `readMarkedText`: also read the text of a copy marked by a password manager (password
 // copies are kept). Pictures with a marker are never read, and nothing of a copy marked
 // transient (ClipFilter::isTransient) is.
-NativeClipboardRead readNativeClipboard(bool readMarkedText = false);
+// `readPictures` false: a picture is not copied out of the clipboard (it would be dropped); NoText with pictureSkipped.
+NativeClipboardRead readNativeClipboard(bool readMarkedText = false, bool readPictures = true);
 
 // macOS: a screenshot or photo app may offer the picture itself next to a short-lived file of it; the picture is then
 // what is kept, the file being soon gone. Only for one picture file in a temporary or cache folder. Finder adds the

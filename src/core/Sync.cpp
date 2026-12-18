@@ -677,6 +677,9 @@ Merger::~Merger() = default;
 
 bool Merger::step(int budget)
 {
+    if (m_tombs.empty() && m_items.empty()) {
+        return true; // no file of another device changed (the usual poll): nothing to apply, and no write for it
+    }
     int done = 0;
     m_unsaved[0].loaded = m_unsaved[1].loaded = false;
     m_repo.syncBatch([&] {

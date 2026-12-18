@@ -77,6 +77,9 @@ public:
     // capture helper) cannot put back what was just wiped. The clipboard itself is emptied by the caller.
     void discardPending(int quietMs);
     bool inQuietPeriod(); // discardPending() was called less than its quietMs ago: captures are ignored
+    // Whether a picture copied now could be kept: false while pictures are off, in the quiet period, or held by a game. For
+    // the capture backends, so a picture that would be dropped is not read, decoded and encoded first.
+    bool wantsImages();
 
 public slots:
     // `html`: the copy's formatted version when the backend has it; kept only if it has formatting (RichText.h).

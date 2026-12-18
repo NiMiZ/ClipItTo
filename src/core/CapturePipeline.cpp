@@ -118,6 +118,16 @@ void CapturePipeline::discardPending(int quietMs)
     }
 }
 
+// The same answers processImage() gives before it looks at the picture. While a game holds copies, a picture still goes
+// through when one of our own is expected back: the filter has to see it to tell an echo from another picture.
+bool CapturePipeline::wantsImages()
+{
+    if (inQuietPeriod() || m_maxImages == 0) {
+        return false;
+    }
+    return m_sentByUser || !m_hold || m_filter.expectsOwnImage() || !m_hold();
+}
+
 void CapturePipeline::processImage(const ImageClip& image, const QStringList& mimeTypes)
 {
     if (inQuietPeriod()) {
@@ -179,20 +189,19 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
     }
     const bool guessPassword = !ignore.ignored();
     // A key or token is never given a formatted version, whether it is kept as a password copy or not.
-    const bool looksSecret = verdict == ClipFilter::Verdict::Accept
-        && ((m_detectSecrets && !secretscan::kindOf(text).isEmpty())
-            || (guessPassword && m_detectPasswords && secretscan::looksLikeGeneratedPassword(text))
-            || (guessPassword && passwordrules::matchesAny(m_passwordRules, text)));
+    // Each of the three tests reads the text once; both answers below come from them.
+    const bool accepted = verdict == ClipFilter::Verdict::Accept;
+    const QString kind = accepted && m_detectSecrets ? secretscan::kindOf(text) : QString();
+    const bool ruleHit = accepted && guessPassword && passwordrules::matchesAny(m_passwordRules, text);
+    const bool generated = accepted && guessPassword && m_detectPasswords && secretscan::looksLikeGeneratedPassword(text);
+    const bool looksSecret = !kind.isEmpty() || generated || ruleHit;
     QString detected; // what an unmarked copy looks like, when it is kept as a password anyway
-    if (verdict == ClipFilter::Verdict::Accept && (m_detectSecrets || m_detectPasswords || !m_passwordRules.isEmpty())
-        && keepsPasswords()) {
-        if (m_detectSecrets) {
-            detected = secretscan::kindOf(text);
-        }
-        if (detected.isEmpty() && guessPassword && passwordrules::matchesAny(m_passwordRules, text)) {
+    if (accepted && (m_detectSecrets || m_detectPasswords || !m_passwordRules.isEmpty()) && keepsPasswords()) {
+        detected = kind;
+        if (detected.isEmpty() && ruleHit) {
             detected = QStringLiteral("Matches your password rule");
         }
-        if (detected.isEmpty() && guessPassword && m_detectPasswords && secretscan::looksLikeGeneratedPassword(text)) {
+        if (detected.isEmpty() && generated) {
             detected = QStringLiteral("Looks like a password"); // stored as is, like the kinds from secretscan::kindOf
         }
         if (detected.isEmpty() && ignore.ignored()) {
@@ -257,7 +266,7 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
     }
     // Only a version that says more than the text, and fits the same size cap as a copy.
     QString rich;
-    if (m_keepFormatting && !looksSecret && !html.isEmpty() && html.toUtf8().size() <= m_filter.maxBytes()
+    if (m_keepFormatting && !looksSecret && !html.isEmpty() && !m_filter.tooLarge(html)
         && richtext::hasFormatting(html) && richtext::matchesText(html, text)) {
         rich = html;
     }

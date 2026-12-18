@@ -37,7 +37,7 @@ qint64 clipboardChangeCount()
     return qint64([NSPasteboard generalPasteboard].changeCount);
 }
 
-NativeClipboardRead readNativeClipboard(bool readMarkedText)
+NativeClipboardRead readNativeClipboard(bool readMarkedText, bool readPictures)
 {
     NativeClipboardRead result;
     @autoreleasepool {
@@ -89,6 +89,11 @@ NativeClipboardRead readNativeClipboard(bool readMarkedText)
         }
         if (marked) {
             return result; // marked pictures are never read
+        }
+        if (!readPictures) {
+            result.pictureSkipped = true; // whatever it is, it has no text and no file paths: nothing to record
+            result.status = NativeClipboardRead::Status::NoText;
+            return result;
         }
         const QByteArray png = pictureAsPng(pasteboard);
         if (!png.isEmpty()) {

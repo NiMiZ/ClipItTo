@@ -338,6 +338,18 @@ std::vector<std::pair<qint64, QByteArray>> Repository::allSealedSecrets()
     return result;
 }
 
+std::vector<qint64> Repository::secretIds(int limit)
+{
+    Stmt s(m_db, R"(SELECT c.id FROM clips c JOIN clip_secrets s ON s.clip_id = c.id
+                    ORDER BY c.last_used DESC, c.id DESC LIMIT ?1)");
+    s.bindInt(1, limit);
+    std::vector<qint64> result;
+    while (s.step()) {
+        result.push_back(s.colInt(0));
+    }
+    return result;
+}
+
 std::vector<std::pair<qint64, QString>> Repository::secretNotes()
 {
     Stmt s(m_db, "SELECT c.id, COALESCE(c.tag_or_note, '') FROM clips c WHERE c.secret = 1 ORDER BY c.last_used DESC, c.id DESC");
@@ -1578,7 +1590,7 @@ std::vector<Repository::ForgetCandidate> Repository::forgetCandidates(const QDat
                  "AND last_used < ?1 ORDER BY last_used ASC LIMIT ?2");
     s.bindText(1, before.toUTC().toString(Qt::ISODateWithMs)).bindInt(2, limit);
     while (s.step()) {
-        out.push_back({s.colInt(0), s.colText(1), QDateTime::fromString(s.colText(2), Qt::ISODateWithMs)});
+        out.push_back({s.colInt(0), s.colText(1), s.colText(2)});
     }
     return out;
 }
@@ -1831,6 +1843,11 @@ QString Repository::syncTombstone(const QString& hash)
     Stmt s(m_db, "SELECT deleted_at FROM sync_tombstones WHERE content_hash = ?1");
     s.bindText(1, hash);
     return s.step() ? s.colText(0) : QString();
+}
+
+qint64 Repository::changeCount() const
+{
+    return m_db.totalChanges();
 }
 
 void Repository::syncPurgeTombstones(const QString& before)

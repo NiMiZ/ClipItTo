@@ -120,11 +120,15 @@ QByteArray dibAsBmp(const void* dib, SIZE_T size)
 }
 
 // Reads the picture of a copy without text: PNG if offered (keeps transparency), else the DIB.
-NativeClipboardRead::Status readPicture(NativeClipboardRead& result)
+NativeClipboardRead::Status readPicture(NativeClipboardRead& result, bool readPictures)
 {
     const UINT png = RegisterClipboardFormatW(L"PNG");
     const UINT format = IsClipboardFormatAvailable(png) ? png : (IsClipboardFormatAvailable(CF_DIB) ? CF_DIB : 0);
     if (format == 0) {
+        return NativeClipboardRead::Status::NoText;
+    }
+    if (!readPictures) {
+        result.pictureSkipped = true; // not rendered by its owner, not copied
         return NativeClipboardRead::Status::NoText;
     }
     const LockedMemory memory(GetClipboardData(format));
@@ -151,7 +155,7 @@ qint64 clipboardChangeCount()
     return -1; // Windows tells us (the format listener): nothing to poll
 }
 
-NativeClipboardRead readNativeClipboard(bool readMarkedText)
+NativeClipboardRead readNativeClipboard(bool readMarkedText, bool readPictures)
 {
     NativeClipboardRead result;
     const OpenedClipboard clipboard;
@@ -183,7 +187,7 @@ NativeClipboardRead readNativeClipboard(bool readMarkedText)
     if (!hasUnicodeText) {
         // Windows offers CF_UNICODETEXT for every text copy (converting CF_TEXT if needed):
         // without it, this is a picture or something we don't record.
-        result.status = readPicture(result);
+        result.status = readPicture(result, readPictures);
         return result;
     }
 

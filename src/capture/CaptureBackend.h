@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 namespace clipitto::capture {
 
 // A source of clipboard-change events. Implementations must be event-driven (no polling).
@@ -26,6 +28,10 @@ public:
     // Also read the HTML flavour of a text copy and report it with the text (keep_formatting).
     void setReadRichText(bool read) { m_readRichText = read; }
     bool readRichText() const { return m_readRichText; }
+    // Asked before a picture is read: false while it would be dropped anyway (pictures off, a game running), so it is
+    // not copied, decoded and encoded for nothing. Null: always read.
+    void setWantsImages(std::function<bool()> wants) { m_wantsImages = std::move(wants); }
+    bool wantsImages() const { return !m_wantsImages || m_wantsImages(); }
     virtual void start() = 0;
     virtual void stop() = 0;
 
@@ -40,6 +46,7 @@ private:
     qint64 m_maxImageBytes = 50LL * 1024 * 1024;
     bool m_readMarkedText = false;
     bool m_readRichText = true;
+    std::function<bool()> m_wantsImages;
 };
 
 } // namespace clipitto::capture

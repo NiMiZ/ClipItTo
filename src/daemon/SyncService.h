@@ -6,6 +6,7 @@
 
 #include <QDateTime>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QHash>
@@ -138,6 +139,10 @@ private:
     std::unique_ptr<sync::Merger> m_merger;
     std::unique_ptr<sync::Collector> m_collector;
     bool m_ownFileExists = false;
+    // The history's change count when this PC's file was last found up to date, and since when; -1: not known.
+    static constexpr qint64 kTrustUnchangedMs = 60 * 60 * 1000;
+    qint64 m_unchangedAt = -1;
+    QElapsedTimer m_unchangedFor;
     QHash<QString, sync::Known> m_known; // files that opened, by name: not read again while unchanged
     QHash<QString, Device> m_devices;
     QString m_pendingFingerprint;

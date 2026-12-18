@@ -5,10 +5,13 @@
 #include "Previews.h"
 
 #include <QColor>
+#include <QStringList>
 #include <QHash>
 #include <QLocale>
 #include <QPixmap>
 #include <QPixmapCache>
+
+#include <optional>
 
 namespace clipitto::ui {
 
@@ -75,6 +78,9 @@ struct HistoryModel::Node {
     QString title;
     QString preview;
     QByteArray thumbnail; // pictures: PNG, decoded when first painted (see ThumbnailRole)
+    // Worked out from the text when first asked (every paint asks) and kept while the node lives.
+    mutable std::optional<QColor> color;
+    mutable std::optional<QStringList> files;
     bool revealed = false; // a password copy whose text is in `preview` for now
     int count = 0;
     int starred = 0; // groups: starred copies directly in it
@@ -310,11 +316,22 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
         if (e.image || e.secret) {
             return QColor();
         }
-        const auto c = preview::colorOf(e.content);
-        return c ? QColor(c->r, c->g, c->b, c->a) : QColor();
+        if (!n->color) {
+            const auto c = preview::colorOf(e.content);
+            n->color = c ? QColor(c->r, c->g, c->b, c->a) : QColor();
+        }
+        return *n->color;
     }
     case FilesRole:
-        return e.image || e.secret ? QStringList() : preview::filePaths(e.content);
+        if (e.image || e.secret) {
+            return QStringList();
+        }
+        if (!n->files) {
+            n->files = preview::filePaths(e.content);
+        }
+        return *n->files;
+    case IsImageRole:
+        return !n->thumbnail.isEmpty();
     case AutoFiledRole:
         return e.autoFiled && !e.group.isEmpty();
     case PasteOnceRole:

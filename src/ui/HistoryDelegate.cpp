@@ -55,7 +55,7 @@ int imageLines(const QModelIndex& index)
 
 bool isImage(const QModelIndex& index)
 {
-    return !index.data(HistoryModel::ThumbnailRole).value<QPixmap>().isNull();
+    return index.data(HistoryModel::IsImageRole).toBool();
 }
 
 int previewLineCount(const QModelIndex& index)
