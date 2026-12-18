@@ -127,7 +127,7 @@ ClipFilter::Verdict ClipFilter::check(const QString& text, const QStringList& mi
             m_ownPasswordCleared = false;
         }
     }
-    if (m_ownImageHeld && !text.trimmed().isEmpty()) {
+    if (m_ownImageHeld && !QStringView(text).trimmed().isEmpty()) {
         m_ownImageHeld = false; // a text copy: the pasted picture is not what the clipboard holds any more
     }
     if (isSensitive(mimeTypes)) {
@@ -136,7 +136,7 @@ ClipFilter::Verdict ClipFilter::check(const QString& text, const QStringList& mi
     if (isTransient(mimeTypes)) {
         return Verdict::Transient;
     }
-    if (text.trimmed().isEmpty()) {
+    if (QStringView(text).trimmed().isEmpty()) { // a view: no trimmed copy of the text is made to test it
         return Verdict::Empty;
     }
     // UTF-8 is at most 3 bytes per UTF-16 unit, so only measure exactly when it could matter.

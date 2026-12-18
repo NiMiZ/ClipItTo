@@ -353,7 +353,7 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
             return QPixmap();
         }
         // Decoded only for rows that get painted, and kept across refreshes.
-        const QString key = QStringLiteral("clipitto-thumb-") + e.contentHash;
+        const QString key = thumbnailKey(e.contentHash);
         QPixmap pixmap;
         if (!QPixmapCache::find(key, &pixmap)) {
             pixmap.loadFromData(n->thumbnail, "PNG");

@@ -416,24 +416,18 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
         }
     });
     connect(m_search, &SearchBar::renameRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh();
-        }
+        settleSearch();
         renameIndex(m_view->currentIndex());
     });
     connect(m_search, &SearchBar::editNoteRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh();
-        }
+        settleSearch();
         if (const Entry* e = entryFor(m_view->currentIndex())) {
             editNote(e->id);
         }
     });
     // Ctrl+G, Ctrl+S and Ctrl+P work from the search box as they do in the list.
     connect(m_search, &SearchBar::editGroupRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh();
-        }
+        settleSearch();
         const QModelIndex index = m_view->currentIndex();
         if (const Entry* e = entryFor(index)) {
             editGroup(e->id);
@@ -442,25 +436,19 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
         }
     });
     connect(m_search, &SearchBar::toggleFavoriteRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh();
-        }
+        settleSearch();
         if (const Entry* e = entryFor(m_view->currentIndex())) {
             toggleFavorite(e->id);
         }
     });
     connect(m_search, &SearchBar::togglePinRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh();
-        }
+        settleSearch();
         if (const Entry* e = entryFor(m_view->currentIndex())) {
             togglePin(e->id);
         }
     });
     connect(m_search, &SearchBar::activateRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh(); // Enter right after typing: use the up-to-date results
-        }
+        settleSearch(); // Enter right after typing: use the up-to-date results
         if (m_controller->passwordSearchNeedsUnlock() && !m_model->firstEntry().isValid()) {
             // A locked password search found nothing: unlock, and it searches inside them.
             withPasswordsUnlocked([this] { m_controller->refresh(); });
@@ -482,17 +470,13 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     connect(m_view, &HistoryView::activateRequested, this, &PopupWindow::activate);
     connect(m_view, &HistoryView::pasteOnceRequested, this, &PopupWindow::activateOnce);
     connect(m_search, &SearchBar::pasteOnceRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh();
-        }
+        settleSearch();
         const QModelIndex current = m_view->currentIndex();
         activateOnce(entryFor(current) ? current : m_model->firstEntry(m_startFocus));
     });
     connect(m_view, &HistoryView::pasteAsRequested, this, &PopupWindow::pasteAs);
     connect(m_search, &SearchBar::pasteAsRequested, this, [this] {
-        if (m_controller->isPending()) {
-            m_controller->refresh();
-        }
+        settleSearch();
         const QModelIndex current = m_view->currentIndex();
         pasteAs(entryFor(current) ? current : m_model->firstEntry(m_startFocus));
     });
@@ -656,9 +640,7 @@ bool PopupWindow::quickPasteKey(const QKeyEvent& event)
     if (event.isAutoRepeat()) {
         return true;
     }
-    if (m_controller->isPending()) {
-        m_controller->refresh(); // right after typing: the numbers of the up-to-date results
-    }
+    settleSearch(); // right after typing: the numbers of the up-to-date results
     const QModelIndex index = m_model->quickEntry(digit);
     if (index.isValid()) {
         activateWith(index, Activation::Quick);
@@ -782,6 +764,14 @@ void PopupWindow::historyChanged()
     }
     if (isVisible() && m_search->text().trimmed().isEmpty()) {
         refresh();
+    }
+}
+
+// A key pressed right after typing acts on the up-to-date results, not on the list of the search before.
+void PopupWindow::settleSearch()
+{
+    if (m_controller->isPending()) {
+        m_controller->refresh();
     }
 }
 
@@ -1122,7 +1112,7 @@ void PopupWindow::forgetPasteOnce(qint64 id)
             return;
         }
         if (removed->entry.image) {
-            QPixmapCache::remove(QStringLiteral("clipitto-thumb-") + removed->entry.contentHash); // see HistoryModel
+            QPixmapCache::remove(HistoryModel::thumbnailKey(removed->entry.contentHash));
         }
         if (!m_repo.forgetNow(id)) {
             return;
@@ -1829,7 +1819,7 @@ void PopupWindow::deleteCopy(const Entry& copy, DeleteKind kind)
 {
     const qint64 id = copy.id;
     if (copy.image) {
-        QPixmapCache::remove(QStringLiteral("clipitto-thumb-") + copy.contentHash); // see HistoryModel
+        QPixmapCache::remove(HistoryModel::thumbnailKey(copy.contentHash));
     }
     try {
         if (kind == DeleteKind::LeaveRecent) {

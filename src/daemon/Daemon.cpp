@@ -448,7 +448,7 @@ Daemon::StartResult Daemon::start(QString* error)
             return; // elsewhere a window can raise itself
         }
         const QString body = tr("Settings or a question is still open. Close it first: it may be behind other windows.");
-        m_options.notify ? m_options.notify(QStringLiteral("ClipItTo"), body) : desktopNotify(QStringLiteral("ClipItTo"), body);
+        notify(QStringLiteral("ClipItTo"), body);
     });
     m_popup->setBringForward([this](bool dialog) {
         if (!integrationAvailable()) {
@@ -760,7 +760,7 @@ void Daemon::onTextEdited(qint64 id, const QString& text)
     m_writer->setText(text);
     const QString title = QStringLiteral("ClipItTo");
     const QString body = tr("ClipItTo: the clipboard now holds the edited text");
-    const bool shown = m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
+    const bool shown = notify(title, body);
     if (!shown && m_popup) {
         m_popup->flash(body);
     }
@@ -791,7 +791,7 @@ void Daemon::announceKeyring(const QString& purpose)
              "not stored. If the keyring asks you to unlock it, that is why. (Turn off sync in Settings to stop this.)")
         : tr("ClipItTo asks your keyring for the key that finds a copied password again; it is not your master "
              "password. If the keyring asks you to unlock it, that is why.");
-    const bool shown = m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
+    const bool shown = notify(title, body);
     if (!shown && m_popup) {
         m_popup->flash(body);
     }
@@ -891,12 +891,18 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
         if (!done && !m_saidPasteByHand && m_options.session.display == SessionEnv::Display::Wayland) {
             m_saidPasteByHand = true; // once: the popup just closed, and nothing else shows that the copy is ready
             const QString body = tr("Copied. Press Ctrl+V to paste it.");
-            m_options.notify ? m_options.notify(QStringLiteral("ClipItTo"), body) : desktopNotify(QStringLiteral("ClipItTo"), body);
+            notify(QStringLiteral("ClipItTo"), body);
         }
     }
     if (done) {
         done(sent);
     }
+}
+
+// A desktop notification (the test's stand-in when there is one); false when none could be shown.
+bool Daemon::notify(const QString& title, const QString& body)
+{
+    return m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
 }
 
 void Daemon::askPasswordNote(qint64 id, const QString& source)

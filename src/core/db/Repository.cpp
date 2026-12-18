@@ -1,6 +1,7 @@
 #include "db/Repository.h"
 
 #include "AutoGroup.h"
+#include "ClipFilter.h"
 #include "GroupPath.h"
 #include "SecretScan.h"
 #include "db/FtsQuery.h"
@@ -257,9 +258,7 @@ void Repository::setIgnoreCase(bool ignore)
             setPin.bindInt(1, owner->second).bindInt(2, pinPosition).run();
         }
     }
-    Stmt save(m_db, "INSERT INTO meta(key, value) VALUES ('ignore_case', ?1) "
-                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value");
-    save.bindText(1, ignore ? QStringLiteral("1") : QStringLiteral("0")).run();
+    setMeta(m_db, "ignore_case", ignore ? QStringLiteral("1") : QStringLiteral("0"));
     m_db.exec("INSERT INTO clips_fts(clips_fts) VALUES ('optimize');");
     tx.commit();
 }
@@ -562,9 +561,7 @@ bool Repository::vaultOpen()
 
 void Repository::setVaultOpen(bool open)
 {
-    Stmt s(m_db, "INSERT INTO meta(key, value) VALUES ('vault_open', ?1) "
-                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value");
-    s.bindText(1, open ? QStringLiteral("1") : QStringLiteral("0")).run();
+    setMeta(m_db, "vault_open", open ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 void Repository::scrub()
@@ -749,9 +746,7 @@ bool Repository::groupHiddenFromRecent(const QString& path)
 
 void Repository::setFavoritesHiddenFromRecent(bool hidden)
 {
-    Stmt s(m_db, "INSERT INTO meta(key, value) VALUES ('favorites_hide_from_recent', ?1) "
-                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value");
-    s.bindText(1, hidden ? QStringLiteral("1") : QStringLiteral("0")).run();
+    setMeta(m_db, "favorites_hide_from_recent", hidden ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 bool Repository::favoritesHiddenFromRecent()
@@ -1332,10 +1327,10 @@ void Repository::setNote(qint64 id, const QString& note)
 
 Repository::ContentChange Repository::setContent(qint64 id, const QString& text, qint64 maxBytes)
 {
-    if (text.trimmed().isEmpty()) {
+    if (QStringView(text).trimmed().isEmpty()) {
         return ContentChange::Empty;
     }
-    if (text.size() * 3 > maxBytes && text.toUtf8().size() > maxBytes) {
+    if (ClipFilter::exceeds(text, maxBytes)) {
         return ContentChange::TooLarge;
     }
     Transaction tx(m_db);
@@ -2074,9 +2069,7 @@ void Repository::ensureAutoSeeded()
     for (const auto& [group, text] : examples) {
         learn(group, text, 1);
     }
-    Stmt mark(m_db, "INSERT INTO meta(key, value) VALUES ('auto_seeded', '1') "
-                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value");
-    mark.run();
+    setMeta(m_db, "auto_seeded", QStringLiteral("1"));
     tx.commit();
 }
 
@@ -2131,7 +2124,7 @@ void Repository::forgetAutoLearned()
     m_db.exec("DELETE FROM auto_tokens");
     m_db.exec("DELETE FROM auto_examples");
     // Forgotten means forgotten: the groups' copies are not read again as first examples.
-    m_db.exec("INSERT INTO meta(key, value) VALUES ('auto_seeded', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+    setMeta(m_db, "auto_seeded", QStringLiteral("1"));
     tx.commit();
     m_autoModel.reset();
     ++m_autoForgets;
@@ -2196,7 +2189,7 @@ Repository::SnapshotResult Repository::storeInSnapshot(qint64 snapshotId, const 
             ++result.skippedOnce;
         } else if (e->content.isEmpty()) {
             continue;
-        } else if (e->content.toUtf8().size() > kMaxSnapshotItemBytes) {
+        } else if (ClipFilter::exceeds(e->content, kMaxSnapshotItemBytes)) {
             ++result.skippedTooLarge;
         } else if (have >= kMaxSnapshotItems) {
             ++result.skippedOverLimit;

@@ -1,5 +1,6 @@
 #include "Sync.h"
 
+#include "ClipFilter.h"
 #include "GroupPath.h"
 #include "SecretScan.h"
 #include "db/Repository.h"
@@ -742,7 +743,7 @@ void Merger::item(const Item& it)
         }
         hash = QStringLiteral("image:") + it.pixelHash;
     } else {
-        if (it.content.isEmpty() || it.content.toUtf8().size() > m_options.maxItemBytes) {
+        if (it.content.isEmpty() || ClipFilter::exceeds(it.content, m_options.maxItemBytes)) {
             ++m_stats.skipped;
             return;
         }

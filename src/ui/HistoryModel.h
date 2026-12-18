@@ -70,6 +70,7 @@ public:
 
     // The Favorites node's path: never a real group path (those have no leading '/').
     static QString favoritesPath() { return QStringLiteral("/favorites"); }
+    static QString thumbnailKey(const QString& contentHash) { return QStringLiteral("clipitto-thumb-") + contentHash; } // in QPixmapCache
 
     struct Section {
         QString header; // empty: no header row
