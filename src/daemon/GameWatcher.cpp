@@ -6,10 +6,9 @@ namespace clipitto {
 
 namespace {
 
-// The poll only moves the tray's "paused" note: whether a copy is kept is asked when it arrives (paused()).
+// The poll only moves the tray note: whether a copy is kept is asked when it arrives (paused()).
 constexpr int kPollMs = 5000;
-constexpr int kRetryMs = 5000; // the first wait for zNiM; doubled after each failure, up to kMaxRetryFactor times this
-constexpr int kMaxRetryFactor = 8; // 40 s: a PC without zNiM is not woken every few seconds for good
+constexpr int kRetryMs = 5000;
 constexpr qsizetype kMaxLineBytes = 64 * 1024; // status lines are under 1 KB
 
 } // namespace
@@ -20,7 +19,7 @@ GameWatcher::GameWatcher(std::function<bool()> fullScreen, QString znimServer, Q
     , m_server(std::move(znimServer))
 {
     m_poll.setInterval(kPollMs);
-    m_retryMs = kRetryMs;
+    m_retry.setInterval(kRetryMs);
     m_retry.setSingleShot(true);
     connect(&m_poll, &QTimer::timeout, this, &GameWatcher::update);
     connect(&m_retry, &QTimer::timeout, this, &GameWatcher::connectToZnim);
@@ -37,7 +36,7 @@ GameWatcher::~GameWatcher()
 void GameWatcher::setTimings(int pollMs, int retryMs)
 {
     m_poll.setInterval(pollMs);
-    m_retryMs = retryMs;
+    m_retry.setInterval(retryMs);
 }
 
 void GameWatcher::setEnabled(bool on)
@@ -48,7 +47,6 @@ void GameWatcher::setEnabled(bool on)
     m_enabled = on;
     if (on) {
         m_poll.start();
-        m_retryFactor = 1;
         connectToZnim();
     } else {
         m_poll.stop();
@@ -76,7 +74,6 @@ void GameWatcher::connectToZnim()
 
 void GameWatcher::onReadyRead()
 {
-    m_retryFactor = 1; // it is there: after it closes, look for it soon again
     m_buffer += m_socket.readAll();
     for (qsizetype end = m_buffer.indexOf('\n'); end >= 0; end = m_buffer.indexOf('\n')) {
         if (const std::optional<QString> game = gamemode::znimGame(m_buffer.left(end))) {
@@ -97,8 +94,7 @@ void GameWatcher::forgetZnim()
     m_buffer.clear();
     m_game.clear();
     if (m_enabled && !m_server.isEmpty()) {
-        m_retry.start(m_retryMs * m_retryFactor);
-        m_retryFactor = qMin(m_retryFactor * 2, kMaxRetryFactor);
+        m_retry.start();
     }
     update();
 }

@@ -37,7 +37,7 @@ qint64 clipboardChangeCount()
     return qint64([NSPasteboard generalPasteboard].changeCount);
 }
 
-NativeClipboardRead readNativeClipboard(bool readMarkedText, bool readPictures)
+NativeClipboardRead readNativeClipboard(bool readMarkedText, const std::function<bool()>& readPictures)
 {
     NativeClipboardRead result;
     @autoreleasepool {
@@ -90,7 +90,7 @@ NativeClipboardRead readNativeClipboard(bool readMarkedText, bool readPictures)
         if (marked) {
             return result; // marked pictures are never read
         }
-        if (!readPictures) {
+        if (readPictures && !readPictures()) {
             result.pictureSkipped = true; // whatever it is, it has no text and no file paths: nothing to record
             result.status = NativeClipboardRead::Status::NoText;
             return result;

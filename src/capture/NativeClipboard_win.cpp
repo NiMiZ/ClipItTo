@@ -120,15 +120,11 @@ QByteArray dibAsBmp(const void* dib, SIZE_T size)
 }
 
 // Reads the picture of a copy without text: PNG if offered (keeps transparency), else the DIB.
-NativeClipboardRead::Status readPicture(NativeClipboardRead& result, bool readPictures)
+NativeClipboardRead::Status readPicture(NativeClipboardRead& result, const std::function<bool()>& readPictures)
 {
     const UINT png = RegisterClipboardFormatW(L"PNG");
     const UINT format = IsClipboardFormatAvailable(png) ? png : (IsClipboardFormatAvailable(CF_DIB) ? CF_DIB : 0);
     if (format == 0) {
-        return NativeClipboardRead::Status::NoText;
-    }
-    if (!readPictures) {
-        result.pictureSkipped = true; // not rendered by its owner, not copied
         return NativeClipboardRead::Status::NoText;
     }
     const LockedMemory memory(GetClipboardData(format));
@@ -137,6 +133,10 @@ NativeClipboardRead::Status readPicture(NativeClipboardRead& result, bool readPi
     }
     if (memory.size() > kMaxPictureBytes) {
         return NativeClipboardRead::Status::NoText; // far over any limit: not worth copying
+    }
+    if (readPictures && !readPictures()) {
+        result.pictureSkipped = true; // a picture that would have been read: not copied out, not decoded or encoded
+        return NativeClipboardRead::Status::NoText;
     }
     if (format == png) {
         result.image = QByteArray(static_cast<const char*>(memory.data()), qsizetype(memory.size()));
@@ -155,7 +155,7 @@ qint64 clipboardChangeCount()
     return -1; // Windows tells us (the format listener): nothing to poll
 }
 
-NativeClipboardRead readNativeClipboard(bool readMarkedText, bool readPictures)
+NativeClipboardRead readNativeClipboard(bool readMarkedText, const std::function<bool()>& readPictures)
 {
     NativeClipboardRead result;
     const OpenedClipboard clipboard;

@@ -52,8 +52,6 @@ private:
     QString m_game;
     QTimer m_poll;
     QTimer m_retry;
-    int m_retryMs = 0; // the first wait before looking for zNiM again
-    int m_retryFactor = 1; // grows while it is not there
     bool m_enabled = false;
     bool m_reported = false;
 };

@@ -154,7 +154,7 @@ Repository::Repository(Db& db, Clock clock)
     m_remove = std::make_unique<Stmt>(m_db, "DELETE FROM clips WHERE id = ?1");
 
     m_regexText = std::make_unique<Stmt>(m_db, "SELECT COALESCE(c.tag_or_note, ''), COALESCE(c.group_name, ''), "
-                                               "substr(c.content, 1, ?2), c.secret FROM clips c WHERE c.id = ?1");
+                                               "substr(CAST(c.content AS BLOB), 1, ?2), c.secret FROM clips c WHERE c.id = ?1");
     m_setRich = std::make_unique<Stmt>(
         m_db, "INSERT OR REPLACE INTO clip_rich(clip_id, html) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM clips WHERE id = ?1)");
     m_clearRich = std::make_unique<Stmt>(m_db, "DELETE FROM clip_rich WHERE clip_id = ?1");
@@ -278,6 +278,7 @@ Repository::IngestResult Repository::ingest(const QString& text)
     s.step();
     const IngestResult result{s.colInt(0), s.colInt(1) != 0};
     s.run();
+    s.reset(); // also lets go of the text: a kept statement would hold it until the next copy, even after a wipe
     return result;
 }
 
@@ -285,14 +286,20 @@ Repository::IngestResult Repository::ingestCopy(const QString& text, const QStri
 {
     Transaction tx(m_db);
     const IngestResult result = ingest(text);
-    // The newest copy of this text decides: with formatting now, or plain this time.
-    if (!html.isEmpty()) {
-        setRich(result.id, html);
-    } else if (!result.inserted) {
-        clearRich(result.id);
-    }
-    if (result.inserted) {
-        prune(maxUnsaved); // index-backed and cheap, so the limit is kept exact
+    // The copy itself is what counts: if its formatted version or the trimming fails, it is still kept (as before, when
+    // these were three separate writes).
+    try {
+        // The newest copy of this text decides: with formatting now, or plain this time.
+        if (!html.isEmpty()) {
+            setRich(result.id, html);
+        } else if (!result.inserted) {
+            clearRich(result.id);
+        }
+        if (result.inserted) {
+            prune(maxUnsaved); // index-backed and cheap, so the limit is kept exact
+        }
+    } catch (const DbError& e) {
+        qWarning() << "a copy was kept without its formatted version or the history trim:" << e.what();
     }
     tx.commit();
     return result;
@@ -577,6 +584,7 @@ void Repository::setRich(qint64 id, const QString& html)
     m_setRich->reset();
     m_setRich->bindInt(1, id).bindText(2, html);
     m_setRich->run();
+    m_setRich->reset(); // lets go of the HTML: it must not outlive the copy in this statement
 }
 
 void Repository::clearRich(qint64 id)
@@ -986,7 +994,8 @@ std::optional<Repository::RegexText> Repository::regexText(qint64 id, int maxCha
 {
     Stmt& s = *m_regexText;
     s.reset();
-    s.bindInt(1, id).bindInt(2, maxChars);
+    // As bytes (at most 4 for a character): cutting the text itself would stop at a zero character inside a copy.
+    s.bindInt(1, id).bindInt(2, qint64(maxChars) * 4);
     if (!s.step()) {
         return std::nullopt;
     }

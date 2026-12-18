@@ -27,7 +27,7 @@ QtClipboardBackend::QtClipboardBackend(QClipboard* clipboard, bool capturePrimar
 {
     const QString platform = QGuiApplication::platformName();
     if (!m_nativeReader && (platform == QLatin1String("windows") || platform == QLatin1String("cocoa"))) {
-        m_nativeReader = [this] { return readNativeClipboard(readMarkedText(), wantsImages()); };
+        m_nativeReader = [this] { return readNativeClipboard(readMarkedText(), [this] { return wantsImages(); }); };
     }
     if (!m_changeCounter && platform == QLatin1String("cocoa")) {
         m_changeCounter = clipboardChangeCount;
