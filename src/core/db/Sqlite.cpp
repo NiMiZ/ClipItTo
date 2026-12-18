@@ -182,7 +182,11 @@ Stmt::~Stmt()
 
 Stmt& Stmt::bindText(int index, const QString& value)
 {
-    const QByteArray utf8 = value.toUtf8();
+    return bindUtf8(index, value.toUtf8());
+}
+
+Stmt& Stmt::bindUtf8(int index, const QByteArray& utf8)
+{
     const int rc = sqlite3_bind_text64(m_stmt, index, utf8.constData(), sqlite3_uint64(utf8.size()),
                                        SQLITE_TRANSIENT, SQLITE_UTF8);
     if (rc != SQLITE_OK) {

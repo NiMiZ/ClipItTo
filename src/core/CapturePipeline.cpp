@@ -304,19 +304,7 @@ void CapturePipeline::storeSecret(const SealedCopy& copy)
 void CapturePipeline::store(const Text& copy)
 {
     try {
-        const auto result = m_repo.ingest(copy.text);
-        // The newest copy of this text decides: with formatting now, or plain this time.
-        if (copy.html.isEmpty()) {
-            if (!result.inserted) {
-                m_repo.clearRich(result.id);
-            }
-        } else {
-            m_repo.setRich(result.id, copy.html);
-        }
-        if (result.inserted) {
-            // The prune query is index-backed and cheap, so the limit is kept exact.
-            m_repo.prune(m_maxHistory);
-        }
+        const auto result = m_repo.ingestCopy(copy.text, copy.html, m_maxHistory);
         emit stored(result.id, result.inserted);
         if (result.inserted && m_autoGroup && !copy.secretLike) {
             autoFile(result.id, copy.text);

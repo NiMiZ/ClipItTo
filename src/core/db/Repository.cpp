@@ -152,6 +152,24 @@ Repository::Repository(Db& db, Clock clock)
     m_setNote = std::make_unique<Stmt>(m_db, "UPDATE clips SET tag_or_note = ?2 WHERE id = ?1");
     m_remove = std::make_unique<Stmt>(m_db, "DELETE FROM clips WHERE id = ?1");
 
+    m_regexText = std::make_unique<Stmt>(m_db, "SELECT COALESCE(c.tag_or_note, ''), COALESCE(c.group_name, ''), "
+                                               "substr(c.content, 1, ?2), c.secret FROM clips c WHERE c.id = ?1");
+    m_setRich = std::make_unique<Stmt>(
+        m_db, "INSERT OR REPLACE INTO clip_rich(clip_id, html) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM clips WHERE id = ?1)");
+    m_clearRich = std::make_unique<Stmt>(m_db, "DELETE FROM clip_rich WHERE clip_id = ?1");
+    m_pruneImages = std::make_unique<Stmt>(m_db, R"(
+        DELETE FROM clips WHERE id IN (
+            SELECT id FROM clips WHERE is_saved = 0 AND kind = 'image'
+            ORDER BY last_used ASC, id ASC
+            LIMIT max(0, (SELECT count(*) FROM clips WHERE is_saved = 0 AND kind = 'image') - ?1)))");
+    // "secret:<hex>" for the first copy of a password, "secret:<hex>:<random>" for the same password under another note
+    // (passwords_per_note). The range in front says the same as the exact test after it (':' is followed by ';'), in a
+    // form the index on content_hash can answer: without it every copy in the history is looked at.
+    m_findSecrets = std::make_unique<Stmt>(
+        m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.content_hash >= ?1 AND c.content_hash < ?1 || ';' AND c.secret = 1 AND "
+              "(c.content_hash = ?1 OR substr(c.content_hash, 1, length(?1) + 1) = ?1 || ':') "
+              "ORDER BY c.last_used DESC, c.id DESC");
+
     m_prune = std::make_unique<Stmt>(m_db, R"(
         DELETE FROM clips WHERE id IN (
             SELECT id FROM clips WHERE is_saved = 0 AND kind = 'text'
@@ -250,10 +268,34 @@ Repository::IngestResult Repository::ingest(const QString& text)
 {
     Stmt& s = *m_ingest;
     s.reset();
-    s.bindText(1, text).bindText(2, textHash(text)).bindText(3, now());
+    if (m_ignoreCase) {
+        s.bindText(1, text).bindText(2, textHash(text));
+    } else {
+        // The text as UTF-8 once, for the hash and for the row (textHash() and bindText() would each convert it).
+        const QByteArray utf8 = text.toUtf8();
+        s.bindUtf8(1, utf8).bindText(2, QString::fromLatin1(QCryptographicHash::hash(utf8, QCryptographicHash::Sha256).toHex()));
+    }
+    s.bindText(3, now());
     s.step();
     const IngestResult result{s.colInt(0), s.colInt(1) != 0};
     s.run();
+    return result;
+}
+
+Repository::IngestResult Repository::ingestCopy(const QString& text, const QString& html, int maxUnsaved)
+{
+    Transaction tx(m_db);
+    const IngestResult result = ingest(text);
+    // The newest copy of this text decides: with formatting now, or plain this time.
+    if (!html.isEmpty()) {
+        setRich(result.id, html);
+    } else if (!result.inserted) {
+        clearRich(result.id);
+    }
+    if (result.inserted) {
+        prune(maxUnsaved); // index-backed and cheap, so the limit is kept exact
+    }
+    tx.commit();
     return result;
 }
 
@@ -365,13 +407,9 @@ std::vector<Entry> Repository::findSecrets(const QString& match)
     if (match.isEmpty()) {
         return {};
     }
-    // "secret:<hex>" for the first copy of a password, "secret:<hex>:<random>" for the same
-    // password under another note (passwords_per_note).
-    Stmt s(m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.secret = 1 AND "
-                 "(c.content_hash = ?1 OR substr(c.content_hash, 1, length(?1) + 1) = ?1 || ':') "
-                 "ORDER BY c.last_used DESC, c.id DESC");
-    s.bindText(1, match);
-    return collect(s);
+    m_findSecrets->reset();
+    m_findSecrets->bindText(1, match);
+    return collect(*m_findSecrets);
 }
 
 std::optional<Entry> Repository::findSecret(const QString& match)
@@ -539,16 +577,16 @@ void Repository::scrub()
 
 void Repository::setRich(qint64 id, const QString& html)
 {
-    Stmt s(m_db, "INSERT OR REPLACE INTO clip_rich(clip_id, html) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM clips WHERE id = ?1)");
-    s.bindInt(1, id).bindText(2, html);
-    s.run();
+    m_setRich->reset();
+    m_setRich->bindInt(1, id).bindText(2, html);
+    m_setRich->run();
 }
 
 void Repository::clearRich(qint64 id)
 {
-    Stmt s(m_db, "DELETE FROM clip_rich WHERE clip_id = ?1");
-    s.bindInt(1, id);
-    s.run();
+    m_clearRich->reset();
+    m_clearRich->bindInt(1, id);
+    m_clearRich->run();
 }
 
 void Repository::clearAllRich()
@@ -947,6 +985,26 @@ std::vector<Entry> Repository::searchLike(const QStringList& tokens, int limit)
     }
     s.bindInt(int(tokens.size()) + 1, limit);
     return collect(s);
+}
+
+std::optional<Repository::RegexText> Repository::regexText(qint64 id, int maxChars)
+{
+    Stmt& s = *m_regexText;
+    s.reset();
+    s.bindInt(1, id).bindInt(2, maxChars);
+    if (!s.step()) {
+        return std::nullopt;
+    }
+    RegexText text{s.colText(0), s.colText(1), s.colText(2), s.colInt(3) != 0};
+    s.reset(); // the row is not held on to
+    return text;
+}
+
+void Repository::inOneWrite(const std::function<void()>& work)
+{
+    Transaction tx(m_db);
+    work();
+    tx.commit();
 }
 
 std::optional<Entry> Repository::get(qint64 id)
@@ -1661,13 +1719,9 @@ qint64 Repository::forget(const std::vector<std::pair<QDateTime, ForgetKind>>& c
 
 qint64 Repository::pruneImages(int maxUnsaved)
 {
-    Stmt s(m_db, R"(
-        DELETE FROM clips WHERE id IN (
-            SELECT id FROM clips WHERE is_saved = 0 AND kind = 'image'
-            ORDER BY last_used ASC, id ASC
-            LIMIT max(0, (SELECT count(*) FROM clips WHERE is_saved = 0 AND kind = 'image') - ?1)))");
-    s.bindInt(1, qMax(0, maxUnsaved));
-    s.run();
+    m_pruneImages->reset();
+    m_pruneImages->bindInt(1, qMax(0, maxUnsaved));
+    m_pruneImages->run();
     return m_db.changes();
 }
 
@@ -1794,7 +1848,7 @@ std::vector<Repository::SyncCopy> Repository::syncExportList(int maxUnsaved, boo
     return out;
 }
 
-std::optional<Repository::SyncItem> Repository::syncItem(qint64 id)
+std::optional<Repository::SyncItem> Repository::syncItem(qint64 id, bool withPicture)
 {
     auto e = get(id);
     if (!e || e->secret || e->pasteOnce) {
@@ -1808,7 +1862,7 @@ std::optional<Repository::SyncItem> Repository::syncItem(qint64 id)
         item.metaChanged = s.colText(0);
         item.offRecent = s.colInt(1) != 0;
     }
-    if (e->image) {
+    if (e->image && withPicture) {
         item.png = imageData(id);
     }
     return item;

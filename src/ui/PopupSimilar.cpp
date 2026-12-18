@@ -279,17 +279,21 @@ void PopupWindow::keepOnlyThis(qint64 keepId)
     endUndo(); // an earlier Undo is over once something else is deleted
     std::vector<db::Repository::Removed> removed;
     try {
-        for (const qint64 id : doomed) {
-            std::optional<db::Repository::Removed> snap = m_repo.snapshot(id);
-            // Checked again now: the copy may have been pinned, noted or made a password since the question.
-            if (!snap || isProtected(snap->entry) || snap->entry.secret || snap->entry.image) {
-                continue;
+        // One write for the whole list, not three for each copy.
+        m_repo.inOneWrite([&] {
+            for (const qint64 id : doomed) {
+                std::optional<db::Repository::Removed> snap = m_repo.snapshot(id);
+                // Checked again now: the copy may have been pinned, noted or made a password since the question.
+                if (!snap || isProtected(snap->entry) || snap->entry.secret || snap->entry.image) {
+                    continue;
+                }
+                m_repo.remove(id);
+                removed.push_back(std::move(*snap));
             }
-            m_repo.remove(id);
-            removed.push_back(std::move(*snap));
-        }
+        });
     } catch (const db::DbError& err) {
         qCWarning(lcSimilar) << "deleting a copy failed:" << err.what();
+        removed.clear(); // the write was undone as a whole: nothing was deleted, so there is nothing to put back
     }
     qCDebug(lcSimilar) << "deleted" << removed.size() << "similar copies," << kept << "kept";
     if (removed.empty()) {

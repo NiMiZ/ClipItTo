@@ -712,7 +712,7 @@ void Merger::tombstone(const QString& hash, const QString& at)
     if (!id) {
         return;
     }
-    const auto local = m_repo.syncItem(*id);
+    const auto local = m_repo.syncItem(*id, /*withPicture=*/false);
     if (!local) {
         return; // a password or Paste once copy
     }
@@ -757,7 +757,7 @@ void Merger::item(const Item& it)
     const QString remoteChange = changeTime(it.lastUsed, it.metaChanged);
 
     if (const auto id = m_repo.findByHash(hash)) {
-        const auto local = m_repo.syncItem(*id);
+        const auto local = m_repo.syncItem(*id, /*withPicture=*/false);
         if (!local) {
             return;
         }

@@ -100,6 +100,11 @@ RegexScan::RegexScan(db::Repository& repo, const SearchFilter& filter, const QRe
 
 bool RegexScan::matches(const Entry& entry)
 {
+    return matches(entry.note, entry.group, entry.content, entry.secret);
+}
+
+bool RegexScan::matches(const QString& note, const QString& group, const QString& content, bool secret)
+{
     const auto test = [this](const QString& text) {
         if (text.isEmpty()) {
             return false;
@@ -113,11 +118,11 @@ bool RegexScan::matches(const Entry& entry)
         }
         return hit;
     };
-    if (test(entry.note) || test(entry.group)) {
+    if (test(note) || test(group)) {
         return true;
     }
     // A password copy's `content` is only the label "Password": it is not tried either, so the word cannot find them all.
-    return !entry.secret && test(entry.content);
+    return !secret && test(content);
 }
 
 bool RegexScan::step()
@@ -145,12 +150,19 @@ bool RegexScan::step()
         if (slice.elapsed() >= m_options.sliceMs) {
             return false;
         }
-        std::optional<Entry> e = m_repo.get(m_ids[m_next++]);
-        if (!e) {
+        // Only what the pattern is tried on is read (a megabyte of text is not converted to test its start); the whole
+        // copy is read for a hit.
+        const qint64 id = m_ids[m_next++];
+        const auto text = m_repo.regexText(id, RegexQuery::kMaxScanChars);
+        if (!text) {
             continue; // deleted meanwhile
         }
         ++m_tried;
-        if (matches(*e)) {
+        if (matches(text->note, text->group, text->content, text->secret)) {
+            std::optional<Entry> e = m_repo.get(id);
+            if (!e) {
+                continue;
+            }
             m_results.push_back(std::move(*e));
             if (int(m_results.size()) >= m_options.resultLimit) {
                 m_outcome = Outcome::Ok;
