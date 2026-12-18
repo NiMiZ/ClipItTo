@@ -232,6 +232,7 @@ private:
     QString passwordStateText() const; // the "passwords" line of --status, without the match-key note
     void loadConfig();
     QString debugLogPath() const;
+    void askPasswordNote(qint64 id, const QString& source); // the name box on a new password copy, when it is wanted
     void applyDebugLog(); // debug lines and the log file follow --verbose and the debug_log setting
     void reload(bool forceShortcut);
     void openHistory();

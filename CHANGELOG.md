@@ -3,6 +3,15 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.5.1: a lighter log window
+
+**Improvements (3)**
+- The log window (*Settings › General › View the log…*) now reads only the lines added since it last looked. Before, it read
+  the end of the log again every second while it was open, and copying could wait for it.
+- New lines are added under the ones shown. Before, each new line replaced the whole text, so the view jumped back to the left
+  when you had scrolled sideways.
+- Typing in the log window's filter box is quicker on a long log.
+
 ## ClipItTo 1.5.0: see the diagnostic log in the app
 
 **New (2)**

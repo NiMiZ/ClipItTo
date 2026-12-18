@@ -140,7 +140,7 @@ ClipFilter::Verdict ClipFilter::check(const QString& text, const QStringList& mi
         return Verdict::Empty;
     }
     // UTF-8 is at most 3 bytes per UTF-16 unit, so only measure exactly when it could matter.
-    if (text.size() * 3 > m_maxBytes && text.toUtf8().size() > m_maxBytes) {
+    if (tooLarge(text)) {
         return Verdict::TooLarge;
     }
     return Verdict::Accept;

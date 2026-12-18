@@ -1,5 +1,6 @@
 #include "BuildInfo.h"
 #include "Config.h"
+#include "DebugLog.h"
 #include "FakeKeyStore.h"
 #include "PasswordKeeper.h"
 #include "PasswordIgnore.h"
@@ -20,17 +21,21 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QGuiApplication>
 #include <QSpinBox>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QListWidget>
+#include <QLoggingCategory>
 #include <QPlainTextEdit>
 #include <QSet>
 #include <QTabBar>
 #include <QTest>
 #include <QToolButton>
 #include <QTreeWidget>
+
+Q_LOGGING_CATEGORY(lcSettingsTest, "clipitto.test.settings")
 
 using clipitto::Config;
 using clipitto::Theme;
@@ -112,6 +117,46 @@ private slots:
         log->refresh();
         QCOMPARE(log->view()->blockCount(), clipitto::ui::LogWindow::kMaxLines);
         QVERIFY(log->view()->toPlainText().endsWith(QStringLiteral("line %1").arg(count - 1)));
+        QCOMPARE(log->summaryLabel()->text(),
+                 QStringLiteral("The newest %1 of %2 lines.").arg(clipitto::ui::LogWindow::kMaxLines).arg(count + 4));
+
+        // New lines are added under the ones shown: the place the user scrolled to sideways stays, and the filter holds.
+        QVERIFY(append("a line that is much wider than the window: " + QByteArray(400, 'w') + '\n'));
+        log->refresh();
+        QScrollBar* sideways = log->view()->horizontalScrollBar();
+        QVERIFY(sideways->maximum() > 0);
+        sideways->setValue(sideways->maximum());
+        const int place = sideways->value();
+        QVERIFY(append("the line after\n"));
+        log->refresh();
+        QVERIFY(log->view()->toPlainText().endsWith(QStringLiteral("\nthe line after")));
+        QCOMPARE(sideways->value(), place);
+        QCOMPARE(log->view()->blockCount(), clipitto::ui::LogWindow::kMaxLines);
+        log->filterEdit()->setText(QStringLiteral("after"));
+        QCOMPARE(log->view()->toPlainText(), QStringLiteral("the line after"));
+        QVERIFY(append("not shown\nthe day after\n"));
+        log->refresh();
+        QCOMPARE(log->view()->toPlainText(), QStringLiteral("the line after\nthe day after"));
+        QCOMPARE(log->summaryLabel()->text(), QStringLiteral("2 of %1 lines.").arg(count + 8));
+
+        // Another log in the file (turned off and on again, or rotated): read again, not added to the old lines.
+        QFile fresh(path);
+        QVERIFY(fresh.open(QIODevice::WriteOnly | QIODevice::Truncate) && fresh.write("the day after all\n") > 0);
+        fresh.close();
+        log->refresh();
+        QCOMPARE(log->view()->toPlainText(), QStringLiteral("the day after all"));
+        QCOMPARE(log->summaryLabel()->text(), QStringLiteral("1 of 1 lines."));
+        // The log restarted and already longer than what was read: still another log, none of the old lines stay.
+        QVERIFY(clipitto::debuglog::start(path));
+        qCInfo(lcSettingsTest) << "a new run after a restart, with a line longer than all that was in the file";
+        clipitto::debuglog::stop();
+        log->refresh();
+        QVERIFY(log->view()->toPlainText().endsWith(QStringLiteral("a new run after a restart, with a line longer than all that was in the file")));
+        QCOMPARE(log->view()->blockCount(), 1);
+        QVERIFY(QFile::remove(path));
+        log->refresh();
+        QVERIFY(log->view()->toPlainText().isEmpty());
+        QVERIFY(!log->copyButton()->isEnabled());
     }
 
     // "Wipe everything now…" is the panic action on a button: it asks first, and does nothing on No.

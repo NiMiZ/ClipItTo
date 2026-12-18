@@ -545,25 +545,9 @@ Daemon::StartResult Daemon::start(QString* error)
         });
     });
     // "Ask for a name after copying a password": open the popup with a name box on the new copy.
-    connect(m_pipeline.get(), &CapturePipeline::passwordStored, this, [this](qint64 id, const QString& source) {
-        if (!m_config.passwordAskNote) {
-            qCDebug(lcDaemon) << "name box not asked: password_ask_note is off";
-        } else if (!m_popup) {
-            qCDebug(lcDaemon) << "name box not asked: no popup";
-        } else {
-            m_popup->askPasswordNote(id, source);
-        }
-    });
+    connect(m_pipeline.get(), &CapturePipeline::passwordStored, this, &Daemon::askPasswordNote);
     // The same name box after a copy was turned into a password by hand (it has no source app to suggest).
-    connect(m_popup.get(), &ui::PopupWindow::passwordMarked, this, [this](qint64 id) {
-        if (!m_config.passwordAskNote) {
-            qCDebug(lcDaemon) << "name box not asked: password_ask_note is off";
-        } else if (!m_popup) {
-            qCDebug(lcDaemon) << "name box not asked: no popup";
-        } else {
-            m_popup->askPasswordNote(id, QString());
-        }
-    });
+    connect(m_popup.get(), &ui::PopupWindow::passwordMarked, this, [this](qint64 id) { askPasswordNote(id, QString()); });
     connect(m_popup.get(), &ui::PopupWindow::passwordNameEnded, this, [this](const QString& outcome) {
         m_lastNameBox = outcome + QStringLiteral(" at ") + QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
     });
@@ -910,6 +894,17 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
     }
     if (done) {
         done(sent);
+    }
+}
+
+void Daemon::askPasswordNote(qint64 id, const QString& source)
+{
+    if (!m_config.passwordAskNote) {
+        qCDebug(lcDaemon) << "name box not asked: password_ask_note is off";
+    } else if (!m_popup) {
+        qCDebug(lcDaemon) << "name box not asked: no popup";
+    } else {
+        m_popup->askPasswordNote(id, source);
     }
 }
 
