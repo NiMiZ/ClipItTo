@@ -2646,15 +2646,15 @@ void PopupWindow::addKeyboardLayoutEntries(QMenu* menu, const QString& text)
 void PopupWindow::pasteAs(const QModelIndex& index)
 {
     const Entry* e = entryFor(index);
-    if (!e) {
-        return; // a group row: nothing to choose from
-    }
-    if (e->secret) {
-        // A password has no "Paste as" choices (its text is never changed or shown): Shift+Enter opens its own menu, the
-        // one a right-click gives, under the row.
-        showContextMenu(index, m_view->viewport()->mapToGlobal(m_view->visualRect(index).bottomLeft()));
-        if (isVisible()) {
-            m_search->setFocus();
+    if (!e || e->secret) {
+        // No "Paste as" choices here: a password's text is never changed or shown, and a group, the Groups row and
+        // Favorites are not copies. Shift+Enter opens the row's own menu, the one a right-click gives, under the row
+        // (a section title has none, and nothing opens).
+        if (index.isValid()) {
+            showContextMenu(index, m_view->viewport()->mapToGlobal(m_view->visualRect(index).bottomLeft()));
+        }
+        if (e && isVisible()) {
+            m_search->setFocus(); // as after "Paste as"; on a group row the list keeps the focus, as after the Menu key
         }
         return;
     }

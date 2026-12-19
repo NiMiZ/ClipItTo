@@ -6,7 +6,8 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
 ## ClipItTo 1.6.0: AI tools and scripts can use your history, never your passwords
 
 **New (4)**
-- **Shift+Enter on a password** opens its menu (the one a right-click gives), so it can be reached from the keyboard.
+- **Shift+Enter on a password, a group, the Groups row and Favorites** opens that row's menu (the one a right-click gives),
+  so every menu can be reached from the keyboard.
 - **AI tools and scripts.** *Settings > General > Let AI tools and scripts use ClipItTo* (off unless you turn it on) lets an
   AI tool or a script on your computer work with your history through the `clipitto` command: `--list`, `--search`,
   `--get <id>` and `--copy <id>`, with JSON output.

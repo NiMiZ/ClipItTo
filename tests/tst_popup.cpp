@@ -621,6 +621,49 @@ private slots:
         QVERIFY(f.t.repo->get(f.secretId).has_value()); // opening it does nothing to the password
     }
 
+    // Shift+Enter on a group, the Groups row and Favorites opens the menu a right-click gives there.
+    void shiftEnterOnAGroupRowOpensItsMenu()
+    {
+        Fixture f;
+        QVERIFY(f.show());
+        const qint64 filed = f.t.repo->ingest(QStringLiteral("zq filed for the menu")).id;
+        f.t.repo->setGroup(filed, QStringLiteral("MenuGroup"));
+        const qint64 starred = f.t.repo->ingest(QStringLiteral("zq starred for the menu")).id;
+        f.t.repo->setFavorite(starred, true);
+        f.popup->refresh();
+        const auto texts = [](const QMenu* menu) {
+            QStringList out;
+            for (const QAction* a : menu->actions()) {
+                out << a->text();
+            }
+            return out;
+        };
+        const auto opened = [&](const QModelIndex& row) {
+            QStringList shown;
+            QTimer::singleShot(0, f.popup.get(), [&] {
+                if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+                    shown = texts(menu);
+                    menu->close();
+                }
+            });
+            emit f.popup->view()->pasteAsRequested(row); // Shift+Enter in the list
+            QCoreApplication::processEvents();
+            return shown;
+        };
+        const QModelIndex group = f.model()->findGroup(QStringLiteral("MenuGroup"));
+        const QModelIndex root = f.model()->groupsRoot();
+        const QModelIndex favorites = f.model()->findGroup(HistoryModel::favoritesPath());
+        QVERIFY(group.isValid() && root.isValid() && favorites.isValid());
+        const std::unique_ptr<QMenu> groupMenu(f.popup->createGroupMenu(QStringLiteral("MenuGroup"), nullptr));
+        const std::unique_ptr<QMenu> rootMenu(f.popup->createGroupMenu(QString(), nullptr));
+        const std::unique_ptr<QMenu> favoritesMenu(f.popup->createFavoritesMenu(nullptr));
+        QVERIFY(!texts(groupMenu.get()).isEmpty());
+        QCOMPARE(opened(group), texts(groupMenu.get()));
+        QCOMPARE(opened(root), texts(rootMenu.get()));
+        QCOMPARE(opened(favorites), texts(favoritesMenu.get()));
+        QVERIFY(f.t.repo->get(filed).has_value() && f.t.repo->get(starred).has_value()); // opening changes nothing
+    }
+
     // A filed copy is listed twice: Delete on its row in the group deletes it, on its Recent row it only leaves Recent.
     void deleteInTheMenuActsOnTheClickedRow()
     {
