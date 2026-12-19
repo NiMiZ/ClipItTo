@@ -50,6 +50,18 @@ private slots:
         QVERIFY(Config::fromToml("debug_log = true\n").debugLog);
     }
 
+    void aiAccess()
+    {
+        QVERIFY(!Config().aiAccess); // off by default: nothing reads the history from outside until the user says so
+        QVERIFY(!Config::fromToml("").aiAccess);
+        QVERIFY(Config::fromToml("ai_access = true\n").aiAccess);
+        QStringList warnings;
+        QVERIFY(!Config::fromToml("ai_access = \"yes\"\n", &warnings).aiAccess); // wrong type: stays off
+        Config on;
+        on.aiAccess = true;
+        QVERIFY(Config::fromToml(on.toToml()).aiAccess);
+    }
+
     void copySound()
     {
         QVERIFY(!Config().copySound); // off by default: existing users are not surprised

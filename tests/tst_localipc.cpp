@@ -139,6 +139,43 @@ private slots:
         QCOMPARE(reply.error, QStringLiteral("the daemon is not running"));
     }
 
+    // The AI options of the command line: the request and its words reach the daemon, the JSON goes to standard
+    // output, and a refusal is one line with exit code 1.
+    void cliAssistantOptionsReachTheProvider()
+    {
+        LocalControlChannel channel(m_name);
+        QList<QPair<QString, QStringList>> seen;
+        channel.setAssistantProvider([&seen](const QString& command, const QStringList& args) {
+            seen << qMakePair(command, args);
+            return command == QLatin1String("get")
+                       ? QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("off limits")}}
+                       : QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("json"), QStringLiteral("{\"copies\":[]}")}};
+        });
+        QVERIFY(channel.start() == ControlChannel::StartResult::Ok);
+
+        auto [code, output] = runCli({QStringLiteral("--list"), QStringLiteral("--count"), QStringLiteral("5")});
+        QVERIFY2(code == 0, qPrintable(output));
+        QVERIFY(output.contains(QLatin1String("{\"copies\":[]}")));
+        std::tie(code, output) = runCli({QStringLiteral("--search"), QStringLiteral("two words")});
+        QCOMPARE(code, 0);
+        std::tie(code, output) = runCli({QStringLiteral("--ask-password"), QStringLiteral("the mail"), QStringLiteral("--where"),
+                                         QStringLiteral("the sign-in page")});
+        QCOMPARE(code, 0);
+        std::tie(code, output) = runCli({QStringLiteral("--ai-guide")});
+        QCOMPARE(code, 0);
+        std::tie(code, output) = runCli({QStringLiteral("--get"), QStringLiteral("7")});
+        QCOMPARE(code, 1);
+        QVERIFY(output.contains(QLatin1String("off limits")));
+
+        QCOMPARE(seen.size(), 5);
+        QCOMPARE(seen.at(0), qMakePair(QStringLiteral("list"), QStringList{QStringLiteral("5")}));
+        QCOMPARE(seen.at(1), qMakePair(QStringLiteral("search"), (QStringList{QStringLiteral("two words"), QString()})));
+        QCOMPARE(seen.at(2), qMakePair(QStringLiteral("ask-password"),
+                                       (QStringList{QStringLiteral("the mail"), QStringLiteral("the sign-in page")})));
+        QCOMPARE(seen.at(3).first, QStringLiteral("guide"));
+        QCOMPARE(seen.at(4), qMakePair(QStringLiteral("get"), QStringList{QStringLiteral("7")}));
+    }
+
     void cliTalksToTheChannel()
     {
         LocalControlChannel channel(m_name);

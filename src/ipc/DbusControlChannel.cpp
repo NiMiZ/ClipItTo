@@ -184,6 +184,11 @@ QVariantMap DbusControlChannel::Status()
     return status();
 }
 
+QVariantMap DbusControlChannel::Assistant(const QString& command, const QStringList& args)
+{
+    return assistant(command, args);
+}
+
 QVariantMap DbusControlChannel::SelfTest()
 {
     if (!calledFromDBus()) {

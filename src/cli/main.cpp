@@ -67,7 +67,8 @@ Result send(const QString& method, const QVariantList& args)
         return {false, {}, reply.errorMessage()};
     }
     Result result{true, {}, {}};
-    if ((method == QLatin1String("Status") || method == QLatin1String("SelfTest")) && !reply.arguments().isEmpty()) {
+    if ((method == QLatin1String("Status") || method == QLatin1String("SelfTest") || method == QLatin1String("Assistant"))
+        && !reply.arguments().isEmpty()) {
         const QVariantMap map = qdbus_cast<QVariantMap>(reply.arguments().constFirst());
         for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
             result.status.insert(it.key(), unwrap(it.value()));
@@ -134,10 +135,32 @@ int main(int argc, char* argv[])
                                    QStringLiteral("Wipe the history, lock the passwords and empty the clipboard, now, without asking."));
     const QCommandLineOption ingest(QStringLiteral("ingest"), QStringLiteral("Add <text> to the history."),
                                     QStringLiteral("text"));
-    const QList<QCommandLineOption> actions = {toggle, show,    hide,     status,   reload, quit,
+    // For AI tools and scripts (see --ai-guide). All but the guide need Settings > General > Let AI tools and scripts
+    // use ClipItTo; password copies are never part of an answer.
+    const QCommandLineOption list(QStringLiteral("list"), QStringLiteral("Print the latest copies as JSON (see --count)."));
+    const QCommandLineOption search(QStringLiteral("search"), QStringLiteral("Print the copies that match <words> as JSON."),
+                                    QStringLiteral("words"));
+    const QCommandLineOption get(QStringLiteral("get"), QStringLiteral("Print the whole copy with this <id> as JSON."),
+                                 QStringLiteral("id"));
+    const QCommandLineOption copy(QStringLiteral("copy"), QStringLiteral("Put the copy with this <id> on the clipboard."),
+                                  QStringLiteral("id"));
+    const QCommandLineOption askPassword(
+        QStringLiteral("ask-password"),
+        QStringLiteral("Ask the user to paste the password called <name> themself (see --where). Nothing is read or pasted."),
+        QStringLiteral("name"));
+    const QCommandLineOption aiGuide(QStringLiteral("ai-guide"),
+                                     QStringLiteral("Print the guide for AI tools: these commands and their rules (Markdown)."));
+    const QCommandLineOption count(QStringLiteral("count"), QStringLiteral("With --list or --search: how many copies (1-100, default 20)."),
+                                   QStringLiteral("n"));
+    const QCommandLineOption where(QStringLiteral("where"),
+                                   QStringLiteral("With --ask-password: the program, page and field the password is for."),
+                                   QStringLiteral("place"));
+    const QList<QCommandLineOption> assistantActions = {list, search, get, copy, askPassword, aiGuide};
+    const QList<QCommandLineOption> actions = QList<QCommandLineOption>{toggle, show,    hide,     status,   reload, quit,
                                                lock,   panic,   ingest,   syncNow,  selfTest, phone, translateSelection,
-                                               translateText};
+                                               translateText} + assistantActions;
     parser.addOptions(actions);
+    parser.addOptions({count, where});
     parser.process(app);
 
     const auto chosen = std::count_if(actions.begin(), actions.end(),
@@ -179,6 +202,30 @@ int main(int argc, char* argv[])
         method = QStringLiteral("SyncNow");
     } else if (parser.isSet(panic)) {
         method = QStringLiteral("Panic");
+    } else if (std::any_of(assistantActions.begin(), assistantActions.end(),
+                           [&](const QCommandLineOption& o) { return parser.isSet(o); })) {
+        method = QStringLiteral("Assistant");
+        QStringList words;
+        QString command;
+        if (parser.isSet(list)) {
+            command = QStringLiteral("list");
+            words << parser.value(count);
+        } else if (parser.isSet(search)) {
+            command = QStringLiteral("search");
+            words << parser.value(search) << parser.value(count);
+        } else if (parser.isSet(get)) {
+            command = QStringLiteral("get");
+            words << parser.value(get);
+        } else if (parser.isSet(copy)) {
+            command = QStringLiteral("copy");
+            words << parser.value(copy);
+        } else if (parser.isSet(askPassword)) {
+            command = QStringLiteral("ask-password");
+            words << parser.value(askPassword) << parser.value(where);
+        } else {
+            command = QStringLiteral("guide");
+        }
+        args << command << words;
     } else {
         method = QStringLiteral("Ingest");
         args << parser.value(ingest) << QStringList{QStringLiteral("text/plain")};
@@ -190,6 +237,14 @@ int main(int argc, char* argv[])
         return 1;
     }
     QTextStream out(stdout);
+    if (method == QLatin1String("Assistant")) {
+        if (!result.status.value(QStringLiteral("ok")).toBool()) {
+            err << "clipitto: " << result.status.value(QStringLiteral("error")).toString() << '\n';
+            return 1;
+        }
+        out << result.status.value(QStringLiteral("json")).toString();
+        return 0;
+    }
     if (parser.isSet(panic)) {
         out << "done\n"; // the daemon replies only after the wipe, the lock and the clipboard clear are over
     }

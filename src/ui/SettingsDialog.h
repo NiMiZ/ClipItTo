@@ -142,6 +142,10 @@ public:
     QPushButton* logButton() const { return m_logButton; }
     LogWindow* logWindow() const { return m_logWindow; }
     void openLog(); // what the button does
+    QCheckBox* aiAccessBox() const { return m_aiAccess; }
+    QPushButton* aiGuideButton() const { return m_aiGuideButton; }
+    void saveAiGuide(); // what the button does: asks where, writes the guide (AiAccess.h)
+    void setGuidePrompt(std::function<QString(QWidget*)> prompt) { m_guidePrompt = std::move(prompt); } // tests: the path
     // Receive from phone (General page, roadmap 28): the button asks the daemon to open its window, owned by this dialog.
     void setPhone(PhoneSupport support);
     QPushButton* phoneButton() const { return m_phoneButton; }
@@ -468,6 +472,9 @@ private:
     QPushButton* m_updateButton = nullptr;
     QCheckBox* m_updateAuto = nullptr;
     QCheckBox* m_copySound = nullptr;
+    QCheckBox* m_aiAccess = nullptr;
+    QPushButton* m_aiGuideButton = nullptr;
+    std::function<QString(QWidget*)> m_guidePrompt;
     UpdateSupport m_updates;
     UrlOpener m_openUrl;
     TextCopier m_copyText;

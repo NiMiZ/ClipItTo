@@ -45,6 +45,16 @@ public:
         }
     }
 
+    // An AI tool's or a script's request (clipitto --list, --search, --get, --copy, --ask-password, --ai-guide; see
+    // AiAccess.h). The answer holds "ok" and "json" or "error".
+    using AssistantProvider = std::function<QVariantMap(const QString& command, const QStringList& args)>;
+    void setAssistantProvider(AssistantProvider provider) { m_assistant = std::move(provider); }
+    QVariantMap assistant(const QString& command, const QStringList& args) const
+    {
+        return m_assistant ? m_assistant(command, args)
+                           : QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("not available")}};
+    }
+
 signals:
     void toggleRequested(const QString& activationToken);
     void showRequested(const QString& activationToken);
@@ -75,6 +85,7 @@ private:
     std::function<QVariantMap()> m_statusProvider;
     std::function<bool()> m_passwordsWanted;
     std::function<void(SelfTestReply)> m_selfTest;
+    AssistantProvider m_assistant;
 };
 
 } // namespace clipitto

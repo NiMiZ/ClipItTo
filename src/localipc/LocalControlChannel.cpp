@@ -131,6 +131,12 @@ Reply LocalControlChannel::dispatch(const Request& request)
     } else if (m == QLatin1String("Quit")) {
         // Reply first; quitting tears down this socket.
         QTimer::singleShot(0, this, &ControlChannel::quitRequested);
+    } else if (m == QLatin1String("Assistant")) {
+        QStringList args;
+        for (const QJsonValue& v : request.args.at(1).toArray()) {
+            args << v.toString();
+        }
+        return {true, QJsonObject::fromVariantMap(assistant(firstArg, args)), {}};
     } else if (m == QLatin1String("Status")) {
         return {true, QJsonObject::fromVariantMap(status()), {}};
     } else {

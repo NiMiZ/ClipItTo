@@ -2647,7 +2647,16 @@ void PopupWindow::pasteAs(const QModelIndex& index)
 {
     const Entry* e = entryFor(index);
     if (!e || e->secret) {
-        return; // a group row or a password: nothing to choose from
+        // No "Paste as" choices here: a password's text is never changed or shown, and a group, the Groups row and
+        // Favorites are not copies. Shift+Enter opens the row's own menu, the one a right-click gives, under the row
+        // (a section title has none, and nothing opens).
+        if (index.isValid()) {
+            showContextMenu(index, m_view->viewport()->mapToGlobal(m_view->visualRect(index).bottomLeft()));
+        }
+        if (e && isVisible()) {
+            m_search->setFocus(); // as after "Paste as"; on a group row the list keeps the focus, as after the Menu key
+        }
+        return;
     }
     QMenu* menu = createPasteAsMenu(*e, this);
     menu->setAttribute(Qt::WA_DeleteOnClose);

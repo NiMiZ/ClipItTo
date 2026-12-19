@@ -41,6 +41,7 @@ public slots: // D-Bus methods
     // The reply is sent when the checks are done (a delayed reply); the return value is not used.
     QVariantMap SelfTest();
     bool WantsPasswords();
+    QVariantMap Assistant(const QString& command, const QStringList& args);
 
 signals:
     // Relayed to D-Bus by the adaptor.

@@ -389,6 +389,17 @@ private slots:
         QCOMPARE(pageOf(d.updateButton()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.selfTestButton()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.logButton()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.aiAccessBox()), QStringLiteral("General"));
+        QCOMPARE(pageOf(d.aiGuideButton()), QStringLiteral("General"));
+        QVERIFY(!d.aiAccessBox()->isChecked()); // off unless the user turns it on
+        QVERIFY(d.aiAccessBox()->toolTip().contains(QStringLiteral("Passwords stay off limits")));
+        QTemporaryDir guideDir;
+        const QString guidePath = guideDir.filePath(QStringLiteral("CLIPITTO.md"));
+        d.setGuidePrompt([&guidePath](QWidget*) { return guidePath; });
+        d.aiGuideButton()->click();
+        QFile guide(guidePath);
+        QVERIFY(guide.open(QIODevice::ReadOnly));
+        QVERIFY(guide.readAll().contains("Passwords are off limits"));
         QCOMPARE(pageOf(d.phoneButton()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.debugLogBox()), QStringLiteral("General"));
         QCOMPARE(pageOf(d.keptBox()), QStringLiteral("History & storage"));

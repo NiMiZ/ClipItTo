@@ -421,6 +421,7 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.languages("ocr_languages", config.ocrLanguages);
     r.boolean("index_pictures", config.indexPictures);
     r.boolean("copy_sound", config.copySound);
+    r.boolean("ai_access", config.aiAccess);
     r.boolean("auto_group", config.autoGroup);
     r.boolean("keep_formatting", config.keepFormatting);
     r.boolean("debug_log", config.debugLog);
@@ -576,6 +577,8 @@ std::vector<Line> lines(const Config& c)
         {"index_pictures", tomlBool(c.indexPictures), "read the text in copied pictures so a search finds them by it"},
         {"debug_log", tomlBool(c.debugLog), "write a diagnostic log file for troubleshooting (what ClipItTo does, never what you copied); off deletes it"},
         {"update_check_auto", tomlBool(c.updateCheckAuto), "true = at start-up, at most once a day, ask cohenzco.com whether a newer version exists (sends only the version and platform); false = only when you click Check for updates"},
+        {"ai_access", tomlBool(c.aiAccess),
+         "true = AI tools and scripts may list, search, read and copy the history with the clipitto command (never passwords)"},
         {"copy_sound", tomlBool(c.copySound), "true = play a short system sound whenever a copy is received; false = silent"},
         {"auto_group", tomlBool(c.autoGroup), "file new copies in the group they match best, learned from the copies you put in groups (never creates a group)"},
         {"keep_formatting", tomlBool(c.keepFormatting), "also keep the formatted (HTML) version of a copy, for Paste with formatting"},

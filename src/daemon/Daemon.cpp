@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "AiAccess.h"
 #include "CapturePipeline.h"
 #include "ClipFilter.h"
 #include "NativeClipboard.h"
@@ -32,6 +33,7 @@
 #include "db/Repository.h"
 #include "db/Sqlite.h"
 
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
@@ -153,6 +155,12 @@ Daemon::Daemon(DaemonOptions options, std::unique_ptr<ControlChannel> control,
     m_control->setParent(this);
     m_phonePool.setMaxThreadCount(1);
     m_control->setStatusProvider([this] { return status(); });
+    m_control->setAssistantProvider([this](const QString& command, const QStringList& args) {
+        // No history while its file is being converted (encryption turned on or off): answered as "try again".
+        return ai::handle(m_converting ? nullptr : m_repo.get(), m_config.aiAccess, command, args,
+                          {[this](const Entry& entry) { return copyForAssistant(entry); },
+                           [this](const QString& name, const QString& where) { return showPasswordRequest(name, where); }});
+    });
     m_control->setSelfTestProvider([this](ControlChannel::SelfTestReply reply) {
         selftest::Runner* runner = createSelfTest();
         connect(runner, &selftest::Runner::finished, this,
@@ -907,6 +915,53 @@ bool Daemon::notify(const QString& title, const QString& body)
     return m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
 }
 
+// clipitto --copy: a copy an AI tool or a script asked for goes on the clipboard as it is. Never a password or a Paste
+// once copy (AiAccess refuses those before this is reached; checked again here, since this is what writes).
+bool Daemon::copyForAssistant(const Entry& entry)
+{
+    if (entry.secret || entry.pasteOnce || !m_writer || !m_repo) {
+        return false;
+    }
+    if (entry.image) {
+        QByteArray png;
+        try {
+            png = m_repo->imageData(entry.id);
+        } catch (const db::DbError& e) {
+            qCWarning(lcDaemon) << "failed to read the picture:" << e.what();
+        }
+        if (png.isEmpty()) {
+            return false;
+        }
+        m_writer->setImage(png, entry.contentHash.mid(int(qstrlen("image:"))));
+    } else if (entry.snippet) {
+        m_writer->setFilledSnippet(entry.content); // the snippet's own text, placeholders unfilled: not a new copy
+    } else {
+        m_writer->setText(entry.content);
+    }
+    return true;
+}
+
+// clipitto --ask-password: an AI tool asks the user for a password. Only words on the screen: nothing is unlocked,
+// found or put on the clipboard, and the popup is not opened (its paste would go to the window in front, which may
+// be the tool's own). The user goes to the right field and pastes it themself. `name` and `where` are the tool's
+// words, cleaned and cut by AiAccess; they are shown, never logged.
+bool Daemon::showPasswordRequest(const QString& name, const QString& where)
+{
+    // One in ten seconds: a program must not be able to nag the user into pasting.
+    if (m_lastPasswordRequest.isValid() && m_lastPasswordRequest.elapsed() < kPasswordRequestGapMs) {
+        return false;
+    }
+    m_lastPasswordRequest.start();
+    // ClipItTo's own words first, the tool's words last and in quotation marks: a cut-off notification loses the
+    // tool's text, not the caution, and the tool cannot write a sentence that reads as ours.
+    const QString body = where.isEmpty()
+        ? tr("An AI tool asks for a password. Paste it yourself, only where it belongs. Its words: \"%1\"").arg(name)
+        : tr("An AI tool asks for a password. Paste it yourself, only if the place is right. Its words: \"%1\", in "
+             "\"%2\"").arg(name, where);
+    qCInfo(lcDaemon) << "an AI tool asked for a password"; // never which, never where
+    return notify(tr("ClipItTo: a password is asked for"), body); // not shown: the tool is told to ask the user itself
+}
+
 void Daemon::askPasswordNote(qint64 id, const QString& source)
 {
     if (!m_config.passwordAskNote) {
@@ -957,6 +1012,14 @@ void Daemon::reloadConfig()
         // The open window holds the values from before the edit: applying the file now and then pressing OK there would
         // save those over it. Done when Settings closes (see openSettings).
         m_reloadAfterSettings = true;
+        // Turning AI access off does not wait: it stops now, and the open window is told, so that OK does not turn it
+        // back on.
+        if (m_config.aiAccess && !Config::load(m_options.configPath).aiAccess) {
+            m_config.aiAccess = false;
+            if (auto* settings = qobject_cast<ui::SettingsDialog*>(m_settingsDialog.data())) {
+                settings->aiAccessBox()->setChecked(false);
+            }
+        }
         return;
     }
     reload(false);
@@ -1309,7 +1372,9 @@ bool Daemon::applySettings(const Config& config, QString* error)
     if (!config.save(m_options.configPath, error)) {
         return false;
     }
+    m_applyingSettings = true;
     reload(/*forceShortcut=*/true);
+    m_applyingSettings = false;
     return true;
 }
 
@@ -1849,6 +1914,13 @@ void Daemon::reload(bool forceShortcut)
     const Config previous = m_config;
     loadConfig();
     qCInfo(lcDaemon) << "configuration reloaded";
+    if (!previous.aiAccess && m_config.aiAccess && !m_applyingSettings) {
+        // Not from the Settings window: the file was edited, by the user or by a program. Said out loud, so that a
+        // program cannot turn this on for itself unseen.
+        qCWarning(lcDaemon) << "ai_access was turned on in the configuration file";
+        notify(QStringLiteral("ClipItTo"), tr("AI access was turned on in the configuration file. If that was not you, turn it "
+                                              "off in Settings > General."));
+    }
     if (!m_pipeline) {
         return;
     }
