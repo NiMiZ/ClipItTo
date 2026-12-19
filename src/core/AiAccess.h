@@ -47,6 +47,12 @@ struct Hooks {
 QVariantMap handle(db::Repository* repo, bool enabled, const QString& command, const QStringList& args, const Hooks& hooks);
 
 // The guide for an AI tool, as Markdown: the commands and the rules above.
+// Password copies and Paste once copies are not there for a tool at all. Neither is an ordinary copy that looks like a
+// key, a token, a card number or a generated password: without a master password (or with detection off) those are
+// kept as plain copies, and "passwords are off limits" must hold for them too. The same copies are never put on the
+// clipboard unasked (restore_clipboard).
+bool offLimits(const Entry& e);
+
 QString guide();
 
 // A request's free text as it is shown to the user: one line, no control characters, at most `maxChars`.

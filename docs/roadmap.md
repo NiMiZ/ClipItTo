@@ -107,5 +107,8 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 - Fingerprint unlock on Linux, sharp picture preview on high-DPI screens, picture paste decoded in the background (1.1.0).
 - Ignore while gaming, Windows (1.2.0).
 - A sound when something is copied, off by default (1.5.2).
+- **1.7.0:** what fits the copy in the *Paste as* menu (open a link, write to an address, open a folder, a colour the
+  other way, the result of a sum), *Edit, then paste*, the big preview on Space, *Compare* two copies, *Type it out*
+  (Windows), close matches when a search finds nothing as typed, and the latest copy back on the clipboard after a restart.
 - **AI tools and scripts** (1.6.0): a setting, the command line options and a guide file; passwords stay off limits, a tool
   can only ask the user for one.

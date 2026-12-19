@@ -408,6 +408,14 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_copySound->setChecked(config.copySound);
     m_copySound->setToolTip(QStringLiteral("<p>%1</p>").arg(tr("A short knock sound each time ClipItTo receives a copy. Off by default.")));
     appearanceForm->addRow(QString(), m_copySound);
+    m_restoreClipboard = new QCheckBox(tr("After a restart, put the latest copy back on the clipboard"), this);
+    m_restoreClipboard->setObjectName(QStringLiteral("restoreClipboardBox"));
+    m_restoreClipboard->setChecked(config.restoreClipboard);
+    m_restoreClipboard->setToolTip(QStringLiteral("<p>%1</p>").arg(
+        tr("When ClipItTo starts and the clipboard is empty, as it is after the computer restarted, the latest copy "
+           "goes back on it, so Ctrl+V pastes it at once. What is on the clipboard is never replaced. Never a password, a "
+           "Paste once copy or a snippet. Windows only for now.")));
+    appearanceForm->addRow(QString(), m_restoreClipboard);
 
     m_copies->setRange(1, 500);
     m_copies->setValue(config.recentCount);
@@ -455,6 +463,16 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                             "shows it. Turning this off deletes the text that was read; the pictures "
                                             "stay. It is stored in the history file, so it is encrypted with it.")));
     picturesForm->addRow(QString(), m_indexPictures);
+    m_closeNewestOnly = new QCheckBox(tr("Faster close matches: look only at the newest copies"), this);
+    m_closeNewestOnly->setObjectName(QStringLiteral("closeMatchesNewestOnlyBox"));
+    m_closeNewestOnly->setChecked(config.closeMatchesNewestOnly);
+    m_closeNewestOnly->setToolTip(QStringLiteral("<p>%1</p>").arg(
+        tr("For a large or long history (tens of thousands of copies). When a search finds nothing as typed, ClipItTo "
+           "lists copies that match with a typing mistake. In a very large history that can take a moment while you "
+           "type. It looks at the 20,000 newest copies; with this on, only at the 5,000 newest. Older ones are found only "
+           "when typed exactly. "
+           "With a few thousand copies you do not need it.")));
+    picturesForm->addRow(QString(), m_closeNewestOnly);
     m_keepFormatting->setChecked(config.keepFormatting);
     m_keepFormatting->setToolTip(QStringLiteral("<p>%1</p>")
                                      .arg(tr("When a copy has formatting (bold, links, lists, tables…), also keep its "
@@ -2166,12 +2184,14 @@ Config SettingsDialog::config() const
     c.maxImages = m_images->value();
     c.ocrLanguages = m_ocrLanguages->text().trimmed();
     c.indexPictures = m_indexPictures->isChecked();
+    c.closeMatchesNewestOnly = m_closeNewestOnly->isChecked();
     c.keepFormatting = m_keepFormatting->isChecked();
     c.ignoreWhileGaming = m_ignoreWhileGaming->isChecked();
     c.autoGroup = m_autoGroup->isChecked();
     c.debugLog = m_debugLog->isChecked();
     c.updateCheckAuto = m_updateAuto->isChecked();
     c.copySound = m_copySound->isChecked();
+    c.restoreClipboard = m_restoreClipboard->isChecked();
     c.aiAccess = m_aiAccess->isChecked();
     {
         QStringList ids;

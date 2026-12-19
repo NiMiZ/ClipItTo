@@ -19,6 +19,7 @@ QString t(const char* text)
 QList<Item> textItems()
 {
     QList<Item> items;
+    items.append({QString::fromLatin1(kSmart), t("What fits the copy (open a &link, a folder, a sum…)")});
     for (const texttransform::Info& info : texttransform::all()) {
         items.append({info.id, info.label});
     }
@@ -26,6 +27,8 @@ QList<Item> textItems()
     items.append({QString::fromLatin1(kTranslate), t("Tran&slate")});
     items.append({QString::fromLatin1(kRich), t("With &formatting")});
     items.append({QString::fromLatin1(kNumber), t("&Number")});
+    items.append({QString::fromLatin1(kEdit), t("&Edit, then paste…")});
+    items.append({QString::fromLatin1(kTypeOut), t("T&ype it out")});
     items.append({QString::fromLatin1(kPasteOnce), t("Paste on&ce")});
     return items;
 }

@@ -3,6 +3,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 
+#include <vector>
+
 // Platform headers define macros (None, Bool, KeyPress, ...) that clash with Qt: include last.
 #if defined(Q_OS_WIN)
 #include <windows.h>
@@ -102,6 +104,65 @@ bool pasteWithSyntheticKeys(PasteKeys keys)
     return SendInput(n, inputs, sizeof(INPUT)) == n;
 }
 
+bool canTypeText()
+{
+    return true;
+}
+
+TypeResult typeWithSyntheticKeys(QStringView piece, bool first)
+{
+    static HWND typeTarget = nullptr;
+    if (first) {
+        typeTarget = nullptr;
+        // Only into the window the user came from. If it is gone (or none was seen), Windows has put some other window
+        // in front, and a text with Enter in it must not go there.
+        if (!g_pasteTarget || !IsWindow(g_pasteTarget)) {
+            return TypeResult::TargetLost;
+        }
+        if (GetForegroundWindow() != g_pasteTarget) {
+            SetForegroundWindow(g_pasteTarget); // allowed: our process had the foreground until the popup hid
+        }
+        if (GetForegroundWindow() != g_pasteTarget) {
+            return TypeResult::TargetLost; // it did not come back to the front
+        }
+        typeTarget = g_pasteTarget;
+    }
+    if (!typeTarget || GetForegroundWindow() != typeTarget) {
+        return TypeResult::TargetLost;
+    }
+    std::vector<INPUT> inputs;
+    inputs.reserve(size_t(piece.size()) * 2);
+    const auto press = [&inputs](WORD vk, WORD unicode) {
+        for (const DWORD up : {DWORD(0), DWORD(KEYEVENTF_KEYUP)}) {
+            INPUT in = {};
+            in.type = INPUT_KEYBOARD;
+            in.ki.wVk = vk;
+            in.ki.wScan = unicode;
+            in.ki.dwFlags = up | (vk == 0 ? KEYEVENTF_UNICODE : 0);
+            inputs.push_back(in);
+        }
+    };
+    for (const QChar c : piece) {
+        if (c == QLatin1Char('\r')) {
+            continue; // \r\n is one Enter
+        }
+        if (c == QLatin1Char('\n')) {
+            press(VK_RETURN, 0);
+        } else if (c == QLatin1Char('\t')) {
+            press(VK_TAB, 0);
+        } else {
+            press(0, c.unicode()); // a character outside the BMP goes out as its two halves, which Windows joins
+        }
+    }
+    if (inputs.empty()) {
+        return TypeResult::Sent;
+    }
+    const UINT count = UINT(inputs.size());
+    const UINT sent = SendInput(count, inputs.data(), sizeof(INPUT));
+    SecureZeroMemory(inputs.data(), inputs.size() * sizeof(INPUT)); // the text is not left in freed memory
+    return sent == count ? TypeResult::Sent : TypeResult::TargetLost;
+}
+
 bool copyWithSyntheticKeys()
 {
     INPUT inputs[4] = {};
@@ -127,6 +188,12 @@ bool modifierKeysHeld()
 qint64 clipboardChangeCount()
 {
     return qint64(GetClipboardSequenceNumber());
+}
+
+std::optional<bool> clipboardKnownEmpty()
+{
+    // Needs no OpenClipboard, so another program holding the clipboard open can't make a full one look empty.
+    return CountClipboardFormats() == 0;
 }
 
 bool foregroundIsTerminal()
@@ -155,6 +222,16 @@ PasteTarget rememberedPasteTarget()
 bool pasteWithSyntheticKeys(PasteKeys)
 {
     return macPasteCommandV(); // always ⌘V: Ctrl+V / Shift+Insert are not Mac paste keys
+}
+
+bool canTypeText()
+{
+    return false;
+}
+
+TypeResult typeWithSyntheticKeys(QStringView, bool)
+{
+    return TypeResult::Unsupported;
 }
 
 bool copyWithSyntheticKeys()
@@ -290,6 +367,16 @@ bool pasteWithSyntheticKeys(PasteKeys keys)
     return true;
 }
 
+bool canTypeText()
+{
+    return false; // XTest presses keys of the current layout only: a text in another script would come out wrong
+}
+
+TypeResult typeWithSyntheticKeys(QStringView, bool)
+{
+    return TypeResult::Unsupported;
+}
+
 // Linux reads the selection itself (the PRIMARY selection): no keys are pressed for it.
 bool copyWithSyntheticKeys()
 {
@@ -338,6 +425,16 @@ bool pasteWithSyntheticKeys(PasteKeys)
     return false;
 }
 
+bool canTypeText()
+{
+    return false;
+}
+
+TypeResult typeWithSyntheticKeys(QStringView, bool)
+{
+    return TypeResult::Unsupported;
+}
+
 bool copyWithSyntheticKeys()
 {
     return false;
@@ -358,6 +455,14 @@ bool foregroundIsTerminal()
     return false;
 }
 
+#endif
+
+#if !defined(Q_OS_WIN)
+// One answer for every other platform: an empty clipboard can't be told there from one that is busy or may not be read.
+std::optional<bool> clipboardKnownEmpty()
+{
+    return std::nullopt;
+}
 #endif
 
 } // namespace clipitto

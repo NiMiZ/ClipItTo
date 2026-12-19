@@ -103,6 +103,12 @@ passwords_per_note = true  # the same password under a different note is kept as
 password_ask_note = true    # after copying a new password, open ClipItTo with a name box on it
                             # (the app it came from is suggested)
 copy_sound = false          # true = play a short knock sound whenever a copy is received (Settings > General)
+close_matches_newest_only = false  # true = close matches (shown when a search finds nothing as typed) look only at the
+                            # 5,000 newest copies instead of the 20,000 newest. For a history of tens of thousands of copies, where they can
+                            # take a moment; older copies are then found only when typed exactly
+restore_clipboard = false   # true = when ClipItTo starts and the clipboard is empty (after the computer restarted), the
+                            # latest copy is put back on it, so Ctrl+V works at once. Never a password or a Paste once
+                            # copy; Windows only for now (Settings > General)
 ai_access = false           # true = AI tools and scripts may list, search, read and copy the history with the clipitto
                             # command (clipitto --ai-guide prints the rules). Passwords and Paste once copies stay off
                             # limits: a tool can only ask you for one (Settings > General)

@@ -30,15 +30,6 @@ QVariantMap answered(const QJsonObject& object)
     return answered(QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Indented)));
 }
 
-// Password copies and Paste once copies are not there for a tool at all. Neither is an ordinary copy that looks like a
-// key, a token, a card number or a generated password: without a master password (or with detection off) those are
-// kept as plain copies, and "passwords are off limits" must hold for them too.
-bool offLimits(const Entry& e)
-{
-    return e.secret || e.pasteOnce
-           || (!e.image && (secretscan::looksSecret(e.content) || secretscan::looksLikeGeneratedPassword(e.content)));
-}
-
 // One answer for "no such copy" and "not for you": a tool must not learn which ids are passwords, or how many exist.
 QString noSuchCopy()
 {
@@ -196,6 +187,12 @@ QVariantMap handle(db::Repository* repo, bool enabled, const QString& command, c
         return failed(QStringLiteral("the history could not be read"));
     }
     return failed(QStringLiteral("unknown request"));
+}
+
+bool offLimits(const Entry& e)
+{
+    return e.secret || e.pasteOnce
+           || (!e.image && (secretscan::looksSecret(e.content) || secretscan::looksLikeGeneratedPassword(e.content)));
 }
 
 QString guide()
