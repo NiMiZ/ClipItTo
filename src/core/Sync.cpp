@@ -1,5 +1,6 @@
 #include "Sync.h"
 
+#include "ClipFilter.h"
 #include "GroupPath.h"
 #include "SecretScan.h"
 #include "db/Repository.h"
@@ -677,6 +678,9 @@ Merger::~Merger() = default;
 
 bool Merger::step(int budget)
 {
+    if (m_tombs.empty() && m_items.empty()) {
+        return true; // no file of another device changed (the usual poll): nothing to apply, and no write for it
+    }
     int done = 0;
     m_unsaved[0].loaded = m_unsaved[1].loaded = false;
     m_repo.syncBatch([&] {
@@ -709,7 +713,7 @@ void Merger::tombstone(const QString& hash, const QString& at)
     if (!id) {
         return;
     }
-    const auto local = m_repo.syncItem(*id);
+    const auto local = m_repo.syncItem(*id, /*withPicture=*/false);
     if (!local) {
         return; // a password or Paste once copy
     }
@@ -739,7 +743,7 @@ void Merger::item(const Item& it)
         }
         hash = QStringLiteral("image:") + it.pixelHash;
     } else {
-        if (it.content.isEmpty() || it.content.toUtf8().size() > m_options.maxItemBytes) {
+        if (it.content.isEmpty() || ClipFilter::exceeds(it.content, m_options.maxItemBytes)) {
             ++m_stats.skipped;
             return;
         }
@@ -754,7 +758,7 @@ void Merger::item(const Item& it)
     const QString remoteChange = changeTime(it.lastUsed, it.metaChanged);
 
     if (const auto id = m_repo.findByHash(hash)) {
-        const auto local = m_repo.syncItem(*id);
+        const auto local = m_repo.syncItem(*id, /*withPicture=*/false);
         if (!local) {
             return;
         }

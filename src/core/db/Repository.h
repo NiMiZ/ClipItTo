@@ -60,6 +60,9 @@ public:
     Repository& operator=(const Repository&) = delete;
 
     IngestResult ingest(const QString& text);
+    // What capture does for a text copy, as one write: the copy, its formatted version (`html`; empty: none, and one
+    // kept from an earlier copy of the same text goes), and the history limit when the copy is new.
+    IngestResult ingestCopy(const QString& text, const QString& html, int maxUnsaved);
     // The same picture (same pixels) again only bumps its last_used, like text.
     IngestResult ingestImage(const ImageClip& image);
     // A password copy, already sealed by PasswordVault. `match` ("secret:<hex>") finds the same
@@ -69,6 +72,7 @@ public:
                               const QString& group);
     QByteArray sealedSecret(qint64 id); // empty for other copies
     std::vector<std::pair<qint64, QByteArray>> allSealedSecrets(); // newest first
+    std::vector<qint64> secretIds(int limit); // the newest password copies, without reading what they hold
     // Every password copy with its note (empty when it has none), newest first: the password search also looks at notes.
     std::vector<std::pair<qint64, QString>> secretNotes();
     std::optional<Entry> findSecret(const QString& match);
@@ -146,6 +150,15 @@ public:
     // first (one sort, no row data); the caller reads them one by one with get(). Every kind comes back, passwords too:
     // the caller must not look into a password copy's text (its `content` is only a label).
     std::vector<qint64> regexCandidateIds(const SearchFilter& filter);
+    // What a regular expression is tried on, without reading the whole copy: its note, its group and the first
+    // `maxChars` characters of its text (none for a password copy or a picture's label is as get() gives it).
+    struct RegexText {
+        QString note;
+        QString group;
+        QString content;
+        bool secret = false;
+    };
+    std::optional<RegexText> regexText(qint64 id, int maxChars);
 
     std::optional<Entry> get(qint64 id);
     void touch(qint64 id); // last_used = now
@@ -211,7 +224,7 @@ public:
     struct ForgetCandidate {
         qint64 id = 0;
         QString hash; // content_hash: tells an edited copy from the one looked at before
-        QDateTime lastUsed;
+        QString lastUsed; // as stored (ISO, UTC, with ms): parsed only by who needs the time
     };
     // Unsaved, non-password text copies last used before `before`, oldest first (at most `limit`). No text is read.
     std::vector<ForgetCandidate> forgetCandidates(const QDateTime& before, int limit);
@@ -277,9 +290,12 @@ public:
         bool offRecent = false;
         QByteArray png; // a picture
     };
-    std::optional<SyncItem> syncItem(qint64 id);
+    // `withPicture` false: `png` stays empty (the merge compares what a copy is filed as, not its picture).
+    std::optional<SyncItem> syncItem(qint64 id, bool withPicture = true);
     // What the last written sync file was made from (Collector::fingerprint), so an unchanged history is not written again.
     QString syncFingerprint();
+    // Grows with every row this connection inserts, changes or deletes: the same number means nothing was written.
+    qint64 changeCount() const;
     void setSyncFingerprint(const QString& fingerprint);
     struct Tombstone {
         QString hash;
@@ -293,6 +309,9 @@ public:
     // Runs `work` in one transaction in which the filing trigger stands still: what the merge writes (syncAdd,
     // syncSetMeta) keeps the times it is given. Do not call ingestImage/restoreFiling inside (they open a transaction).
     void syncBatch(const std::function<void()>& work);
+    // Runs `work` in one transaction: many small writes (deleting a list of copies) become one. All of it is undone
+    // when `work` throws. Not around calls that open a transaction themselves (ingestImage, restore, ...).
+    void inOneWrite(const std::function<void()>& work);
     // Adds a copy that is not here, with the times and filing of the other device (`image` only for a picture).
     // Returns its id. The pin is not applied: call syncSetMeta.
     qint64 syncAdd(const SyncItem& item, const ImageClip& image);
@@ -441,6 +460,11 @@ private:
     std::unique_ptr<Stmt> m_recentUnpinned;
     std::unique_ptr<Stmt> m_pinned;
     std::unique_ptr<Stmt> m_get;
+    std::unique_ptr<Stmt> m_regexText;
+    std::unique_ptr<Stmt> m_setRich;
+    std::unique_ptr<Stmt> m_clearRich;
+    std::unique_ptr<Stmt> m_pruneImages;
+    std::unique_ptr<Stmt> m_findSecrets;
     std::unique_ptr<Stmt> m_touch;
     std::unique_ptr<Stmt> m_setFavorite;
     std::unique_ptr<Stmt> m_setGroup;

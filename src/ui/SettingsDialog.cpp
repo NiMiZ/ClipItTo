@@ -3072,20 +3072,14 @@ void SettingsDialog::updatePasswordPage()
         m_masterStatus->setText(tr("Not available here."));
     } else if (!setUp) {
         m_masterStatus->setText(tr("Not set: password copies are not kept."));
-    } else if (open) {
-        qint64 count = 0;
-        try {
-            count = m_repo.countSecrets();
-        } catch (const db::DbError&) {
-        }
-        m_masterStatus->setText(tr("None (not secure). %n password copies kept.", nullptr, int(count)));
     } else {
         qint64 count = 0;
         try {
             count = m_repo.countSecrets();
         } catch (const db::DbError&) {
         }
-        m_masterStatus->setText(tr("Set. %n password copies kept.", nullptr, int(count)));
+        m_masterStatus->setText(open ? tr("None (not secure). %n password copies kept.", nullptr, int(count))
+                                     : tr("Set. %n password copies kept.", nullptr, int(count)));
     }
     m_setMaster->setText(setUp && !open ? tr("Change…") : tr("Set…"));
     m_setMaster->setEnabled(keeper && !m_busy);

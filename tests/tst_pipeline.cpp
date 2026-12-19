@@ -50,6 +50,17 @@ private slots:
 
         p.process(QStringLiteral("gg wp"), {QStringLiteral("text/plain")});
         QCOMPARE(t.repo->count(), 0); // an ordinary copy during a game is not recorded
+        // A picture would be dropped too, so the backends are told not to read one: unless one of our own may come back,
+        // which the filter has to see, or the user sent it.
+        QVERIFY(!p.wantsImages());
+        p.filter().noteOwnImage(fakeImage(3).pixelHash, /*pendingClear=*/true);
+        QVERIFY(p.wantsImages());
+        p.processImage(fakeImage(4), {}); // another picture: the held one is over
+        QTRY_VERIFY(!p.wantsImages()); // once its echo can no longer come either (a second)
+        QCOMPARE(t.repo->countImages(), 0);
+        p.setSentByUser(true);
+        QVERIFY(p.wantsImages());
+        p.setSentByUser(false);
 
         p.process(QStringLiteral("hunter2"),
                   {QStringLiteral("text/plain"), QStringLiteral("x-kde-passwordManagerHint")});
@@ -158,7 +169,9 @@ private slots:
         QCOMPARE(rejected.at(2).at(0).value<ClipFilter::Verdict>(), ClipFilter::Verdict::OwnWrite);
 
         // 0 = pictures off: nothing is stored, nothing reported.
+        QVERIFY(p.wantsImages());
         p.setImageLimits(0, 1000);
+        QVERIFY(!p.wantsImages());
         p.processImage(fakeImage(20), {});
         QCOMPARE(t.repo->countImages(), 2);
         QCOMPARE(rejected.size(), 3);

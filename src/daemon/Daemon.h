@@ -232,6 +232,7 @@ private:
     QString passwordStateText() const; // the "passwords" line of --status, without the match-key note
     void loadConfig();
     QString debugLogPath() const;
+    bool notify(const QString& title, const QString& body);
     void askPasswordNote(qint64 id, const QString& source); // the name box on a new password copy, when it is wanted
     void applyDebugLog(); // debug lines and the log file follow --verbose and the debug_log setting
     void reload(bool forceShortcut);
@@ -341,6 +342,7 @@ private:
     bool m_soundPending = false; // a copy sound is already queued for this turn of the event loop
     void playCopySoundOnce();
     bool m_suppressIndex = false; // a picture from the phone is being stored: its text is set by the phone code, not read again
+    std::optional<QList<translate::Pack>> m_packs; // the installed language packs as last read; empty: read them again
     quint64 m_panicEpoch = 0; // counts panics: an answer that was started before one is dropped
     bool m_panicAfterConversion = false; // a panic came while the file was being converted
     quint64 m_panicShortcutRequest = 0;

@@ -336,6 +336,7 @@ private:
     // focusList: the user just acted on the list (edit, menu, dialog), so it gets focus back;
     // background refreshes leave focus where it is.
     void refreshSelecting(std::optional<Selection> selection, bool focusList = true);
+    void settleSearch(); // runs a search that is still waiting for the typing to stop
     void onResultsUpdated();
     void placeOnScreen();
     void endSystemMove();

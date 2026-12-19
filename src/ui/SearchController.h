@@ -69,6 +69,7 @@ signals:
     void updated(); // the model was repopulated
 
 private:
+    void showNothing();
     void run(bool synchronous = false);
     void startRegex(const QString& query, bool synchronous);
     void stepRegex();

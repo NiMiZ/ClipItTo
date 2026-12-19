@@ -75,6 +75,7 @@ public:
 
     // True when `entry` matches: note and group, and the text unless it is a password copy.
     bool matches(const Entry& entry);
+    bool matches(const QString& note, const QString& group, const QString& content, bool secret);
 
 private:
     db::Repository& m_repo;

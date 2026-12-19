@@ -223,8 +223,11 @@ qint64 Pruner::run()
                 }
             }
             seen.insert(c.id, entry);
-            if (entry.minutes > 0 && c.lastUsed.isValid() && c.lastUsed < now.addSecs(-qint64(entry.minutes) * 60)) {
-                ids.push_back(c.id);
+            if (entry.minutes > 0) { // only then is the time read: most candidates match no rule
+                const QDateTime lastUsed = QDateTime::fromString(c.lastUsed, Qt::ISODateWithMs);
+                if (lastUsed.isValid() && lastUsed < now.addSecs(-qint64(entry.minutes) * 60)) {
+                    ids.push_back(c.id);
+                }
             }
         }
         m_seen = seen;

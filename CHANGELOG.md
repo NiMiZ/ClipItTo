@@ -3,6 +3,28 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.5.2: less work for every copy
+
+**New (1)**
+- A sound when something is copied: *Settings > General > Play a sound when something is copied* plays a short knock each
+  time ClipItTo receives a copy. It is off unless you turn it on.
+
+**Improvements (8)**
+- A copied text is checked for keys, tokens and passwords once, not twice, and is saved with one write to the history instead
+  of up to three.
+- A picture that would not be kept anyway (pictures turned off, or a game is running with *Ignore while gaming* on) is no
+  longer read from the clipboard and converted first. A large screenshot used about a second of processor time for nothing.
+- A copy with formatting from a browser or an office program: the check that the formatting belongs to the text no longer
+  goes through the whole text.
+- Lists with many pictures: working out the row heights no longer opens every picture. Rows with a copied file list or a
+  colour no longer work that out again each time they are drawn.
+- The password list (`p[]` with nothing after it) reads only the copies it shows.
+- A regular expression search (`re:`) reads only the part of each copy it tries, so it gets through more copies in its time
+  limit.
+- A copied password is looked up through the index. Before, each one made the app look at every copy in the history.
+- Less work in the background: sync no longer writes to the history or reads it again every minute when nothing changed,
+  and on Windows the check for a running game wakes the app less often.
+
 ## ClipItTo 1.5.1: a lighter log window
 
 **Improvements (3)**

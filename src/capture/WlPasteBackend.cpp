@@ -179,7 +179,11 @@ void WlPasteBackend::fetch()
         } else if (hasPlainText(mimeTypes)) {
             fetchText(mimeTypes);
         } else if (!imageType(mimeTypes).isEmpty()) {
-            fetchImage(mimeTypes);
+            if (wantsImages()) {
+                fetchImage(mimeTypes);
+            } else {
+                fetchDone(); // it would be dropped: not fetched
+            }
         } else if (hasText(mimeTypes)) {
             fetchText(mimeTypes);
         } else {

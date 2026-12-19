@@ -6,7 +6,8 @@ namespace clipitto {
 
 namespace {
 
-constexpr int kPollMs = 2000;
+// The poll only moves the tray note: whether a copy is kept is asked when it arrives (paused()).
+constexpr int kPollMs = 5000;
 constexpr int kRetryMs = 5000;
 constexpr qsizetype kMaxLineBytes = 64 * 1024; // status lines are under 1 KB
 

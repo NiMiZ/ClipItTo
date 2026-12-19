@@ -43,6 +43,7 @@ public:
     Db& operator=(const Db&) = delete;
 
     sqlite3* handle() const { return m_db; }
+    qint64 totalChanges() const; // rows inserted, changed or deleted through this connection so far
     void exec(const char* sql);
     void exec(const QString& sql);
     qint64 changes() const;
@@ -74,6 +75,7 @@ public:
     Stmt& bindInt(int index, qint64 value);
     Stmt& bindNull(int index);
     Stmt& bindBlob(int index, const QByteArray& value);
+    Stmt& bindUtf8(int index, const QByteArray& utf8); // a text that is already UTF-8
 
     bool step(); // true while a row is available
     void run(); // step to completion, then reset

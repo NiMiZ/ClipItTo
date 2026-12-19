@@ -27,7 +27,7 @@ QtClipboardBackend::QtClipboardBackend(QClipboard* clipboard, bool capturePrimar
 {
     const QString platform = QGuiApplication::platformName();
     if (!m_nativeReader && (platform == QLatin1String("windows") || platform == QLatin1String("cocoa"))) {
-        m_nativeReader = [this] { return readNativeClipboard(readMarkedText()); };
+        m_nativeReader = [this] { return readNativeClipboard(readMarkedText(), [this] { return wantsImages(); }); };
     }
     if (!m_changeCounter && platform == QLatin1String("cocoa")) {
         m_changeCounter = clipboardChangeCount;
@@ -101,7 +101,7 @@ void QtClipboardBackend::read(QClipboard::Mode mode)
             emit captured(QString(), formats);
         } else {
             const QString text = data->text(); // once: each read can be a round trip to the owner
-            emitText(text, formats, mode == QClipboard::Clipboard ? htmlOf(data, text) : QString());
+            emitText(text, formats, mode == QClipboard::Clipboard ? htmlOf(data, text, /*sameRead=*/true) : QString());
         }
     } else if (mode == QClipboard::Clipboard && data->hasImage()) {
         readImage(data->formats()); // text wins when a copy offers both
@@ -133,6 +133,9 @@ void QtClipboardBackend::readImage(const QStringList& formats)
 {
     if (ClipFilter::isSensitive(formats)) {
         return; // never read what a password manager marked
+    }
+    if (!wantsImages()) {
+        return; // it would be dropped: not fetched from its owner, not encoded
     }
     const QMimeData* data = m_clipboard->mimeData(QClipboard::Clipboard);
     // Checked again on what is read now: on Windows this is a second look at the clipboard
@@ -179,14 +182,15 @@ void QtClipboardBackend::encode(PendingImage pending)
 
 // The copy's HTML, if it is the same copy as `text`: the clipboard may have changed since the native read, and
 // an app's HTML for another text must never be stored under this one.
-QString QtClipboardBackend::htmlOf(const QMimeData* data, const QString& text) const
+QString QtClipboardBackend::htmlOf(const QMimeData* data, const QString& text, bool sameRead) const
 {
     // Never a marked copy's: its HTML is not read at all, only (when kept) its text.
     if (!readRichText() || !data || ClipFilter::isSensitive(data->formats()) || !data->hasHtml()) {
         return {};
     }
     const auto lines = [](QString t) { return t.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).trimmed(); };
-    return lines(data->text()) == lines(text) ? data->html() : QString();
+    // `sameRead`: `text` was just read from `data` itself, so it is not fetched from the owner a second time to compare.
+    return sameRead || lines(data->text()) == lines(text) ? data->html() : QString();
 }
 
 void QtClipboardBackend::emitText(const QString& text, QStringList formats, const QString& html)
@@ -216,7 +220,7 @@ void QtClipboardBackend::readNative()
     case NativeClipboardRead::Status::Ok:
         if (!result.image.isEmpty()) {
             // A picture, read with the markers checked in the same clipboard session.
-            if (!m_clipboard->ownsClipboard()) {
+            if (!m_clipboard->ownsClipboard() && wantsImages()) {
                 encode({QImage(), result.image, result.imageType, result.formats, QDateTime::currentDateTimeUtc()});
             }
             return;
@@ -224,6 +228,9 @@ void QtClipboardBackend::readNative()
         emitText(result.text, result.formats, htmlOf(m_clipboard->mimeData(QClipboard::Clipboard), result.text));
         return;
     case NativeClipboardRead::Status::NoText:
+        if (result.pictureSkipped) {
+            return; // a picture that is not wanted now: as if it had been read and dropped
+        }
         emitFiles(m_clipboard->mimeData(QClipboard::Clipboard), result.formats); // files copied in Explorer have no text
         return;
     case NativeClipboardRead::Status::Busy:

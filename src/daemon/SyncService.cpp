@@ -84,6 +84,7 @@ void SyncService::applyConfig(const Config& config, bool runSoon)
     const Config previous = m_config;
     const bool first = !m_configured;
     m_config = config;
+    m_unchangedAt = -1; // other settings can mean another file
     m_configured = true;
     try {
         if (first || previous.syncEnabled != config.syncEnabled) {
@@ -279,6 +280,7 @@ void SyncService::setPassphrase(const QString& folder, QByteArray passphrase, bo
 
 void SyncService::removePassphrase()
 {
+    m_unchangedAt = -1;
     if (m_keys) {
         QString error;
         if (!m_keys->remove(&error)) {
@@ -306,6 +308,9 @@ void SyncService::syncNow()
 
 void SyncService::run(bool manual)
 {
+    if (manual) {
+        m_unchangedAt = -1; // "Sync now" always looks
+    }
     if (manual) {
         m_keyRetry = QDeadlineTimer(); // before the check below: Settings looks for the key while sync is still off
         m_askKeyAgain = m_readingKey;
@@ -495,9 +500,21 @@ void SyncService::stepMerge()
 void SyncService::startCollect()
 {
     try {
+        // The usual poll: this PC's file is there and nothing was written to the history since it was last found up to
+        // date. Then the history is not read and hashed again to learn the same. Not for longer than an hour: deleted
+        // copies also leave the file by age alone.
+        const qint64 changes = m_repo.changeCount();
+        if (m_ownFileExists && changes == m_unchangedAt && m_unchangedFor.isValid() && m_unchangedFor.elapsed() < kTrustUnchangedMs) {
+            m_lastRun = QDateTime::currentDateTime();
+            finishRun();
+            return;
+        }
+        m_unchangedAt = -1;
         m_collector = std::make_unique<sync::Collector>(m_repo, options());
         if (m_collector->fingerprint() == m_repo.syncFingerprint() && m_ownFileExists) {
             m_collector.reset(); // nothing changed since the last write: the file stays as it is
+            m_unchangedAt = changes;
+            m_unchangedFor.start();
             m_lastRun = QDateTime::currentDateTime();
             finishRun();
             return;

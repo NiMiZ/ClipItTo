@@ -53,7 +53,7 @@ private:
     // password copies aren't kept.
     void emitText(const QString& text, QStringList formats, const QString& html = QString());
     bool emitFiles(const QMimeData* data, const QStringList& formats); // copied files as a list of paths; false when it holds none
-    QString htmlOf(const QMimeData* data, const QString& text) const;
+    QString htmlOf(const QMimeData* data, const QString& text, bool sameRead = false) const;
     void readImage(const QStringList& formats); // the clipboard's picture through Qt, if any
 
     // A picture waiting to be encoded: decoded already (Qt path) or as bytes (native path).

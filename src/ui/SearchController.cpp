@@ -104,6 +104,15 @@ void SearchController::startWholeMatch()
     });
 }
 
+// An empty list (one section without a title), and the word that it changed.
+void SearchController::showNothing()
+{
+    std::vector<HistoryModel::Section> none;
+    none.push_back({QString(), {}});
+    m_model.setContent(std::move(none));
+    emit updated();
+}
+
 void SearchController::refresh()
 {
     m_debounce.stop();
@@ -134,10 +143,7 @@ void SearchController::startRegex(const QString& query, bool synchronous)
         m_regexState = RegexState::Invalid;
         m_regexNote = tr("not a valid pattern: %1").arg(rq.error);
         qCInfo(lcSearch) << "regex search: invalid"; // never the pattern
-        std::vector<HistoryModel::Section> sections;
-        sections.push_back({QString(), {}});
-        m_model.setContent(std::move(sections));
-        emit updated();
+        showNothing();
         return;
     }
     m_regexState = RegexState::Ok;
@@ -169,10 +175,7 @@ void SearchController::stepRegex()
     } catch (const db::DbError& e) {
         qCWarning(lcSearch) << "query failed:" << e.what();
         m_scan.reset();
-        std::vector<HistoryModel::Section> none;
-        none.push_back({QString(), {}});
-        m_model.setContent(std::move(none));
-        emit updated();
+        showNothing();
     }
 }
 
@@ -206,10 +209,7 @@ void SearchController::run(bool synchronous)
     if (m_help) {
         // The help list: nothing to search, nothing read, nothing logged.
         m_needsUnlock = false;
-        std::vector<HistoryModel::Section> none;
-        none.push_back({QString(), {}});
-        m_model.setContent(std::move(none));
-        emit updated();
+        showNothing();
         return;
     }
     if (!m_passwordSearch && m_query.contains(QLatin1Char(':')) && RegexQuery::parse(m_query).present) {
@@ -256,9 +256,7 @@ void SearchController::run(bool synchronous)
                 }
                 m_needsUnlock = ids.empty() && !hashPending && !m_passwords->isUnlocked();
             } else if (m_passwords) {
-                for (const auto& [id, sealed] : m_repo.allSealedSecrets()) {
-                    ids.push_back(id);
-                }
+                ids = m_repo.secretIds(searchLimit); // the newest ones are all that is shown
             }
             std::vector<Entry> found;
             for (const qint64 id : ids) {

@@ -449,7 +449,7 @@ Daemon::StartResult Daemon::start(QString* error)
             return; // elsewhere a window can raise itself
         }
         const QString body = tr("Settings or a question is still open. Close it first: it may be behind other windows.");
-        m_options.notify ? m_options.notify(QStringLiteral("ClipItTo"), body) : desktopNotify(QStringLiteral("ClipItTo"), body);
+        notify(QStringLiteral("ClipItTo"), body);
     });
     m_popup->setBringForward([this](bool dialog) {
         if (!integrationAvailable()) {
@@ -485,7 +485,10 @@ Daemon::StartResult Daemon::start(QString* error)
     connect(m_control, &ControlChannel::hideRequested, m_popup.get(), &ui::PopupWindow::hidePopup);
     connect(m_popup.get(), &ui::PopupWindow::visibilityChanged, this, &Daemon::onPopupVisibilityChanged);
     // Before the list is read: what is due is gone when the popup shows.
-    connect(m_popup.get(), &ui::PopupWindow::aboutToShow, this, [this] { runAutoForget(); });
+    connect(m_popup.get(), &ui::PopupWindow::aboutToShow, this, [this] {
+        m_packs.reset(); // a pack put in the folder by hand shows the next time the popup opens
+        runAutoForget();
+    });
     connect(m_popup.get(), &ui::PopupWindow::entryActivated, this, &Daemon::onEntryActivated);
     connect(m_popup.get(), &ui::PopupWindow::onceActivated, this, &Daemon::onOnceActivated);
     connect(m_popup.get(), &ui::PopupWindow::quickActivated, this, [this](const Entry& entry) {
@@ -598,6 +601,7 @@ void Daemon::startCapture()
     m_capture.backend->setMaxImageBytes(m_config.maxImageBytes);
     m_capture.backend->setReadMarkedText(m_pipeline->keepsPasswords());
     m_capture.backend->setReadRichText(m_config.keepFormatting);
+    m_capture.backend->setWantsImages([this] { return m_pipeline && m_pipeline->wantsImages(); });
     m_capture.backend->start();
 
     if (m_capture.degraded) {
@@ -758,7 +762,7 @@ void Daemon::onTextEdited(qint64 id, const QString& text)
     m_writer->setText(text);
     const QString title = QStringLiteral("ClipItTo");
     const QString body = tr("ClipItTo: the clipboard now holds the edited text");
-    const bool shown = m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
+    const bool shown = notify(title, body);
     if (!shown && m_popup) {
         m_popup->flash(body);
     }
@@ -789,7 +793,7 @@ void Daemon::announceKeyring(const QString& purpose)
              "not stored. If the keyring asks you to unlock it, that is why. (Turn off sync in Settings to stop this.)")
         : tr("ClipItTo asks your keyring for the key that finds a copied password again; it is not your master "
              "password. If the keyring asks you to unlock it, that is why.");
-    const bool shown = m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
+    const bool shown = notify(title, body);
     if (!shown && m_popup) {
         m_popup->flash(body);
     }
@@ -889,12 +893,18 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
         if (!done && !m_saidPasteByHand && m_options.session.display == SessionEnv::Display::Wayland) {
             m_saidPasteByHand = true; // once: the popup just closed, and nothing else shows that the copy is ready
             const QString body = tr("Copied. Press Ctrl+V to paste it.");
-            m_options.notify ? m_options.notify(QStringLiteral("ClipItTo"), body) : desktopNotify(QStringLiteral("ClipItTo"), body);
+            notify(QStringLiteral("ClipItTo"), body);
         }
     }
     if (done) {
         done(sent);
     }
+}
+
+// A desktop notification (the test's stand-in when there is one); false when none could be shown.
+bool Daemon::notify(const QString& title, const QString& body)
+{
+    return m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
 }
 
 void Daemon::askPasswordNote(qint64 id, const QString& source)
@@ -1161,6 +1171,7 @@ void Daemon::openSettings()
     if (!m_popup) {
         return;
     }
+    m_packs.reset();
     // Asked again while it is open (it may sit behind other windows): the same window, never a second one.
     if (m_settingsDialog) {
         m_settingsDialog->show();
@@ -1503,7 +1514,17 @@ ui::TranslationSupport Daemon::translationSupport()
         return support;
     }
     const auto info = [](const translate::Pack& p) { return ui::TranslationPackInfo{p.id, p.label()}; };
-    const auto installed = [fake] { return fake ? fake->packs : translate::PackStore().installed(); };
+    // Read from disk once per popup or Settings session: every Paste as menu asks, and each read lists a folder and
+    // parses a file per pack.
+    const auto installed = [this, fake] {
+        if (fake) {
+            return fake->packs;
+        }
+        if (!m_packs) {
+            m_packs = translate::PackStore().installed();
+        }
+        return *m_packs;
+    };
     support.packsFor = [info, installed](const QString& text) {
         QList<ui::TranslationPackInfo> out;
         for (const translate::Pack& pack : installed()) {
@@ -1565,8 +1586,14 @@ ui::TranslationSupport Daemon::translationSupport()
                 done(result.first, result.second);
             });
     };
-    support.install = [](const QString& file, QString* error) { return translate::PackStore().install(file, error); };
-    support.remove = [](const QString& id) { return translate::PackStore().remove(id); };
+    support.install = [this](const QString& file, QString* error) {
+        m_packs.reset();
+        return translate::PackStore().install(file, error);
+    };
+    support.remove = [this](const QString& id) {
+        m_packs.reset();
+        return translate::PackStore().remove(id);
+    };
     return support;
 }
 

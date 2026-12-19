@@ -50,12 +50,19 @@ public:
     void noteOwnImage(const QString& pixelHash, bool pendingClear = false);
     // A pasted Paste once picture is still the last thing the capture saw on the clipboard.
     bool ownImagePending() const { return m_ownImageHeld && !m_ownImageCleared; }
+    // A picture we wrote may still come back as a copy: checkImage() must see the next picture to know.
+    bool expectsOwnImage() const { return m_ownImageHeld || isOwnEcho(m_hasOwnImage, m_ownImageAtMs); }
     void ownImageDone() { m_ownImageCleared = true; } // cleared, or given up on; its echo is still ignored
 
     void setMaxBytes(qint64 maxBytes) { m_maxBytes = maxBytes; }
     qint64 maxBytes() const { return m_maxBytes; }
     // More than maxBytes as UTF-8. Converted only when the length alone can't tell (UTF-8 takes at most 3 bytes a unit).
-    bool tooLarge(const QString& text) const { return qint64(text.size()) * 3 > m_maxBytes && text.toUtf8().size() > m_maxBytes; }
+    bool tooLarge(const QString& text) const { return exceeds(text, m_maxBytes); }
+    // The one size test for a text against a limit in UTF-8 bytes, wherever the limit comes from.
+    static bool exceeds(const QString& text, qint64 maxBytes)
+    {
+        return qint64(text.size()) * 3 > maxBytes && text.toUtf8().size() > maxBytes;
+    }
     void setMaxImageBytes(qint64 maxBytes) { m_maxImageBytes = maxBytes; }
     qint64 maxImageBytes() const { return m_maxImageBytes; }
 

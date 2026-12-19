@@ -3,6 +3,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 namespace clipitto::capture {
 
 // The clipboard's text read straight from the OS, bypassing Qt's format conversion.
@@ -29,12 +31,15 @@ struct NativeClipboardRead {
     // Format names, with privacy markers that apply reported under the names
     // ClipFilter::isSensitive() knows (e.g. "ExcludeClipboardContentFromMonitorProcessing").
     QStringList formats;
+    bool pictureSkipped = false; // NoText because the copy is a picture and `readPictures` was false
 };
 
 // `readMarkedText`: also read the text of a copy marked by a password manager (password
 // copies are kept). Pictures with a marker are never read, and nothing of a copy marked
 // transient (ClipFilter::isTransient) is.
-NativeClipboardRead readNativeClipboard(bool readMarkedText = false);
+// `readPictures`: asked only when the copy is a picture. False: it is not copied out of the clipboard (it would be
+// dropped); NoText with pictureSkipped. Null: pictures are read.
+NativeClipboardRead readNativeClipboard(bool readMarkedText = false, const std::function<bool()>& readPictures = {});
 
 // macOS: a screenshot or photo app may offer the picture itself next to a short-lived file of it; the picture is then
 // what is kept, the file being soon gone. Only for one picture file in a temporary or cache folder. Finder adds the

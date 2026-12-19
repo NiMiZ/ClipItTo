@@ -45,6 +45,31 @@ class TestRepository : public QObject {
     Q_OBJECT
 
 private slots:
+    // The same password is looked up on every password copy: by its hash through the index, never by reading the history.
+    void aPasswordIsFoundThroughTheIndexAndOnlyItsOwnCopies()
+    {
+        TestDb t;
+        const qint64 first = t.repo->ingestSecret("SEALED", QStringLiteral("secret:ab12"), QStringLiteral("bank"), QString()).id;
+        t.repo->ingestSecret("SEALED", QStringLiteral("secret:ab123"), QString(), QString()); // another password: a longer hash
+        t.repo->ingestSecret("SEALED", QStringLiteral("secret:ab1"), QString(), QString()); // and a shorter one
+        t.db.exec("UPDATE clips SET content_hash = 'secret:ab12:77' WHERE content_hash = 'secret:ab123'"); // the same one, another note
+        t.repo->ingest(QStringLiteral("secret:ab12")); // an ordinary text that reads like the hash: its own hash is a SHA-256
+        const auto found = t.repo->findSecrets(QStringLiteral("secret:ab12"));
+        QCOMPARE(found.size(), std::size_t(2));
+        QVERIFY(found[0].contentHash == QLatin1String("secret:ab12:77") || found[1].contentHash == QLatin1String("secret:ab12:77"));
+        QVERIFY(found[0].id == first || found[1].id == first);
+        QVERIFY(t.repo->findSecrets(QStringLiteral("secret:ab")).empty());
+
+        clipitto::db::Stmt plan(t.db, "EXPLAIN QUERY PLAN SELECT c.id FROM clips c WHERE c.content_hash >= ?1 AND "
+                                      "c.content_hash < ?1 || ';' AND c.secret = 1 AND (c.content_hash = ?1 OR "
+                                      "substr(c.content_hash, 1, length(?1) + 1) = ?1 || ':')");
+        QString how;
+        while (plan.step()) {
+            how += plan.colText(3) + QLatin1Char('\n');
+        }
+        QVERIFY2(how.contains(QLatin1String("SEARCH")) && how.contains(QLatin1String("content_hash")), qPrintable(how));
+    }
+
     void snippetMark()
     {
         TestDb t;
