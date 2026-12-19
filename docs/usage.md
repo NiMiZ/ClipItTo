@@ -488,10 +488,20 @@ Password copies are handled as usual, and pasting from the history works as usua
 ClipItTo is not recording, and `clipitto --status` has an *ignore_while_gaming* line. Windows only: on Linux and macOS
 every copy is recorded.
 
+## A sound when something is copied
+
+*Settings > General > Play a sound when something is copied* (`copy_sound`, off by default) plays a short knock each time
+ClipItTo records a copy: text, a picture or a password copy, also one that is already in the history. A copy that is not
+recorded (ignored, too large, or made while recording is paused or a game is running) makes no sound, so the knock also
+tells you that the copy arrived. Several copies recorded at the same moment make one knock.
+
+On Linux the sound is played with `paplay`, or `canberra-gtk-play` when that is missing; with neither, and on any
+computer where the sound cannot be played, you hear the system beep instead.
+
 ## The Settings window
 
 The pages are listed down the left (use the arrow keys, or Tab and Enter, to move between them); the settings of the
-chosen page are on the right. **General** holds the shortcut, theme, start-up, *Donate…*, *Contact support…*, *Check this
+chosen page are on the right. **General** holds the shortcut, theme, the copy sound, start-up, *Donate…*, *Contact support…*, *Check this
 installation…*, *Receive from phone…*, the diagnostic log (with *View the log…*) and the update check (not in the Microsoft Store build);
 **History & storage** what is kept (how many copies and pictures, formatting, letter case, reading text in pictures) and
 *Encrypt the history on disk*; **Popup & pasting** how the popup looks and opens, and what happens after you choose a copy
