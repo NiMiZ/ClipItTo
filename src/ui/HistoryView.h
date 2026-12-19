@@ -45,9 +45,13 @@ public:
     using PreviewSource = std::function<QPixmap(qint64 id, qreal ratio)>;
     void setPreviewSource(PreviewSource source) { m_previewSource = std::move(source); }
 
+    // Whether Space on a row asks for the big preview (true) or is typed into the search (false: a search is on).
+    void setSpacePreviews(std::function<bool()> previews) { m_spacePreviews = std::move(previews); }
+
 signals:
     void focusSearchRequested(); // Up on the first row
     void typedText(QKeyEvent* event); // printable key or Backspace: belongs to the search bar
+    void previewRequested(const QModelIndex& index); // Space, while nothing is being searched for
     void activateRequested(const QModelIndex& index); // Enter on a copy
     void pasteAsRequested(const QModelIndex& index); // Shift+Enter on a copy
     void pasteOnceRequested(const QModelIndex& index); // Ctrl+Shift+Enter on a copy: paste it and forget it
@@ -72,6 +76,7 @@ private:
     QModelIndex lastSelectable() const;
 
     HistoryModel* m_model = nullptr;
+    std::function<bool()> m_spacePreviews;
     QString m_emptyText;
     bool m_emptyAsList = false;
     void showImagePreview(const QModelIndex& index, const QPoint& globalPos, const QPixmap& pixmap);

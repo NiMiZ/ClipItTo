@@ -145,6 +145,17 @@ public:
     // Saved matches first, then by relevance (note > group > content), then recency.
     // Returns nothing for a blank query.
     std::vector<Entry> search(const QString& query, int limit = 100, SearchMode mode = SearchMode::Auto);
+    // For when search() found nothing: the copies that hold every word of `query`, where a word of 5 characters or more
+    // may be mistyped (NearMatch.h), newest first. Nothing for a query with filters (`is:`, `group:`…) or without such
+    // a word. Looks at the kNearCandidates copies that share the most letter groups with the words, and at no more than
+    // kNearBudgetChars of text, so it stays quick on a large history: a close match can be missed, never a wrong one shown.
+    static constexpr int kNearCandidates = 400;
+    static constexpr qint64 kNearBudgetChars = 2'000'000;
+    // Only the newest copies (by id) are candidates, kNearWindow of them, or kNearNewest with `newestOnly`: ranking all
+    // of a very large history is what takes time (50,000 copies: over 100 ms on the GUI thread on a busy machine).
+    static constexpr qint64 kNearWindow = 20000;
+    static constexpr qint64 kNearNewest = 5000;
+    std::vector<Entry> searchNear(const QString& query, int limit = 100, bool newestOnly = false);
 
     // Regex search (RegexSearch.h): the ids of the copies that pass the ordinary filters and words of `filter`, newest
     // first (one sort, no row data); the caller reads them one by one with get(). Every kind comes back, passwords too:

@@ -25,6 +25,11 @@ inline constexpr const char* kPictureText = "pic_text";
 inline constexpr const char* kPictureChanged = "pic_changed";
 inline constexpr const char* kPictureTranslate = "pic_translate";
 inline constexpr const char* kPicturePaste = "pic_paste";
+// Only offered for a copy that is a link, an e-mail address, a file path, a colour or a sum: what fits it (SmartActions.h).
+inline constexpr const char* kSmart = "smart";
+inline constexpr const char* kEdit = "edit"; // the text in an edit box first, then pasted
+inline constexpr const char* kTypeOut = "type"; // typed key by key, where a paste is blocked; only where keys can be sent
+inline constexpr int kMaxTypedChars = 10000; // "Type it out" is not offered for a longer text
 inline constexpr const char* kPasteOnce = "once"; // a toggle: forget the copy right after it is pasted; for text and pictures
 
 // The built-in items in the built-in order, for a text copy and for a picture.

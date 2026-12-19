@@ -346,6 +346,13 @@ void HistoryView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Backspace:
         emit typedText(event);
         return;
+    case Qt::Key_Space:
+        if (mods == Qt::NoModifier && current.isValid() && m_spacePreviews && m_spacePreviews()) {
+            emit previewRequested(current);
+            return;
+        }
+        emit typedText(event);
+        return;
     default:
         if (!event->text().isEmpty() && event->text().at(0).isPrint()
             && !(mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {

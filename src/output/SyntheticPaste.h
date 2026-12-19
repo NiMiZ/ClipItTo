@@ -2,6 +2,10 @@
 
 #include "Config.h"
 
+#include <QStringView>
+
+#include <optional>
+
 namespace clipitto {
 
 // Types the paste shortcut into the focused window with synthetic key events:
@@ -25,6 +29,14 @@ void rememberPasteTarget();
 //   elsewhere, builds without XTest: unsupported
 PasteTarget rememberedPasteTarget();
 
+// "Type it out": types a piece of a text into the window the user came from, key by key, for places where a paste is
+// blocked. Windows only so far (canTypeText() is false elsewhere, and the menu item is not shown). A line end is the Enter
+// key and a tab the Tab key. With `first` the remembered window is brought back first, as for a paste; every later piece
+// goes out only while that same window is still in front, so nothing is typed into a window the user switched to.
+enum class TypeResult { Sent, TargetLost, Unsupported };
+bool canTypeText();
+TypeResult typeWithSyntheticKeys(QStringView piece, bool first);
+
 // Translate selection: presses the copy shortcut (Ctrl+C; ⌘C on macOS) in the focused window. Call it only once
 // modifierKeysHeld() is false, or the keys of the shortcut that asked for it would mix in (Ctrl+Alt+C). Returns false
 // where synthetic keys are not available (Linux uses the selection instead; macOS without the Accessibility permission).
@@ -37,5 +49,8 @@ bool foregroundIsTerminal();
 // A number that changes whenever the system clipboard does (Windows: the clipboard sequence number; macOS: the
 // pasteboard's change count); -1 where it can't be told.
 qint64 clipboardChangeCount();
+
+// Whether the system clipboard holds nothing at all, where that can be told for sure (Windows); nullopt elsewhere.
+std::optional<bool> clipboardKnownEmpty();
 
 } // namespace clipitto

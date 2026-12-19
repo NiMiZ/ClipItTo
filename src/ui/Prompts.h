@@ -3,6 +3,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <QImage>
+
 #include <functional>
 #include <optional>
 
@@ -74,5 +76,24 @@ SnippetPrompt defaultSnippetPrompt();
 // Shows a copy's text as a QR code to scan with a phone (modal, closes with Esc). `text` is never logged.
 using QrView = std::function<void(QWidget* parent, const QString& text)>;
 QrView defaultQrView();
+
+// "Edit, then paste": the copy's text in an edit box, for this one paste (Ctrl+E, above, changes the stored copy
+// instead). The answer is the text as it was left and whether it is also kept as a new copy; nullopt = cancelled. The
+// box is "pasteEditBox", the tick "pasteEditKeepBox". The text is never logged.
+struct PasteEdit {
+    QString text;
+    bool keep = false;
+};
+using PasteEditPrompt = std::function<std::optional<PasteEdit>(QWidget* parent, const QString& text)>;
+PasteEditPrompt defaultPasteEditPrompt();
+
+// The big preview (Space): the whole text, or the picture at its full size, in a large window that Esc or Space closes.
+// Nothing is pasted or changed. `picture` is null for a text copy.
+using PreviewView = std::function<void(QWidget* parent, const QString& text, const QImage& picture)>;
+PreviewView defaultPreviewView();
+
+// Two copies side by side, the lines that differ marked (TextDiff.h); a text over its limits is said to be too long.
+using CompareView = std::function<void(QWidget* parent, const QString& left, const QString& right)>;
+CompareView defaultCompareView();
 
 } // namespace clipitto::ui

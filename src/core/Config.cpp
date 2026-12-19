@@ -422,6 +422,8 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.boolean("index_pictures", config.indexPictures);
     r.boolean("copy_sound", config.copySound);
     r.boolean("ai_access", config.aiAccess);
+    r.boolean("close_matches_newest_only", config.closeMatchesNewestOnly);
+    r.boolean("restore_clipboard", config.restoreClipboard);
     r.boolean("auto_group", config.autoGroup);
     r.boolean("keep_formatting", config.keepFormatting);
     r.boolean("debug_log", config.debugLog);
@@ -579,6 +581,10 @@ std::vector<Line> lines(const Config& c)
         {"update_check_auto", tomlBool(c.updateCheckAuto), "true = at start-up, at most once a day, ask cohenzco.com whether a newer version exists (sends only the version and platform); false = only when you click Check for updates"},
         {"ai_access", tomlBool(c.aiAccess),
          "true = AI tools and scripts may list, search, read and copy the history with the clipitto command (never passwords)"},
+        {"close_matches_newest_only", tomlBool(c.closeMatchesNewestOnly),
+         "true = close matches (when a search finds nothing as typed) look only at the 5,000 newest copies: faster in a very large history"},
+        {"restore_clipboard", tomlBool(c.restoreClipboard),
+         "true = when ClipItTo starts and the clipboard is empty (after a restart), put the latest copy back on it (never a password)"},
         {"copy_sound", tomlBool(c.copySound), "true = play a short system sound whenever a copy is received; false = silent"},
         {"auto_group", tomlBool(c.autoGroup), "file new copies in the group they match best, learned from the copies you put in groups (never creates a group)"},
         {"keep_formatting", tomlBool(c.keepFormatting), "also keep the formatted (HTML) version of a copy, for Paste with formatting"},

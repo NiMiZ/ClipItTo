@@ -290,7 +290,14 @@ void SearchController::run(bool synchronous)
                 sections.push_back({QString(), std::move(recent), /*recent=*/true});
             }
         } else {
-            sections.push_back({QString(), m_repo.search(m_query, searchLimit)});
+            auto found = m_repo.search(m_query, searchLimit);
+            if (found.empty()) {
+                // Nothing holds these words as typed: the copies that hold them with a typing mistake, said to be that.
+                found = m_repo.searchNear(m_query, searchLimit, m_closeNewestOnly);
+                sections.push_back({found.empty() ? QString() : tr("Nothing matches exactly. Close matches:"), std::move(found)});
+            } else {
+                sections.push_back({QString(), std::move(found)});
+            }
         }
     } catch (const db::DbError& e) {
         qCWarning(lcSearch) << "query failed:" << e.what();
