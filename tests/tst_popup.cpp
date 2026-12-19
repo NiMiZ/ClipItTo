@@ -595,6 +595,32 @@ private slots:
         QCOMPARE(f.t.repo->count(), full - 1);
     }
 
+    // Shift+Enter on a password opens the menu a right-click gives (a password has no "Paste as" choices).
+    void shiftEnterOnAPasswordOpensItsMenu()
+    {
+        PasswordFixture f;
+        QVERIFY(f.show());
+        const std::unique_ptr<QMenu> expected(f.popup->createContextMenu(*f.t.repo->get(f.secretId), nullptr));
+        QStringList wanted;
+        for (const QAction* a : expected->actions()) {
+            wanted << a->text();
+        }
+        QStringList shown;
+        QTimer::singleShot(0, f.popup.get(), [&] {
+            if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+                for (const QAction* a : menu->actions()) {
+                    shown << a->text();
+                }
+                menu->close();
+            }
+        });
+        f.popup->view()->selectIndex(f.secretRow());
+        emit f.popup->view()->pasteAsRequested(f.secretRow()); // Shift+Enter in the list
+        QVERIFY(!shown.isEmpty());
+        QCOMPARE(shown, wanted);
+        QVERIFY(f.t.repo->get(f.secretId).has_value()); // opening it does nothing to the password
+    }
+
     // A filed copy is listed twice: Delete on its row in the group deletes it, on its Recent row it only leaves Recent.
     void deleteInTheMenuActsOnTheClickedRow()
     {

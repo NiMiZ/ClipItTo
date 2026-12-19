@@ -2646,8 +2646,17 @@ void PopupWindow::addKeyboardLayoutEntries(QMenu* menu, const QString& text)
 void PopupWindow::pasteAs(const QModelIndex& index)
 {
     const Entry* e = entryFor(index);
-    if (!e || e->secret) {
-        return; // a group row or a password: nothing to choose from
+    if (!e) {
+        return; // a group row: nothing to choose from
+    }
+    if (e->secret) {
+        // A password has no "Paste as" choices (its text is never changed or shown): Shift+Enter opens its own menu, the
+        // one a right-click gives, under the row.
+        showContextMenu(index, m_view->viewport()->mapToGlobal(m_view->visualRect(index).bottomLeft()));
+        if (isVisible()) {
+            m_search->setFocus();
+        }
+        return;
     }
     QMenu* menu = createPasteAsMenu(*e, this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
