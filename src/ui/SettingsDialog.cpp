@@ -463,6 +463,15 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                             "shows it. Turning this off deletes the text that was read; the pictures "
                                             "stay. It is stored in the history file, so it is encrypted with it.")));
     picturesForm->addRow(QString(), m_indexPictures);
+    m_closeNewestOnly = new QCheckBox(tr("Faster close matches: look only at the newest copies"), this);
+    m_closeNewestOnly->setObjectName(QStringLiteral("closeMatchesNewestOnlyBox"));
+    m_closeNewestOnly->setChecked(config.closeMatchesNewestOnly);
+    m_closeNewestOnly->setToolTip(QStringLiteral("<p>%1</p>").arg(
+        tr("For a large or long history (tens of thousands of copies). When a search finds nothing as typed, ClipItTo "
+           "lists copies that match with a typing mistake. In a very large history that can take a moment while you "
+           "type. With this on it looks only at the 5,000 newest copies; older ones are found only when typed exactly. "
+           "With a few thousand copies you do not need it.")));
+    picturesForm->addRow(QString(), m_closeNewestOnly);
     m_keepFormatting->setChecked(config.keepFormatting);
     m_keepFormatting->setToolTip(QStringLiteral("<p>%1</p>")
                                      .arg(tr("When a copy has formatting (bold, links, lists, tables…), also keep its "
@@ -2174,6 +2183,7 @@ Config SettingsDialog::config() const
     c.maxImages = m_images->value();
     c.ocrLanguages = m_ocrLanguages->text().trimmed();
     c.indexPictures = m_indexPictures->isChecked();
+    c.closeMatchesNewestOnly = m_closeNewestOnly->isChecked();
     c.keepFormatting = m_keepFormatting->isChecked();
     c.ignoreWhileGaming = m_ignoreWhileGaming->isChecked();
     c.autoGroup = m_autoGroup->isChecked();

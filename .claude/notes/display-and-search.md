@@ -34,7 +34,9 @@ or (no group) it is starred and meta `favorites_hide_from_recent = 1`.
   copies that share the most trigrams with the 5+ character words (FTS `OR` of the trigrams, by `rank`), then checked in
   C++ with `nearmatch::containsNear` (Damerau, 1 edit for 5–8 chars, 2 for 9+), at most 2M characters read. Shown under the
   header "Nothing matches exactly. Close matches:". Never with filters, `re:` or the password mode. A miss is accepted
-  (a short word whose every trigram is broken); a wrong hit is not.
+  (a short word whose every trigram is broken); a wrong hit is not. Measured 2026-12-19 (`tst_perf_popup`
+  closeMatchesCost): 2–12 ms at 1k–5k copies, 25–85 ms at 50k (ranking is the cost); `close_matches_newest_only` adds
+  `rowid > max(id) - 5000` to the MATCH and brings 50k down to 5–18 ms.
 - Password search: typing the keyword (default `p[]`) + space switches `SearchBar` to a masked mode:
   real text kept in a buffer, display `p[] ****`; Backspace on empty leaves the mode; buffer wiped on
   hide/Esc. `SearchController::setPasswordQuery` -> `PasswordKeeper::search`: unlocked = decrypt and

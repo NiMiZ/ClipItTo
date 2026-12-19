@@ -537,11 +537,18 @@ private slots:
     void closeMatchesCost()
     {
         QFETCH(QString, query);
-        const auto measure = [&](clipitto::db::Repository& repo, const char* label) {
+        const auto measure = [&](clipitto::db::Repository& repo, const char* label, bool newestOnly = false) {
             qint64 exact = 0;
             qint64 near = 0;
             std::size_t found = 0;
-            for (int round = 0; round < 5; ++round) { // the worst of five
+            for (int round = 0; round < (perf::underSanitizer() ? 1 : 5); ++round) { // the worst of five
+                if (newestOnly) { // the setting for a very large history: only the time of the close matches
+                    QElapsedTimer t;
+                    t.start();
+                    found = repo.searchNear(query, 200, true).size();
+                    near = std::max(near, t.nsecsElapsed());
+                    continue;
+                }
                 QElapsedTimer t;
                 t.start();
                 const bool nothing = repo.search(query, 200).empty();
@@ -560,14 +567,17 @@ private slots:
                                   .arg(double(near) / 1e6, 0, 'f', 2)
                                   .arg(found));
         };
-        TestDb small;
-        perf::fill(small.db, *small.repo, 0, 1000);
-        measure(*small.repo, "close matches, 1,000 copies");
-        TestDb medium;
-        perf::fill(medium.db, *medium.repo, 0, 5000);
-        measure(*medium.repo, "close matches, 5,000 copies");
+        if (!perf::underSanitizer()) { // a sanitizer build has no time for three histories per query
+            TestDb small;
+            perf::fill(small.db, *small.repo, 0, 1000);
+            measure(*small.repo, "close matches, 1,000 copies");
+            TestDb medium;
+            perf::fill(medium.db, *medium.repo, 0, 5000);
+            measure(*medium.repo, "close matches, 5,000 copies");
+        }
         // Numbers only: the limit is kept by the typing tests below, whose watchdog budget scales with the machine.
         measure(*big().repo, "close matches, 50,000 copies");
+        measure(*big().repo, "the same, newest 5,000 only", true);
     }
 
     void closeMatchesInLargeCopies()
@@ -575,7 +585,7 @@ private slots:
         TestDb t;
         {
             clipitto::db::Transaction tx(t.db);
-            for (int i = 0; i < 100; ++i) {
+            for (int i = 0; i < (perf::underSanitizer() ? 20 : 100); ++i) {
                 QString text = QStringLiteral("zebracrossing %1\n").arg(i);
                 while (text.size() < 300'000) {
                     text += perf::sampleText(i * 1000 + int(text.size())) + QLatin1Char('\n');
@@ -613,11 +623,15 @@ private slots:
         PopupWindow popup(*t.repo, cfg);
         popup.showPopup();
         QVERIFY(QTest::qWaitForWindowExposed(&popup));
-        for (const char* typed : {"docker compose n4999", "dokcer compsoe n4999", "kubeclt deplyo invioce reprot"}) {
+        for (const char* typed : {"docker compose n4999", "dokcer compsoe n4999", "kubeclt deplyo invioce reprot",
+                                  "=kubeclt deplyo invioce reprot"}) { // = : with close_matches_newest_only
             popup.searchBar()->clear();
             QTest::qWait(200);
+            Config applied = cfg;
+            applied.closeMatchesNewestOnly = typed[0] == '=';
+            popup.applyConfig(applied);
             StallWatchdog wd;
-            for (const QChar c : QString::fromLatin1(typed)) {
+            for (const QChar c : QString::fromLatin1(typed + (typed[0] == '=' ? 1 : 0))) {
                 QTest::keyClick(popup.searchBar(), c.toLatin1());
                 QTest::qWait(40);
             }

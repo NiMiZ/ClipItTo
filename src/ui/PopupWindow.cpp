@@ -559,6 +559,7 @@ void PopupWindow::applyConfig(const Config& config)
     m_quickPaste = config.quickPaste;
     m_quickPasteKey = config.quickPasteKey;
     m_quickPasteCount = config.quickPasteCount;
+    m_controller->setCloseMatchesNewestOnly(config.closeMatchesNewestOnly);
     m_quickPasteFrom = config.quickPasteFrom;
     updateFooterHint();
     m_search->setPasswordKeyword(config.passwordSearchKeyword);

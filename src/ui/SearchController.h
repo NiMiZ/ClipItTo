@@ -56,6 +56,8 @@ public:
     QString regexNote() const { return m_regexNote; }
     bool isRegexRunning() const { return m_scan != nullptr; }
     void setRegexBudgetMs(int ms) { m_regexBudgetMs = ms; } // for tests
+    // close_matches_newest_only: close matches look only at the newest copies (Repository::searchNear).
+    void setCloseMatchesNewestOnly(bool on) { m_closeNewestOnly = on; }
     int regexQueriesRun() const { return m_regexQueries; }
 
     // "/?" typed: the list is empty and the popup shows the help (core/SearchHelp). No database access, no logging.
@@ -102,6 +104,7 @@ private:
     RegexState m_regexState = RegexState::None;
     QString m_regexNote;
     int m_regexBudgetMs = 300;
+    bool m_closeNewestOnly = false;
     int m_regexQueries = 0;
 };
 

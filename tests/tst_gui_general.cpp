@@ -196,6 +196,7 @@ const std::map<QString, std::function<void(SettingsDialog&)>>& controlChanges()
         {"max_images", [](SettingsDialog& d) { d.imagesBox()->setValue(7); }},
         {"ocr_languages", [](SettingsDialog& d) { d.ocrLanguagesEdit()->setText(QStringLiteral("en, he")); }},
         {"index_pictures", [](SettingsDialog& d) { toggle(d.indexPicturesBox()); }},
+        {"close_matches_newest_only", [](SettingsDialog& d) { toggle(d.closeMatchesNewestOnlyBox()); }},
         {"keep_formatting", [](SettingsDialog& d) { toggle(d.keepFormattingBox()); }},
         {"auto_group", [](SettingsDialog& d) { toggle(d.autoGroupBox()); }},
         {"debug_log", [](SettingsDialog& d) { toggle(d.debugLogBox()); }},

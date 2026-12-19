@@ -45,6 +45,8 @@ struct Config {
     // AI tools and scripts may list, search, read and copy the history through the command line (AiAccess.h). Off by
     // default: nothing can read the history from outside until the user says so. Passwords stay off limits either way.
     bool aiAccess = false;
+    // Close matches (a search that found nothing as typed) look only at the newest copies: for a very large history.
+    bool closeMatchesNewestOnly = false;
     // At start-up, when the clipboard is empty (after a restart of the computer), the latest copy is put back on it.
     bool restoreClipboard = false;
     bool copySound = false; // play a short knock sound when a copy is received (off by default: nothing new for existing users)

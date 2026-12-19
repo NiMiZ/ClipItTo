@@ -19,7 +19,8 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
 - **Type it out** (Windows). Shift+Enter › *Type it out* types the text key by key instead of pasting it, for a remote
   desktop, a virtual machine or a field that blocks paste. It stops when another window comes to the front.
 - **Search forgives a typing mistake.** When nothing matches as typed, the copies that match with a typo are listed under
-  *Nothing matches exactly. Close matches:* (`recieve` finds *receive*).
+  *Nothing matches exactly. Close matches:* (`recieve` finds *receive*). For a history of tens of thousands of copies,
+  *Settings > History & storage > Faster close matches* limits them to the 5,000 newest copies.
 - **The latest copy after a restart.** *Settings > General > After a restart, put the latest copy back on the clipboard*
   (off unless you turn it on): when ClipItTo starts and the clipboard is empty, Ctrl+V pastes your latest copy again.
   Never a password or a *Paste once* copy, and what is on the clipboard is never replaced. Windows only for now.

@@ -449,6 +449,20 @@ private slots:
         QVERIFY(ids(QStringLiteral("recv")).isEmpty()); // too short to forgive
         QVERIFY(ids(QStringLiteral("\"")).isEmpty());
         QVERIFY(ids(QStringLiteral("rec\"ieve")).size() <= 2); // a quote in the word does not break the query
+
+        // close_matches_newest_only: copies older than the newest 5,000 are not looked at.
+        {
+            clipitto::db::Transaction tx(t.db);
+            for (int i = 0; i < clipitto::db::Repository::kNearNewest; ++i) {
+                t.repo->ingest(QStringLiteral("filler %1").arg(i));
+            }
+            tx.commit();
+        }
+        const qint64 fresh = t.repo->ingest(QStringLiteral("we did receive it today")).id;
+        QCOMPARE(t.repo->searchNear(QStringLiteral("recieve")).size(), size_t(3));
+        const auto newest = t.repo->searchNear(QStringLiteral("recieve"), 100, true);
+        QCOMPARE(newest.size(), size_t(1));
+        QCOMPARE(newest.front().id, fresh);
     }
 
     // --- Type it out ---

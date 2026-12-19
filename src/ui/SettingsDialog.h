@@ -245,6 +245,7 @@ public:
     QSpinBox* imagesBox() const { return m_images; }
     QLineEdit* ocrLanguagesEdit() const { return m_ocrLanguages; }
     QCheckBox* indexPicturesBox() const { return m_indexPictures; }
+    QCheckBox* closeMatchesNewestOnlyBox() const { return m_closeNewestOnly; }
     QCheckBox* keepFormattingBox() const { return m_keepFormatting; }
     QCheckBox* debugLogBox() const { return m_debugLog; }
     QCheckBox* layoutBox(const QString& id) const;
@@ -460,6 +461,7 @@ private:
     QSpinBox* m_images;
     QLineEdit* m_ocrLanguages;
     QCheckBox* m_indexPictures;
+    QCheckBox* m_closeNewestOnly = nullptr;
     QCheckBox* m_keepFormatting;
     QCheckBox* m_ignoreWhileGaming;
     QCheckBox* m_debugLog;
