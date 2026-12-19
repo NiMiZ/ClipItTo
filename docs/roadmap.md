@@ -13,7 +13,8 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 ## Open ideas
 
 ### Pasting and editing
-- **2. Quick paste without the popup:** a system-wide chord that pastes copy N (`Ctrl+1` … `9` in the popup exist).
+- **2. Quick paste without the popup:** a system-wide chord that pastes copy N. Quick paste itself is done (1.4.0: the
+  numbered copies, its shortcut and its settings), but its keys work only while the popup is open.
 - **4. Paste queue:** select several copies, then paste them one after another with one chord; **join** selected copies.
 - **9. Clean links when copying.** *Paste as › Clean link* exists; cleaning the copy itself (optional setting) does not.
 - **12. Undo delete / Clear** for a few seconds, instead of only asking first. Today Undo covers only *Paste once* and
@@ -104,3 +105,4 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 - Settings window with a sidebar, a search box and the long General page split into three (1.0.0).
 - Fingerprint unlock on Linux, sharp picture preview on high-DPI screens, picture paste decoded in the background (1.1.0).
 - Ignore while gaming, Windows (1.2.0).
+- A sound when something is copied, off by default (1.5.2).
