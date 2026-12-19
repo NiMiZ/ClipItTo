@@ -249,11 +249,6 @@ qint64 clipboardChangeCount()
     return macPasteboardChangeCount();
 }
 
-std::optional<bool> clipboardKnownEmpty()
-{
-    return std::nullopt;
-}
-
 bool foregroundIsTerminal()
 {
     return false; // ⌘C copies in a Mac terminal; it never stops a program
@@ -455,16 +450,19 @@ qint64 clipboardChangeCount()
     return -1;
 }
 
-std::optional<bool> clipboardKnownEmpty()
-{
-    return std::nullopt;
-}
-
 bool foregroundIsTerminal()
 {
     return false;
 }
 
+#endif
+
+#if !defined(Q_OS_WIN)
+// One answer for every other platform: an empty clipboard can't be told there from one that is busy or may not be read.
+std::optional<bool> clipboardKnownEmpty()
+{
+    return std::nullopt;
+}
 #endif
 
 } // namespace clipitto
