@@ -648,9 +648,34 @@ private slots:
         QVERIFY(isOk(d.control()->assistant(QStringLiteral("ask-password"), {QStringLiteral("the mail account"), QStringLiteral("the sign-in page")})));
         QCOMPARE(said.size(), 1);
         QVERIFY(said.at(0).contains(QStringLiteral("the mail account")) && said.at(0).contains(QStringLiteral("the sign-in page")));
+        QVERIFY(said.at(0).startsWith(QStringLiteral("An AI tool asks for a password. Paste it yourself"))); // our words first
+        // A second request right away is not shown: a program cannot nag.
+        QVERIFY(!isOk(d.control()->assistant(QStringLiteral("ask-password"), {QStringLiteral("again")})));
+        QCOMPARE(said.size(), 1);
         QVERIFY(!d.popup()->isVisible()); // the popup is not opened: its paste would go to the window in front
         QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("zqxw-ai-two")); // nothing was put on the clipboard
         QCOMPARE(d.repository()->count(), before);
+    }
+
+    // A program that edits the configuration file to give itself AI access does not do so unseen.
+    void aiAccessTurnedOnInTheFileIsSaidOutLoud()
+    {
+        QStringList said;
+        DaemonOptions o = options();
+        o.notify = [&said](const QString&, const QString& body) { said << body; return true; };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        writeConfig("ai_access = true\n");
+        emit d.control()->reloadRequested();
+        QVERIFY(d.config().aiAccess);
+        QCOMPARE(said.size(), 1);
+        QVERIFY(said.at(0).contains(QStringLiteral("AI access was turned on in the configuration file")));
+        emit d.control()->reloadRequested(); // already on: nothing new to say
+        QCOMPARE(said.size(), 1);
+        writeConfig("ai_access = false\n");
+        emit d.control()->reloadRequested();
+        QVERIFY(!d.config().aiAccess);
+        QCOMPARE(said.size(), 1);
     }
 
     void copySoundIsSilentByDefault()

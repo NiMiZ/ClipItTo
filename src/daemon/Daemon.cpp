@@ -33,6 +33,7 @@
 #include "db/Repository.h"
 #include "db/Sqlite.h"
 
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
@@ -946,10 +947,17 @@ bool Daemon::copyForAssistant(const Entry& entry)
 // words, cleaned and cut by AiAccess; they are shown, never logged.
 bool Daemon::showPasswordRequest(const QString& name, const QString& where)
 {
+    // One in ten seconds: a program must not be able to nag the user into pasting.
+    if (m_lastPasswordRequest.isValid() && m_lastPasswordRequest.elapsed() < kPasswordRequestGapMs) {
+        return false;
+    }
+    m_lastPasswordRequest.start();
+    // ClipItTo's own words first, the tool's words last and in quotation marks: a cut-off notification loses the
+    // tool's text, not the caution, and the tool cannot write a sentence that reads as ours.
     const QString body = where.isEmpty()
-        ? tr("An AI tool asks you to paste the password for: %1\nPaste it yourself, and only where it belongs.").arg(name)
-        : tr("An AI tool asks you to paste the password for: %1\nWhere: %2\nPaste it yourself, and only if that is the "
-             "right place.").arg(name, where);
+        ? tr("An AI tool asks for a password. Paste it yourself, only where it belongs. Its words: \"%1\"").arg(name)
+        : tr("An AI tool asks for a password. Paste it yourself, only if the place is right. Its words: \"%1\", in "
+             "\"%2\"").arg(name, where);
     qCInfo(lcDaemon) << "an AI tool asked for a password"; // never which, never where
     return notify(tr("ClipItTo: a password is asked for"), body); // not shown: the tool is told to ask the user itself
 }
@@ -1004,6 +1012,14 @@ void Daemon::reloadConfig()
         // The open window holds the values from before the edit: applying the file now and then pressing OK there would
         // save those over it. Done when Settings closes (see openSettings).
         m_reloadAfterSettings = true;
+        // Turning AI access off does not wait: it stops now, and the open window is told, so that OK does not turn it
+        // back on.
+        if (m_config.aiAccess && !Config::load(m_options.configPath).aiAccess) {
+            m_config.aiAccess = false;
+            if (auto* settings = qobject_cast<ui::SettingsDialog*>(m_settingsDialog.data())) {
+                settings->aiAccessBox()->setChecked(false);
+            }
+        }
         return;
     }
     reload(false);
@@ -1356,7 +1372,9 @@ bool Daemon::applySettings(const Config& config, QString* error)
     if (!config.save(m_options.configPath, error)) {
         return false;
     }
+    m_applyingSettings = true;
     reload(/*forceShortcut=*/true);
+    m_applyingSettings = false;
     return true;
 }
 
@@ -1896,6 +1914,13 @@ void Daemon::reload(bool forceShortcut)
     const Config previous = m_config;
     loadConfig();
     qCInfo(lcDaemon) << "configuration reloaded";
+    if (!previous.aiAccess && m_config.aiAccess && !m_applyingSettings) {
+        // Not from the Settings window: the file was edited, by the user or by a program. Said out loud, so that a
+        // program cannot turn this on for itself unseen.
+        qCWarning(lcDaemon) << "ai_access was turned on in the configuration file";
+        notify(QStringLiteral("ClipItTo"), tr("AI access was turned on in the configuration file. If that was not you, turn it "
+                                              "off in Settings > General."));
+    }
     if (!m_pipeline) {
         return;
     }

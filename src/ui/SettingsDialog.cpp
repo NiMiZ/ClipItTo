@@ -503,9 +503,9 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         QStringLiteral("<p>%1</p><p>%2</p><p>%3</p>")
             .arg(tr("An AI tool or a script on this computer can then list, search, read and copy your copies with the "
                     "<code>clipitto</code> command. Off by default."),
-                 tr("Passwords stay off limits: password copies and Paste once copies are never listed, read or copied for "
-                    "it. It can only ask you for a password and say where it wants it; you paste it yourself, if that is "
-                    "the right place."),
+                 tr("Passwords stay off limits: password copies, Paste once copies and copies that look like a key or a "
+                    "password are never listed, read or copied for it. It can only ask you for a password and say where it "
+                    "wants it; you paste it yourself, if that is the right place."),
                  tr("What an AI tool reads, it may send to the company that runs it. Turn this on only for tools you "
                     "trust with what you copy.")));
     aiForm->addRow(QString(), m_aiAccess);

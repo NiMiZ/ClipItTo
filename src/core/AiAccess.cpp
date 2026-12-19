@@ -1,5 +1,6 @@
 #include "AiAccess.h"
 
+#include "SecretScan.h"
 #include "db/Repository.h"
 #include "db/Sqlite.h"
 
@@ -29,15 +30,42 @@ QVariantMap answered(const QJsonObject& object)
     return answered(QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Indented)));
 }
 
-// Password copies and Paste once copies are not there for a tool at all.
+// Password copies and Paste once copies are not there for a tool at all. Neither is an ordinary copy that looks like a
+// key, a token, a card number or a generated password: without a master password (or with detection off) those are
+// kept as plain copies, and "passwords are off limits" must hold for them too.
 bool offLimits(const Entry& e)
 {
-    return e.secret || e.pasteOnce;
+    return e.secret || e.pasteOnce
+           || (!e.image && (secretscan::looksSecret(e.content) || secretscan::looksLikeGeneratedPassword(e.content)));
 }
 
-QString offLimitsError()
+// One answer for "no such copy" and "not for you": a tool must not learn which ids are passwords, or how many exist.
+QString noSuchCopy()
 {
-    return QStringLiteral("this copy is a password or a Paste once copy: it is off limits. Ask the user for it with --ask-password");
+    return QStringLiteral("there is no copy with this id that you can use");
+}
+
+// The newest `count` copies a tool may see. `fetch(limit)` gives the newest `limit` copies of any kind; it is asked
+// for more until the count is filled or the history has no more, so passwords in front never shorten the answer.
+template <typename Fetch>
+QJsonArray visible(Fetch fetch, int count, QJsonObject (*describe)(const Entry&, bool))
+{
+    QJsonArray copies;
+    for (int limit = count + kMaxCount;; limit *= 4) {
+        const std::vector<Entry> entries = fetch(limit);
+        copies = QJsonArray();
+        for (const Entry& e : entries) {
+            if (!offLimits(e)) {
+                copies.append(describe(e, /*whole=*/false));
+                if (copies.size() >= count) {
+                    return copies;
+                }
+            }
+        }
+        if (int(entries.size()) < limit || limit >= kMaxScanned) {
+            return copies;
+        }
+    }
 }
 
 QJsonObject described(const Entry& e, bool whole)
@@ -67,18 +95,8 @@ int countFrom(const QStringList& args, int index)
     return ok ? qBound(1, n, kMaxCount) : kDefaultCount;
 }
 
-QVariantMap listed(const std::vector<Entry>& entries, int count)
+QVariantMap listed(const QJsonArray& copies)
 {
-    QJsonArray copies;
-    for (const Entry& e : entries) {
-        if (offLimits(e)) {
-            continue;
-        }
-        copies.append(described(e, /*whole=*/false));
-        if (copies.size() >= count) {
-            break;
-        }
-    }
     return answered(QJsonObject{{QStringLiteral("copies"), copies}});
 }
 
@@ -91,11 +109,9 @@ std::optional<Entry> entryFor(db::Repository& repo, const QStringList& args, QSt
         return std::nullopt;
     }
     std::optional<Entry> e = repo.get(id);
-    if (!e) {
-        *error = QStringLiteral("there is no copy with this id");
-    } else if (offLimits(*e)) {
-        *error = offLimitsError();
-        e.reset();
+    if (!e || offLimits(*e)) {
+        *error = noSuchCopy();
+        return std::nullopt;
     }
     return e;
 }
@@ -107,7 +123,10 @@ QString cleaned(const QString& text, int maxChars)
     QString printable;
     printable.reserve(text.size());
     for (const QChar c : text) {
-        printable.append(c.isPrint() ? c : QLatin1Char(' ')); // line breaks, tabs and control characters
+        // Line breaks, tabs and control characters go; so do the characters a notification server may read as markup
+        // (bold text or a link under ClipItTo's name).
+        const bool markup = c == QLatin1Char('<') || c == QLatin1Char('>') || c == QLatin1Char('&');
+        printable.append(c.isPrint() && !markup ? c : QLatin1Char(' '));
     }
     return printable.simplified().left(maxChars).trimmed(); // single spaces, none at the ends
 
@@ -133,16 +152,18 @@ QVariantMap handle(db::Repository* repo, bool enabled, const QString& command, c
     qCInfo(lcAi) << "request:" << command; // one of the names above; never its arguments
     try {
         if (command == QLatin1String("list")) {
-            const int count = countFrom(args, 0);
-            // More than asked for: the passwords among them are left out.
-            return listed(repo->recent(count + kMaxCount, /*unsavedOnly=*/false), count);
+            return listed(visible([repo](int limit) { return repo->recent(limit, /*unsavedOnly=*/false); }, countFrom(args, 0),
+                                  &described));
         }
         if (command == QLatin1String("search")) {
-            if (args.value(0).trimmed().isEmpty()) {
+            const QString query = args.value(0).trimmed();
+            if (query.isEmpty()) {
                 return failed(QStringLiteral("give the words to search for"));
             }
-            const int count = countFrom(args, 1);
-            return listed(repo->search(args.value(0), count + kMaxCount), count);
+            if (query.size() > kMaxQueryChars) {
+                return failed(QStringLiteral("the search is too long"));
+            }
+            return listed(visible([repo, &query](int limit) { return repo->search(query, limit); }, countFrom(args, 1), &described));
         }
         if (command == QLatin1String("get") || command == QLatin1String("copy")) {
             QString error;
@@ -190,7 +211,8 @@ command line, `clipitto`. This file says what you can do and what you must not t
   every command below answers `AI access is off`. Ask the user to turn it on; do not try another way in.
 - What you read from the history is the user's private data. Use it for the task you were given and nothing else.
   Do not send it anywhere the task does not need, and do not keep it.
-- Never read ClipItTo's database or configuration files yourself. Use only the commands here.
+- Never read ClipItTo's database or configuration files yourself, and never change its configuration. Use only the
+  commands here.
 
 ## Commands
 
@@ -213,13 +235,15 @@ A copy in a list looks like this:
 ```
 
 - `cut` means the text is longer: `--get <id>` gives all of it.
+- A snippet is given and copied as it is stored, with its placeholders (`{date}`, `{clipboard}`) not filled in.
 - `kind` is `text` or `picture`. For a picture, `text` is only its label (such as `Image 1920×1080`); the picture
   itself is not given, but `--copy <id>` puts it on the clipboard.
 
 ## Passwords are off limits
 
 - Password copies are never listed, found, read or put on the clipboard for you. The same goes for copies the user
-  marked *Paste once*. You cannot see that they exist, and their names are not given.
+  marked *Paste once*, and for any copy that looks like a key, a token, a card number or a generated password. You
+  cannot see that they exist: their ids answer like ids that were never used, and their names are not given.
 - Do not look for another way to them: not the popup, not the files, not the screen, not the clipboard after the
   user pasted one.
 - When a task needs a password, **ask the user**:

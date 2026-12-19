@@ -43,7 +43,8 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 
 ### Other
 - **10. Text from pictures:** pick the Tesseract language from the picture itself.
-- **11. Command line for scripts:** `clipitto --list`, `--get N`, `--add`, `--paste N`, with JSON output.
+- **11. Command line for scripts:** `--paste N` is still open. `--list`, `--search`, `--get` and `--copy` with JSON output are
+  done (1.6.0, behind the *AI tools and scripts* setting); `--ingest` adds a text.
 - **14. Formatting:** RTF, and backups that carry the formatted version.
 - **15. Code highlighting** in previews.
 - **27. Send a copy to another of your computers** on the local network (needs its own decision: ClipItTo's first
@@ -104,3 +105,5 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 - Settings window with a sidebar, a search box and the long General page split into three (1.0.0).
 - Fingerprint unlock on Linux, sharp picture preview on high-DPI screens, picture paste decoded in the background (1.1.0).
 - Ignore while gaming, Windows (1.2.0).
+- **AI tools and scripts** (1.6.0): a setting, the command line options and a guide file; passwords stay off limits, a tool
+  can only ask the user for one.

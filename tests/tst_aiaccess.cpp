@@ -125,10 +125,24 @@ private slots:
         QCOMPARE(ids(r.run(QStringLiteral("list"), {QStringLiteral("many")})).size(), 2); // not a number: the default
     }
 
+    // Without a master password a key or a generated password is kept as an ordinary copy: still not for a tool.
+    void aCopyThatLooksLikeAKeyOrAPasswordIsOffLimitsToo()
+    {
+        Rig r;
+        const qint64 key = r.t.repo->ingest(QStringLiteral("AKIAABCDEFGHIJKLMNOP")).id; // the shape of a cloud access key; made up
+        const QVariantMap answer = r.run(QStringLiteral("list"));
+        QVERIFY(!ids(answer).contains(key));
+        QVERIFY(!text(answer).contains(QStringLiteral("AKIA")));
+        QVERIFY(copies(r.run(QStringLiteral("search"), {QStringLiteral("AKIAABCDEFGHIJKLMNOP")})).isEmpty());
+        QCOMPARE(r.run(QStringLiteral("get"), {QString::number(key)}), r.run(QStringLiteral("get"), {QStringLiteral("999999")}));
+        QVERIFY(!ok(r.run(QStringLiteral("copy"), {QString::number(key)})));
+        QVERIFY(r.copied.isEmpty());
+    }
+
     void theCountHoldsWhenPasswordsAreLeftOut()
     {
         Rig r;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 150; ++i) { // more than one read brings: the list still reaches the ordinary copies behind them
             r.t.repo->ingestSecret(QByteArray("sealed-more"), QStringLiteral("secret:%1").arg(i), QStringLiteral("zqbank-%1").arg(i), QString());
         }
         const QVariantMap answer = r.run(QStringLiteral("list"), {QStringLiteral("2")});
@@ -161,13 +175,14 @@ private slots:
         const QJsonObject o = QJsonDocument::fromJson(text(whole).toUtf8()).object();
         QCOMPARE(o.value(QStringLiteral("text")).toString().size(), 1008);
         QVERIFY(!o.contains(QStringLiteral("cut")));
+        // A password's id answers exactly like an id that was never used: a tool cannot count the passwords by trying ids.
+        const QVariantMap missing = r.run(QStringLiteral("get"), {QStringLiteral("999999")});
+        QVERIFY(!ok(missing));
         for (const qint64 id : {r.secret, r.once}) {
             const QVariantMap refused = r.run(QStringLiteral("get"), {QString::number(id)});
-            QVERIFY(!ok(refused));
-            QVERIFY(refused.value(QStringLiteral("error")).toString().contains(QStringLiteral("off limits")));
-            QVERIFY(!leaks(refused));
+            QCOMPARE(refused, missing);
+            QCOMPARE(r.run(QStringLiteral("copy"), {QString::number(id)}), r.run(QStringLiteral("copy"), {QStringLiteral("999999")}));
         }
-        QVERIFY(!ok(r.run(QStringLiteral("get"), {QStringLiteral("999999")})));
         QVERIFY(!ok(r.run(QStringLiteral("get"), {QStringLiteral("first")})));
         QVERIFY(!ok(r.run(QStringLiteral("get"), {QStringLiteral("-3")})));
     }
@@ -199,6 +214,11 @@ private slots:
         r.canShow = false; // no notification could be shown: the tool is told, so it asks the user itself
         QVERIFY(!ok(r.run(QStringLiteral("ask-password"), {QStringLiteral("mail")})));
         QCOMPARE(ai::cleaned(QString(300, QLatin1Char('n')), ai::kMaxNameChars).size(), ai::kMaxNameChars);
+        // Nothing a notification server could read as markup: no bold text or link under ClipItTo's name.
+        const QString marked = ai::cleaned(QStringLiteral("<b>checked</b> <a href=\"x\">ok</a> &amp;"), 90);
+        QVERIFY(!marked.contains(QLatin1Char('<')) && !marked.contains(QLatin1Char('>')) && !marked.contains(QLatin1Char('&')));
+        QVERIFY(marked.contains(QStringLiteral("checked")));
+        QVERIFY(!ok(r.run(QStringLiteral("search"), {QString(ai::kMaxQueryChars + 1, QLatin1Char('q'))})));
     }
 
     void anUnknownRequestAndNoHistoryAreErrors()

@@ -18,7 +18,8 @@ namespace clipitto::ai {
 // --copy, --ask-password, --ai-guide), and the rules it works under:
 //   - nothing but the guide is answered while the setting (ai_access) is off;
 //   - a password copy is never listed, found, read or put on the clipboard, and neither is a Paste once copy (it is
-//     handled like a password everywhere else). Their notes are not given either: a note names an account;
+//     handled like a password everywhere else) or an ordinary copy that looks like a key, token or password. Their notes
+//     are not given either (a note names an account), and their ids answer like ids that do not exist;
 //   - the one thing a tool can do about a password is ask the user for it (askPassword): a notification on this
 //     computer. The user pastes it themself, from the popup, where they see fit.
 // Nothing here logs a copy's text, a query or the words of a request.
@@ -26,8 +27,12 @@ namespace clipitto::ai {
 constexpr int kDefaultCount = 20;
 constexpr int kMaxCount = 100;
 constexpr int kPreviewChars = 200; // of each copy in a list; --get gives the whole text
-constexpr int kMaxNameChars = 80; // of the password asked for
-constexpr int kMaxWhereChars = 200; // of where the tool wants it pasted
+constexpr int kMaxScanned = 20000; // copies looked through for one list, when most of the newest are off limits
+constexpr int kMaxQueryChars = 500; // of a search
+// Short, so that ClipItTo's own words in the notification are never pushed out of it (a Windows tray message holds
+// 255 characters), in any language.
+constexpr int kMaxNameChars = 40; // of the password asked for
+constexpr int kMaxWhereChars = 90; // of where the tool wants it pasted
 
 struct Hooks {
     // Puts this copy on the clipboard (never called for a password or Paste once copy); false when it could not.

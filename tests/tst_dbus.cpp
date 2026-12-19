@@ -18,6 +18,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <tuple>
+
 using clipitto::Daemon;
 using clipitto::DaemonOptions;
 using clipitto::ipc::DbusControlChannel;

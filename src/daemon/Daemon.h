@@ -21,6 +21,7 @@
 #include "Translation.h"
 
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QThreadPool>
@@ -235,6 +236,9 @@ private:
     bool notify(const QString& title, const QString& body);
     bool copyForAssistant(const Entry& entry);
     bool showPasswordRequest(const QString& name, const QString& where);
+    static constexpr int kPasswordRequestGapMs = 10000;
+    QElapsedTimer m_lastPasswordRequest; // the last --ask-password that was shown
+    bool m_applyingSettings = false; // the reload under way comes from the Settings window (the user's own change)
     void askPasswordNote(qint64 id, const QString& source); // the name box on a new password copy, when it is wanted
     void applyDebugLog(); // debug lines and the log file follow --verbose and the debug_log setting
     void reload(bool forceShortcut);

@@ -3,6 +3,19 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.6.0: AI tools and scripts can use your history, never your passwords
+
+**New (3)**
+- **AI tools and scripts.** *Settings > General > Let AI tools and scripts use ClipItTo* (off unless you turn it on) lets an
+  AI tool or a script on your computer work with your history through the `clipitto` command: `--list`, `--search`,
+  `--get <id>` and `--copy <id>`, with JSON output.
+- **Passwords stay off limits.** Password copies, *Paste once* copies and copies that look like a key or a password are never
+  listed, found, read or copied this way, and a tool cannot tell that they exist.
+  A tool can only ask: `clipitto --ask-password "<name>" --where "<place>"` shows you a notification with what it asks for
+  and where. Nothing is unlocked or pasted; you paste the password yourself, if you think it is the right place.
+- **A guide file for the tool.** *Settings > General > Create the AI guide file…* saves a Markdown file with the commands
+  and the rules, to give to your AI tool. `clipitto --ai-guide` prints the same text.
+
 ## ClipItTo 1.5.2: less work for every copy
 
 **New (1)**

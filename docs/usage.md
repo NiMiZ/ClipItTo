@@ -547,6 +547,44 @@ unless you allow the program; temporarily allowing the local network is enough.
 - *Text is empty or wrong:* take the picture straight on and in good light; the text is read by the same engine as
   *Paste text from picture* (Settings › History & storage › *Read pictures in*).
 
+## AI tools and scripts
+
+An AI tool (an assistant that can run commands on your computer) or a script of your own can work with your history through
+the `clipitto` command. It is off until you turn it on: *Settings > General > Let AI tools and scripts use ClipItTo*
+(`ai_access`). While it is off, every command below answers "AI access is off".
+
+| Command | What it does |
+|---|---|
+| `clipitto --list [--count N]` | the latest copies, newest first, as JSON (20 unless you say, at most 100) |
+| `clipitto --search "<words>" [--count N]` | the copies that match; the words work as in the search box, filters included |
+| `clipitto --get <id>` | the whole text of one copy |
+| `clipitto --copy <id>` | puts that copy on the clipboard |
+| `clipitto --ask-password "<name>" [--where "<place>"]` | asks you to paste a password yourself (below) |
+| `clipitto --ai-guide` | prints the guide for the tool (works while the setting is off too) |
+
+**Passwords are off limits.** Password copies are never listed, found, read or put on the clipboard this way, and neither
+are copies marked *Paste once*, nor ordinary copies that look like a key, a token, a card number or a generated password.
+Their notes are not given either, and a tool cannot tell that they exist. When a tool needs a password it can only ask:
+`--ask-password` shows you a notification that says which password the tool asks for and where it wants it. Nothing is
+unlocked, and nothing is pasted. If you think it is the right place, go to that field, open ClipItTo and paste the
+password yourself. The tool is not told whether you did, and it can ask at most once in ten seconds. The words in
+quotation marks in that notification are the tool's own, so read
+them as a request, not as a fact: check the window and the field yourself, and never paste a password into the tool's
+own chat or terminal.
+
+**The guide file.** *Settings > General > Create the AI guide file…* saves a Markdown file with these commands and rules.
+Give it to the tool, or put it where the tool reads its instructions (for example a project's instructions file).
+The file is the same for everyone; nothing of yours is in it.
+
+**What to know before turning it on.**
+- What an AI tool reads from your history, it may send to the company that runs it. ClipItTo itself sends nothing.
+- The commands are open to every program that runs as you while the setting is on, not only to the tool you had in mind.
+- The setting is your consent, not a wall: a program that runs as you could turn it on by editing the configuration
+  file. ClipItTo shows a notification when that happens ("AI access was turned on in the configuration file").
+- A password typed or copied as plain text that does not look like one (a short word, a phrase) is an ordinary copy,
+  and a tool can read it. Only what ClipItTo keeps or recognises as a password is protected.
+- A picture is listed by its label only; `--copy` can still put it on the clipboard.
+
 ## Donate and contact support
 
 ClipItTo is free; donating is optional. *Settings › General › Donate…* only opens a web page in your browser when you
