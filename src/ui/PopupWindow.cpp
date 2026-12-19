@@ -17,6 +17,7 @@
 #include "SnapshotsWindow.h"
 #include "SearchController.h"
 #include "SearchHelp.h"
+#include "SmartActions.h"
 #include "Snippet.h"
 #include "TextTransform.h"
 #include "Theme.h"
@@ -25,6 +26,10 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
+#include <QUrl>
 #include <QHash>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -211,6 +216,10 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     , m_confirm(defaultConfirmPrompt())
     , m_deletePassword(defaultDeletePasswordPrompt())
     , m_qrView(defaultQrView())
+    , m_pasteEditPrompt(defaultPasteEditPrompt())
+    , m_previewView(defaultPreviewView())
+    , m_compareView(defaultCompareView())
+    , m_openUrl([](const QUrl& url) { return QDesktopServices::openUrl(url); })
     , m_snippetPrompt(defaultSnippetPrompt())
     , m_notify([](QWidget* parent, const QString& message) {
         QMessageBox::warning(parent, QStringLiteral("ClipItTo"), message);
@@ -462,6 +471,8 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
         m_search->setFocus();
         m_search->end(false);
     });
+    m_view->setSpacePreviews([this] { return m_search->text().isEmpty(); });
+    connect(m_view, &HistoryView::previewRequested, this, &PopupWindow::previewIndex);
     connect(m_view, &HistoryView::typedText, this, [this](QKeyEvent* event) {
         m_search->setFocus();
         QKeyEvent copy(event->type(), event->key(), event->modifiers(), event->text());
@@ -2115,6 +2126,12 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent, const
         snippet->setCheckable(true);
         snippet->setChecked(entry.snippet);
         menu->addAction(tr("Show as QR code…"), this, [this, id] { showQrCode(id); });
+        if (m_compareId != 0 && m_compareId != id) {
+            menu->addAction(tr("Compare with the remembered copy…"), this, [this, id] { compareWithRemembered(id); });
+        }
+        QAction* remember = menu->addAction(tr("Compare: remember this copy"), this, [this, id] { rememberForCompare(id); });
+        remember->setCheckable(true);
+        remember->setChecked(m_compareId == id);
         menu->addAction(tr("Show similar copies"), this, [this, id] { showSimilar(id); });
         if (m_similar) {
             menu->addAction(tr("Keep this one, delete the others"), this, [this, id] { keepOnlyThis(id); });
@@ -2125,6 +2142,9 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent, const
             mark->setToolTip(tr("Set a master password in Settings › Passwords first."));
             menu->setToolTipsVisible(true);
         }
+    }
+    if (!entry.secret) {
+        menu->addAction(tr("Preview\tSpace"), this, [this, id] { previewIndex(m_model->findEntry(id)); });
     }
     menu->addSeparator();
     // The copy can be filed, unfiled or pinned (auto-grouping, a sync) and the list read again while the menu is open:
@@ -2330,6 +2350,19 @@ QMenu* PopupWindow::createPasteAsMenu(const Entry& entry, QWidget* parent)
             }
         } else if (itemId == QLatin1String(pasteas::kNumber)) {
             addNumberBits(target, text);
+        } else if (itemId == QLatin1String(pasteas::kSmart)) {
+            addSmartActions(target, text);
+        } else if (itemId == QLatin1String(pasteas::kEdit)) {
+            target->addAction(tr("&Edit, then paste…"), this, [this, id = entry.id] { editAndPaste(id); });
+        } else if (itemId == QLatin1String(pasteas::kTypeOut)) {
+            if (m_canTypeOut && !text.isEmpty() && text.size() <= pasteas::kMaxTypedChars) {
+                QAction* type = target->addAction(tr("T&ype it out"), this, [this, text] {
+                    emit typeOutRequested(text);
+                    hidePopup();
+                });
+                type->setToolTip(tr("Types the text key by key, for places where a paste is blocked (a remote desktop, a "
+                                    "virtual machine, some sign-in fields). It stops if you switch to another window."));
+            }
         } else {
             for (const texttransform::Info& info : transforms) {
                 if (info.id != itemId) {
@@ -2903,6 +2936,149 @@ void PopupWindow::hideEvent(QHideEvent* event)
         emit closedAt(pos());
     }
     emit visibilityChanged(false);
+}
+
+void PopupWindow::addSmartActions(QMenu* menu, const QString& text)
+{
+    using Fit = smart::Action::Kind;
+    for (const smart::Action& action : smart::actionsFor(text)) {
+        const QString value = action.value;
+        switch (action.kind) {
+        case Fit::OpenLink:
+            menu->addAction(tr("&Open the link"), this, [this, value] {
+                hidePopup();
+                m_openUrl(QUrl(value, QUrl::StrictMode));
+            });
+            break;
+        case Fit::WriteMail:
+            menu->addAction(tr("&Write to this address"), this, [this, value] {
+                hidePopup();
+                QUrl mail;
+                mail.setScheme(QStringLiteral("mailto"));
+                mail.setPath(value);
+                m_openUrl(mail);
+            });
+            break;
+        case Fit::OpenFolder:
+            menu->addAction(tr("Open its &folder"), this, [this, value] {
+                // Looked at only now, when it was asked for: a path on a network drive can take seconds to answer.
+                QString path = value;
+                if (path.startsWith(QLatin1String("~/"))) {
+                    path = QDir::homePath() + path.mid(1);
+                }
+                const QFileInfo info(path);
+                if (!info.exists()) {
+                    showMessage(tr("This file or folder is not there (any more)."));
+                    return;
+                }
+                hidePopup();
+                // The folder itself, or the one a file is in. A Mac application is a folder that opening would start, and
+                // a shortcut is followed by the shell its own way: both count as a file here.
+                m_openUrl(QUrl::fromLocalFile(info.isDir() && !info.isBundle() && !info.isShortcut() ? info.absoluteFilePath() : info.absolutePath()));
+            });
+            break;
+        case Fit::PasteColor:
+        case Fit::PasteResult: {
+            QString label = action.kind == Fit::PasteColor ? tr("As %1").arg(value) : tr("Result: %1").arg(value);
+            label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+            menu->addAction(label, this, [this, value] {
+                emit textActivated(value);
+                hidePopup();
+            });
+            break;
+        }
+        }
+    }
+}
+
+void PopupWindow::editAndPaste(qint64 id)
+{
+    std::optional<Entry> entry;
+    try {
+        entry = m_repo.get(id);
+    } catch (const db::DbError& err) {
+        qCWarning(lcPopup) << "reading a copy to edit failed:" << err.what();
+        return;
+    }
+    if (!entry || entry->secret || entry->image) {
+        return; // a password's text is never shown in an edit box
+    }
+    std::optional<PasteEdit> answer;
+    {
+        ModalGuard guard(m_modalDepth);
+        answer = m_pasteEditPrompt(this, entry->content);
+    }
+    if (!answer || answer->text.isEmpty()) {
+        if (isVisible()) {
+            m_search->setFocus();
+        }
+        return;
+    }
+    if (answer->keep && answer->text != entry->content) {
+        // Through the same door as a copy from the clipboard would take: the size limit and the password checks apply.
+        emit keepEditedRequested(answer->text);
+    }
+    emit textActivated(answer->text);
+    hidePopup();
+}
+
+void PopupWindow::previewIndex(const QModelIndex& index)
+{
+    const Entry* e = entryFor(index);
+    if (!e || e->secret) {
+        return;
+    }
+    QImage picture;
+    QString text = e->content;
+    try {
+        if (e->image) {
+            picture.loadFromData(m_repo.imageData(e->id), "PNG");
+            if (picture.isNull()) {
+                return;
+            }
+        } else if (const std::optional<Entry> whole = m_repo.get(e->id)) {
+            if (whole->secret || whole->image) {
+                return; // the list held a row read before the copy was marked as a password
+            }
+            text = whole->content;
+        }
+    } catch (const db::DbError& err) {
+        qCWarning(lcPopup) << "reading a copy to preview failed:" << err.what();
+        return;
+    }
+    ModalGuard guard(m_modalDepth);
+    m_previewView(this, text, picture);
+}
+
+void PopupWindow::rememberForCompare(qint64 id)
+{
+    m_compareId = m_compareId == id ? 0 : id; // choosing it again forgets it
+    if (m_compareId != 0) {
+        flash(tr("Remembered. Right-click another copy › Compare with the remembered copy."));
+    }
+}
+
+void PopupWindow::compareWithRemembered(qint64 id)
+{
+    std::optional<Entry> first;
+    std::optional<Entry> second;
+    try {
+        first = m_repo.get(m_compareId);
+        second = m_repo.get(id);
+    } catch (const db::DbError& err) {
+        qCWarning(lcPopup) << "reading copies to compare failed:" << err.what();
+        return;
+    }
+    if (!first || first->secret || first->image) {
+        m_compareId = 0; // deleted meanwhile, or turned into a password
+        showMessage(tr("The remembered copy is not there any more."));
+        return;
+    }
+    if (!second || second->secret || second->image) {
+        return;
+    }
+    ModalGuard guard(m_modalDepth);
+    m_compareView(this, first->content, second->content);
 }
 
 } // namespace clipitto::ui

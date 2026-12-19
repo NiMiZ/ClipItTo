@@ -17,6 +17,7 @@ Back to the [README](../README.md).
 | `Alt+↑` / `Alt+↓` | move a group, or a pinned copy, up or down |
 | `Del` | delete the entry (on a group: delete the group, its copies are kept); in the search box too, when the cursor is at the end |
 | right-click or `Menu` | the same actions in a menu, plus new group / sub-group on groups |
+| `Space` (in the list, empty search box) | **Preview:** the whole copy in a large window; nothing is pasted (see below) |
 | `Ctrl+,` or ⚙ | settings |
 | `Esc` | close |
 
@@ -120,6 +121,41 @@ and goes nowhere else. About 2,900 characters fit at most; a longer copy says so
 (their text is never put on the screen) or pictures. A code is on the screen like any text: a screenshot or screen
 sharing can capture it, so close it when done (Esc), especially for Wi-Fi details.
 
+**What fits the copy.** The *Paste as* menu (Shift+Enter) starts with what makes sense for that text:
+- a web address (`http://` or `https://`, the whole copy, one line): *Open the link* in your browser. No other kind of
+  address is ever opened, so a copy cannot start a program this way;
+- an e-mail address: *Write to this address* opens your mail program;
+- the path of a file or folder on this computer: *Open its folder* in the file manager (it says so when the file is not
+  there any more). Not for a path on another computer (`\\server\share`);
+- a colour: *As rgb(255, 136, 0)* for `#ff8800`, and the other way round, pasted;
+- a sum: `12*1.17` offers *Result: 14.04*, pasted. Numbers, `+ - * /` and parentheses. A date (`19/12/2026`), a
+  phone number or a range (`5-3`, without spaces) is not taken for a sum; write `5 - 3` for that.
+
+Nothing is looked up or sent anywhere to decide this; a file's folder is only looked at when you choose the item. Like
+every *Paste as* item, it can be hidden or moved in Settings › Paste as (*What fits the copy*).
+
+**Edit, then paste.** Shift+Enter › *Edit, then paste…* opens the text in an edit box: fix a typo or cut a line, then
+*Paste* (Ctrl+Enter). The copy in the history stays as it was. Tick *Keep the changed text as a new copy* to also add
+the result to the history. To change the stored copy itself, use Ctrl+E instead. Not offered for pictures or password
+copies.
+
+**Preview (Space).** With the selection in the list and the search box empty, Space shows the whole copy in a large
+window: all of a long text, or a picture at its full size (a larger one is fitted to the screen). Space or Esc closes it;
+nothing is pasted and the popup stays open. Also *Preview* in the right-click menu. While you are searching, Space types
+a space in the search box. A password copy has no preview.
+
+**Compare two copies.** Right-click a text copy › *Compare: remember this copy*, then right-click another ›
+*Compare with the remembered copy…*: the two are shown side by side, the lines only the first has marked on the left,
+the lines only the second has on the right, and the same lines at the same height. Lines are compared whole, and
+Windows and Unix line ends count as the same. Up to 3,000 lines each. Not offered for pictures or password copies.
+
+**Type it out** (Windows). Shift+Enter › *Type it out* types the text into the window you came from key by key instead
+of pasting it, for places where paste is blocked: a remote desktop, a virtual machine's console, some sign-in fields.
+The clipboard is not touched. A line end is typed as Enter and a tab as Tab, so in a chat window a text of several lines
+is sent line by line, and a terminal runs each line without its paste warning. Typing stops when another window comes
+to the front, and on *Panic*; nothing is typed if the window you came from is gone, or while Ctrl, Alt or Shift stays
+held. Texts up to 10,000 characters. Not on Linux or macOS yet, and not for password copies.
+
 **Similar copies.** Right-click a text copy › *Show similar copies* lists only the copies that are the same text or
 very close to it. Two texts are close when, after trimming, turning every run of spaces, tabs and line breaks (any
 kind) into one space and ignoring upper and lower case, they are equal, or their lengths differ by at most 10% and at most
@@ -172,6 +208,12 @@ entry for text files in Files, Dolphin or Thunar: [Translate from anywhere](tran
 
 Example: `star: budget since:1w`. Words and filters are all required. Anything else with a colon (a URL,
 `foo:bar`) is searched as ordinary text.
+
+**Typing mistakes.** When nothing holds your words as typed, the list shows the copies that hold them with a typing
+mistake, under the heading *Nothing matches exactly. Close matches:*. `recieve` finds *receive*. A word of 5 to 8
+characters is forgiven one mistake (a wrong, missing or extra character, or two neighbours swapped), a longer one two;
+shorter words must be there as typed. It works best on longer words: a short word with the mistake in its middle can be
+missed. Searches with filters, `re:` and password searches are always exact.
 
 **Help in the search box.** Type exactly `/?` (spaces around it are ignored) and the list shows what the box understands:
 the filters above, `re:`, password search with `pw:` or your own keyword, and the quoting rules. It is not a search: it reads
@@ -497,6 +539,18 @@ tells you that the copy arrived. Several copies recorded at the same moment make
 
 On Linux the sound is played with `paplay`, or `canberra-gtk-play` when that is missing; with neither, and on any
 computer where the sound cannot be played, you hear the system beep instead.
+
+## The latest copy after a restart
+
+*Settings > General > After a restart, put the latest copy back on the clipboard* (`restore_clipboard`, off by default).
+A restart of the computer empties the clipboard. With this on, when ClipItTo starts and finds the clipboard empty, it
+puts the latest copy of the history back, so Ctrl+V pastes it at once. A clipboard that holds something is never
+replaced. The latest copy or nothing: when it is a password copy, a text that looks like a password or matches one of
+your password rules, a *Paste once* copy or a snippet, nothing is put back. If the last thing you copied was not
+recorded (recording was paused, or the copy was ignored), the latest recorded copy is the one that comes back.
+
+Windows only for now: on Linux and macOS ClipItTo cannot tell an empty clipboard from one it may not read, and it never
+replaces what might be there.
 
 ## The Settings window
 

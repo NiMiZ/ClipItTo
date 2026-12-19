@@ -3,6 +3,7 @@
 #include "AutoGroup.h"
 #include "ClipFilter.h"
 #include "GroupPath.h"
+#include "NearMatch.h"
 #include "SecretScan.h"
 #include "db/FtsQuery.h"
 #include "db/Sqlite.h"
@@ -800,6 +801,77 @@ std::vector<Entry> Repository::search(const QString& query, int limit, SearchMod
     auto found = mode == SearchMode::ForceLike || longTokens.isEmpty() ? searchLike(tokens, limit)
                                                                        : searchIndexed(longTokens, shortTokens, limit);
     return mergeNewest(std::move(found), searchPictureText(tokens, limit), limit); // pictures: by the text read from them
+}
+
+std::vector<Entry> Repository::searchNear(const QString& query, int limit)
+{
+    if (query.contains(QLatin1Char(':')) && SearchFilter::parse(query).hasFilters()) {
+        return {};
+    }
+    const QStringList tokens = fts::tokenize(query);
+    // The index holds groups of three letters. A mistyped word still shares most of its groups with the right one, so
+    // the copies that hold the most of them are the ones worth reading.
+    QStringList groups;
+    int nearWords = 0;
+    for (const QString& token : tokens) {
+        if (nearmatch::editsAllowed(token.size()) == 0) {
+            continue;
+        }
+        ++nearWords;
+        const QString lower = token.toLower();
+        for (qsizetype i = 0; i + 3 <= lower.size(); ++i) {
+            const QString group = lower.mid(i, 3);
+            if (!groups.contains(group)) {
+                groups << group;
+            }
+        }
+    }
+    if (nearWords == 0) {
+        return {};
+    }
+    QStringList phrases;
+    for (QString group : std::as_const(groups)) {
+        group.replace(QLatin1Char('"'), QLatin1String("\"\""));
+        phrases << QLatin1Char('"') + group + QLatin1Char('"');
+    }
+    Stmt s(m_db, "SELECT " CLIP_COLUMNS " FROM clips c JOIN (SELECT rowid AS rid FROM clips_fts WHERE clips_fts MATCH ?1 "
+                 "ORDER BY rank LIMIT ?2) f ON f.rid = c.id");
+    s.bindText(1, phrases.join(QLatin1String(" OR "))).bindInt(2, kNearCandidates);
+    std::vector<Entry> found;
+    // Read one by one, and no further once the budget is spent: a candidate can be a megabyte of text. Each mistyped
+    // word reads the text once more, so it is charged per word.
+    qint64 budget = kNearBudgetChars;
+    while (budget > 0 && s.step()) {
+        Entry e = readEntry(s);
+        // A password copy's content is its sealed form: only its note and group are text.
+        const QStringView parts[] = {e.secret ? QStringView() : QStringView(e.content), QStringView(e.note), QStringView(e.group)};
+        qint64 size = 0;
+        for (const QStringView part : parts) {
+            size += part.size();
+        }
+        budget -= size * nearWords;
+        const bool all = std::all_of(tokens.begin(), tokens.end(), [&parts](const QString& token) {
+            const int edits = nearmatch::editsAllowed(token.size());
+            return std::any_of(std::begin(parts), std::end(parts), [&](QStringView part) {
+                return edits > 0 ? nearmatch::containsNear(part, token, edits) : part.contains(token, Qt::CaseInsensitive);
+            });
+        });
+        if (all) {
+            found.push_back(std::move(e));
+        }
+    }
+    std::stable_sort(found.begin(), found.end(), [](const Entry& x, const Entry& y) {
+        return x.lastUsed != y.lastUsed ? x.lastUsed > y.lastUsed : x.id > y.id;
+    });
+    if (int(found.size()) > limit) {
+        found.resize(size_t(limit));
+    }
+    for (Entry& e : found) {
+        if (e.image) {
+            loadImageDetails(e); // as collect() does for every list
+        }
+    }
+    return found;
 }
 
 std::vector<Entry> Repository::searchPictureText(const QStringList& tokens, int limit)

@@ -10,6 +10,7 @@
 #include "db/Repository.h"
 
 #include <QSet>
+#include <QUrl>
 #include <QElapsedTimer>
 #include <QWidget>
 
@@ -117,6 +118,14 @@ public:
     static constexpr int kUndoMs = 10000;
     void setUndoMs(int ms); // tests shorten it
     void setQrView(QrView view) { m_qrView = std::move(view); }
+    void setPasteEditPrompt(PasteEditPrompt prompt) { m_pasteEditPrompt = std::move(prompt); }
+    void setPreviewView(PreviewView view) { m_previewView = std::move(view); }
+    void setCompareView(CompareView view) { m_compareView = std::move(view); }
+    // Opens a link, a mail address or a folder for "what fits the copy"; tests never start a browser. The default is
+    // QDesktopServices::openUrl.
+    void setOpenUrl(std::function<bool(const QUrl&)> open) { m_openUrl = std::move(open); }
+    // Whether the daemon can type a text out key by key here (the "Type it out" item is hidden otherwise).
+    void setCanTypeOut(bool can) { m_canTypeOut = can; }
     // Snippets: what {clipboard} stands for (the owner reads the system clipboard; a copy a password manager marked is
     // never read) and the box that asks for the {ask:Name} values.
     struct ClipboardText {
@@ -178,6 +187,14 @@ public:
     QMenu* createPasteAsMenu(const Entry& entry, QWidget* parent);
     QAction* addPasteOnceItem(QMenu* menu, const QString& label, const Entry& entry); // the "Paste once" toggle, an item of the Paste as list
     void showQrCode(qint64 id);
+    // What fits a text copy (SmartActions.h), as items of `menu`: open the link, write to the address, open the folder,
+    // the colour written the other way, the result of the sum.
+    void addSmartActions(QMenu* menu, const QString& text);
+    void editAndPaste(qint64 id); // "Edit, then paste…"
+    void previewIndex(const QModelIndex& index); // the big preview (Space); nothing for a password or a group row
+    void rememberForCompare(qint64 id);
+    void compareWithRemembered(qint64 id);
+    qint64 rememberedForCompare() const { return m_compareId; }
 
     // "Show similar copies" (roadmap 22, PopupSimilar.cpp): the list shows only the copies whose text is the same as
     // copy `id`'s once normalised, or very close to it (see Similar.h). The scan runs in slices of a few ms on the GUI
@@ -259,6 +276,10 @@ signals:
     // "Paste as…": this text (the copy, transformed) goes to the clipboard and into the window; the
     // stored copy is not touched.
     void textActivated(const QString& text);
+    // "Edit, then paste" with "keep as a new copy": this text is to be added to the history like a copy.
+    void keepEditedRequested(const QString& text);
+    // "Type it out": this text is to be typed key by key into the window the user came from. Never a password.
+    void typeOutRequested(const QString& text);
     // "With formatting": paste the copy with its HTML version too (the owner reads it: Repository::richText).
     void richActivated(const clipitto::Entry& entry);
     // Ctrl+E saved a new text for this copy (its place and time are unchanged).
@@ -381,6 +402,12 @@ private:
     ConfirmPrompt m_confirm;
     ConfirmPrompt m_deletePassword; // "Delete this password copy?" after a Paste once of a password copy
     QrView m_qrView;
+    PasteEditPrompt m_pasteEditPrompt;
+    PreviewView m_previewView;
+    CompareView m_compareView;
+    std::function<bool(const QUrl&)> m_openUrl;
+    bool m_canTypeOut = false;
+    qint64 m_compareId = 0; // the copy "Compare: remember this copy" was chosen on; 0 = none
     std::function<ClipboardText()> m_clipboardText;
     SnippetPrompt m_snippetPrompt;
     Notify m_notify;

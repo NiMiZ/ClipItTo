@@ -570,22 +570,22 @@ private slots:
         const auto& text = d.pasteAsEditor(false);
         const auto& picture = d.pasteAsEditor(true);
         QVERIFY(text.list && picture.list);
-        QCOMPARE(text.list->count(), 18);
+        QCOMPARE(text.list->count(), 21);
         QCOMPARE(picture.list->count(), 5);
-        QCOMPARE(text.list->item(0)->data(Qt::UserRole).toString(), QStringLiteral("upper"));
+        QCOMPARE(text.list->item(0)->data(Qt::UserRole).toString(), QStringLiteral("smart"));
         QVERIFY(d.config().pasteAsText.isEmpty()); // untouched: the built-in list
         QVERIFY(d.config().pasteAsPicture.isEmpty());
         QVERIFY(d.config().pasteAsOthers); // on by default
         QVERIFY(!text.up->isEnabled());
 
-        text.list->setCurrentRow(0);
+        text.list->setCurrentRow(1); // upper, after "what fits the copy"
         text.down->click();
-        QCOMPARE(text.list->item(1)->data(Qt::UserRole).toString(), QStringLiteral("upper"));
-        QCOMPARE(text.list->currentRow(), 1);
-        text.list->item(0)->setCheckState(Qt::Unchecked); // lower
-        QVERIFY(d.config().pasteAsText.startsWith(QLatin1String("-lower,upper,title")));
+        QCOMPARE(text.list->item(2)->data(Qt::UserRole).toString(), QStringLiteral("upper"));
+        QCOMPARE(text.list->currentRow(), 2);
+        text.list->item(1)->setCheckState(Qt::Unchecked); // lower
+        QVERIFY(d.config().pasteAsText.startsWith(QLatin1String("smart,-lower,upper,title")));
         text.up->click();
-        QVERIFY(d.config().pasteAsText.startsWith(QLatin1String("upper,-lower,title")));
+        QVERIFY(d.config().pasteAsText.startsWith(QLatin1String("smart,upper,-lower,title")));
 
         picture.list->setCurrentRow(3);
         picture.up->click();
@@ -595,8 +595,8 @@ private slots:
         Config again = start;
         again.pasteAsText = d.config().pasteAsText;
         SettingsDialog d2(again, *t.repo, {});
-        QCOMPARE(d2.pasteAsEditor(false).list->item(1)->data(Qt::UserRole).toString(), QStringLiteral("lower"));
-        QCOMPARE(d2.pasteAsEditor(false).list->item(1)->checkState(), Qt::Unchecked);
+        QCOMPARE(d2.pasteAsEditor(false).list->item(2)->data(Qt::UserRole).toString(), QStringLiteral("lower"));
+        QCOMPARE(d2.pasteAsEditor(false).list->item(2)->checkState(), Qt::Unchecked);
 
         text.reset->click();
         picture.reset->click();

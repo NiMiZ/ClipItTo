@@ -201,6 +201,7 @@ const std::map<QString, std::function<void(SettingsDialog&)>>& controlChanges()
         {"debug_log", [](SettingsDialog& d) { toggle(d.debugLogBox()); }},
         {"update_check_auto", [](SettingsDialog& d) { toggle(d.updateAutoBox()); }},
         {"copy_sound", [](SettingsDialog& d) { toggle(d.copySoundBox()); }},
+        {"restore_clipboard", [](SettingsDialog& d) { toggle(d.restoreClipboardBox()); }},
         {"ai_access", [](SettingsDialog& d) { toggle(d.aiAccessBox()); }},
         {"keyboard_layouts", [](SettingsDialog& d) { toggle(d.layoutBox(QStringLiteral("he"))); }},
         {"paste_as_text",

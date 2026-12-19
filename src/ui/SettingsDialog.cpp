@@ -408,6 +408,14 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_copySound->setChecked(config.copySound);
     m_copySound->setToolTip(QStringLiteral("<p>%1</p>").arg(tr("A short knock sound each time ClipItTo receives a copy. Off by default.")));
     appearanceForm->addRow(QString(), m_copySound);
+    m_restoreClipboard = new QCheckBox(tr("After a restart, put the latest copy back on the clipboard"), this);
+    m_restoreClipboard->setObjectName(QStringLiteral("restoreClipboardBox"));
+    m_restoreClipboard->setChecked(config.restoreClipboard);
+    m_restoreClipboard->setToolTip(QStringLiteral("<p>%1</p>").arg(
+        tr("When ClipItTo starts and the clipboard is empty, as it is after the computer restarted, the latest copy "
+           "goes back on it, so Ctrl+V pastes it at once. What is on the clipboard is never replaced. Never a password, a "
+           "Paste once copy or a snippet. Windows only for now.")));
+    appearanceForm->addRow(QString(), m_restoreClipboard);
 
     m_copies->setRange(1, 500);
     m_copies->setValue(config.recentCount);
@@ -2172,6 +2180,7 @@ Config SettingsDialog::config() const
     c.debugLog = m_debugLog->isChecked();
     c.updateCheckAuto = m_updateAuto->isChecked();
     c.copySound = m_copySound->isChecked();
+    c.restoreClipboard = m_restoreClipboard->isChecked();
     c.aiAccess = m_aiAccess->isChecked();
     {
         QStringList ids;

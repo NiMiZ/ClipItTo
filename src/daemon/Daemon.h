@@ -85,6 +85,9 @@ struct DaemonOptions {
     // Pastes with synthetic keys where there is no desktop integration (tests replace it, so
     // they never type real keys); returns false where that isn't possible.
     std::function<bool(PasteKeys)> syntheticPaste;
+    // Replaces typing a piece of a text into the focused window ("Type it out"; tests never type real keys). Returns
+    // false to say the window the typing started in is no longer in front. Null: the platform's own (Windows only).
+    std::function<bool(const QString& piece)> syntheticType;
     // Whether Ctrl, Alt, Shift or Win is still held when the paste keys are due (tests). Null: the platform's answer, and
     // "no" where syntheticPaste is replaced.
     std::function<bool()> modifiersHeld;
@@ -115,6 +118,10 @@ struct DaemonOptions {
     std::shared_ptr<update::Fetcher> updateFetcher;
     QString updateStatePath;
     int updateAutoDelayMs = 20000; // the automatic check (only when update_check_auto is on) waits this long after start
+    // "After a restart, put the latest copy back": how long after start-up the clipboard is looked at, and whether it
+    // is surely empty then (null: the platform's answer, which is "can't tell" outside Windows; tests answer).
+    int restoreClipboardDelayMs = 1500;
+    std::function<bool()> clipboardEmpty;
     int panicQuietMs = 500; // after a panic, copies arriving this long are ignored (one on its way must not put back what was wiped)
     int autoForgetIntervalMs = 60000; // how often the auto_forget rules run (tests shorten it)
     std::function<QDateTime()> autoForgetClock; // what "now" is for the rules; null: the system clock (tests)
@@ -262,6 +269,10 @@ private:
     void indexNextPicture(); // search inside pictures: reads the next picture that was not read yet, one at a time
     void setUpOcr(); // whether text can be read from pictures here, and the popup's menu entry
     void onTextActivated(const QString& text);
+    void onTypeOutRequested(const QString& text); // "Type it out": the text is typed, the clipboard is not touched
+    void typeNextPiece(quint64 run, quint64 epoch, int waitedMs);
+    void onKeepEditedRequested(const QString& text);
+    void restoreClipboard(); // restore_clipboard: the latest copy back on an empty clipboard, once after start-up // "Edit, then paste" with "keep as a new copy"
     void onRichActivated(const Entry& entry);
     void onTextEdited(qint64 id, const QString& text);
     // Types the paste keys after the popup has hidden. `done(sent)` says whether they went out (false: paste_on_enter
@@ -349,6 +360,9 @@ private:
     void playCopySoundOnce();
     bool m_suppressIndex = false; // a picture from the phone is being stored: its text is set by the phone code, not read again
     std::optional<QList<translate::Pack>> m_packs; // the installed language packs as last read; empty: read them again
+    QString m_typeText; // what "Type it out" is still typing; emptied when done, stopped or on a panic
+    qsizetype m_typePos = 0;
+    quint64 m_typeRun = 0; // counts "Type it out" requests: a new one ends the one before
     quint64 m_panicEpoch = 0; // counts panics: an answer that was started before one is dropped
     bool m_panicAfterConversion = false; // a panic came while the file was being converted
     quint64 m_panicShortcutRequest = 0;

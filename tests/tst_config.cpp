@@ -62,6 +62,15 @@ private slots:
         QVERIFY(Config::fromToml(on.toToml()).aiAccess);
     }
 
+    void restoreClipboard()
+    {
+        QVERIFY(!Config().restoreClipboard); // off by default: nothing is put on the clipboard unasked
+        QVERIFY(Config::fromToml("restore_clipboard = true\n").restoreClipboard);
+        Config on;
+        on.restoreClipboard = true;
+        QVERIFY(Config::fromToml(on.toToml()).restoreClipboard);
+    }
+
     void copySound()
     {
         QVERIFY(!Config().copySound); // off by default: existing users are not surprised

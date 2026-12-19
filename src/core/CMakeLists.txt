@@ -22,12 +22,15 @@ add_library(clipitto_core STATIC
     NumberText.cpp NumberText.h
     PasteAs.cpp PasteAs.h
     PasteKeys.cpp PasteKeys.h
+    TextDiff.cpp TextDiff.h
     TextTransform.cpp TextTransform.h
     SecretScan.cpp SecretScan.h
     SelfTest.cpp SelfTest.h
+    SmartActions.cpp SmartActions.h
     SelfTestChecks.cpp SelfTestChecks.h
     SearchFilter.cpp SearchFilter.h
     SearchHelp.cpp SearchHelp.h
+    NearMatch.cpp NearMatch.h
     RegexSearch.cpp RegexSearch.h
     Similar.cpp Similar.h
     Snippet.cpp Snippet.h

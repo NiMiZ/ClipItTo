@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "AiAccess.h"
+#include "PasswordRules.h"
 #include "CapturePipeline.h"
 #include "ClipFilter.h"
 #include "NativeClipboard.h"
@@ -450,6 +451,9 @@ Daemon::StartResult Daemon::start(QString* error)
     startCapture();
 
     m_writer = std::make_unique<ClipboardWriter>(QGuiApplication::clipboard(), m_pipeline->filter(), m_integration);
+    if (m_config.restoreClipboard) {
+        QTimer::singleShot(m_options.restoreClipboardDelayMs, this, &Daemon::restoreClipboard);
+    }
     ui::applyTheme(m_config.theme);
     m_popup = std::make_unique<ui::PopupWindow>(*m_repo, m_config);
     connect(m_popup.get(), &ui::PopupWindow::dialogLeftBehind, this, [this] {
@@ -507,6 +511,9 @@ Daemon::StartResult Daemon::start(QString* error)
     });
     connect(m_popup.get(), &ui::PopupWindow::textActivated, this, &Daemon::onTextActivated);
     connect(m_popup.get(), &ui::PopupWindow::richActivated, this, &Daemon::onRichActivated);
+    connect(m_popup.get(), &ui::PopupWindow::typeOutRequested, this, &Daemon::onTypeOutRequested);
+    connect(m_popup.get(), &ui::PopupWindow::keepEditedRequested, this, &Daemon::onKeepEditedRequested);
+    m_popup->setCanTypeOut(m_options.syntheticType || canTypeText());
     connect(m_popup.get(), &ui::PopupWindow::textEdited, this, &Daemon::onTextEdited);
     m_popup->setMaxItemBytes(m_config.maxItemBytes);
     connect(m_popup.get(), &ui::PopupWindow::aboutToShow, this, [this] {
@@ -836,6 +843,110 @@ void Daemon::onTextActivated(const QString& text)
 {
     m_writer->setText(text); // a transformed copy: the stored one keeps its place and text
     pasteIfWanted();
+}
+
+void Daemon::restoreClipboard()
+{
+    if (!m_config.restoreClipboard || !m_repo || !m_writer) {
+        return; // turned off meanwhile, or the history is not open (being converted, or its key is missing)
+    }
+    // Only where an empty clipboard can be told for sure from one that is busy or may not be read (Windows today):
+    // what is on the clipboard is never replaced.
+    if (!(m_options.clipboardEmpty ? m_options.clipboardEmpty() : clipboardKnownEmpty().value_or(false))) {
+        return;
+    }
+    if (m_forgetter && m_forgetter->hasMore()) {
+        return; // copies that are due to be forgotten are still there: none of them goes back
+    }
+    try {
+        const std::vector<Entry> latest = m_repo->recent(1, /*unsavedOnly=*/false);
+        if (latest.empty()) {
+            return;
+        }
+        const Entry& e = latest.front();
+        // The latest copy in the history or nothing: an older one in its place would not be what Ctrl+V is expected to
+        // give. A password stays sealed, a text that looks like one or matches the user's password rules is not put
+        // anywhere unasked, a Paste once copy was meant for one paste, and a snippet's stored text is its template.
+        if (ai::offLimits(e) || e.snippet || (!e.image && passwordrules::matchesAny(m_config.passwordRules, e.content))) {
+            return;
+        }
+        if (e.image) {
+            const QByteArray png = m_repo->imageData(e.id);
+            if (png.isEmpty()) {
+                return;
+            }
+            m_writer->setImage(png, e.contentHash.mid(int(qstrlen("image:"))));
+        } else {
+            m_writer->setText(e.content);
+        }
+        qCInfo(lcDaemon) << "the clipboard was empty at start-up: the latest copy was put back on it";
+    } catch (const db::DbError& err) {
+        qCWarning(lcDaemon) << "putting the latest copy back failed:" << err.what();
+    }
+}
+
+void Daemon::onKeepEditedRequested(const QString& text)
+{
+    // The same way in as a copy from the clipboard: the size limit, the pause and the password checks all apply.
+    if (m_pipeline) {
+        m_pipeline->setSentByUser(true); // asked for by hand: a running game does not hold it back
+        m_pipeline->process(text, {QStringLiteral("text/plain")});
+        m_pipeline->setSentByUser(false);
+    }
+}
+
+void Daemon::onTypeOutRequested(const QString& text)
+{
+    m_typeText = text;
+    m_typePos = 0;
+    // Give the window the user came from time to get the focus back after the popup hides, as for a paste.
+    QTimer::singleShot(80, this, [this, run = ++m_typeRun, epoch = m_panicEpoch] { typeNextPiece(run, epoch, 0); });
+}
+
+void Daemon::typeNextPiece(quint64 run, quint64 epoch, int waitedMs)
+{
+    if (run != m_typeRun) {
+        return; // a newer request took over
+    }
+    const auto stop = [this] {
+        m_typeText.clear();
+        m_typePos = 0;
+    };
+    if (epoch != m_panicEpoch) {
+        stop(); // a panic: nothing more is typed
+        return;
+    }
+    constexpr int kStepMs = 15;
+    constexpr int kMaxWaitMs = 1500;
+    // The keys of the shortcut that opened the menu may still be down, and would turn the letters into shortcuts.
+    if (m_typePos == 0 && modifiersHeldForPaste()) {
+        if (waitedMs < kMaxWaitMs) {
+            QTimer::singleShot(kStepMs, this, [this, run, epoch, waitedMs] { typeNextPiece(run, epoch, waitedMs + kStepMs); });
+        } else {
+            stop(); // still held: Ctrl+Enter or Alt+Tab is not what the text says
+            notify(QStringLiteral("ClipItTo"), tr("Nothing was typed: let go of Ctrl, Alt and Shift first."));
+        }
+        return;
+    }
+    constexpr qsizetype kPiece = 16; // a few keys at a time: remote desktops drop keys that come too fast
+    const QString piece = m_typeText.mid(m_typePos, kPiece);
+    const bool sent = m_options.syntheticType
+                          ? m_options.syntheticType(piece)
+                          : typeWithSyntheticKeys(piece, m_typePos == 0) == TypeResult::Sent;
+    if (!sent) {
+        const bool started = m_typePos > 0;
+        stop();
+        qCInfo(lcDaemon) << "type it out: stopped, the window is no longer in front";
+        notify(QStringLiteral("ClipItTo"), started ? tr("Typing stopped: another window came to the front.")
+                                                   : tr("Nothing was typed: the window you came from is not in front."));
+        return;
+    }
+    m_typePos += piece.size();
+    if (m_typePos >= m_typeText.size()) {
+        stop();
+        return;
+    }
+    QTimer::singleShot(kStepMs, this, [this, run, epoch] { typeNextPiece(run, epoch, 0); });
 }
 
 PasteTarget Daemon::currentPasteTarget() const

@@ -3,6 +3,27 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.7.0: actions that fit the copy, preview, compare, and search that forgives a typo
+
+**New (7)**
+- **What fits the copy.** The *Paste as* menu (Shift+Enter) now starts with what makes sense for that text: *Open the link*
+  for a web address, *Write to this address* for an e-mail address, *Open its folder* for a file path, a colour written the
+  other way (`#ff8800` ⇄ `rgb(255, 136, 0)`), and the result of a sum (`12*1.17` → *Result: 14.04*). Only web addresses
+  are ever opened.
+- **Edit, then paste.** Shift+Enter › *Edit, then paste…* opens the text in an edit box for this one paste. The copy in the
+  history stays as it was; a tick keeps the changed text as a new copy.
+- **Preview on Space.** Space on a copy shows all of it in a large window: a long text, or a picture at full size. Nothing
+  is pasted. Not for password copies.
+- **Compare two copies.** Right-click › *Compare: remember this copy*, then *Compare with the remembered copy…* on
+  another: side by side, with the lines that differ marked.
+- **Type it out** (Windows). Shift+Enter › *Type it out* types the text key by key instead of pasting it, for a remote
+  desktop, a virtual machine or a field that blocks paste. It stops when another window comes to the front.
+- **Search forgives a typing mistake.** When nothing matches as typed, the copies that match with a typo are listed under
+  *Nothing matches exactly. Close matches:* (`recieve` finds *receive*).
+- **The latest copy after a restart.** *Settings > General > After a restart, put the latest copy back on the clipboard*
+  (off unless you turn it on): when ClipItTo starts and the clipboard is empty, Ctrl+V pastes your latest copy again.
+  Never a password or a *Paste once* copy, and what is on the clipboard is never replaced. Windows only for now.
+
 ## ClipItTo 1.6.0: AI tools and scripts can use your history, never your passwords
 
 **New (4)**

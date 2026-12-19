@@ -30,13 +30,16 @@ private slots:
             }
         }
         const QList<Item> text = textItems();
-        QCOMPARE(text.first().id, QStringLiteral("upper"));
-        QCOMPARE(text.at(text.size() - 5).id, QStringLiteral("layout"));
-        QCOMPARE(text.at(text.size() - 4).id, QStringLiteral("translate"));
-        QCOMPARE(text.at(text.size() - 3).id, QStringLiteral("rich")); // offered only for a copy that has a formatted version
-        QCOMPARE(text.at(text.size() - 2).id, QStringLiteral("number")); // offered only for a copy that is a number
+        QCOMPARE(text.first().id, QStringLiteral("smart")); // what fits the copy: only offered for a link, a path, a sum…
+        QCOMPARE(text.at(1).id, QStringLiteral("upper"));
+        QCOMPARE(text.at(text.size() - 7).id, QStringLiteral("layout"));
+        QCOMPARE(text.at(text.size() - 6).id, QStringLiteral("translate"));
+        QCOMPARE(text.at(text.size() - 5).id, QStringLiteral("rich")); // offered only for a copy that has a formatted version
+        QCOMPARE(text.at(text.size() - 4).id, QStringLiteral("number")); // offered only for a copy that is a number
+        QCOMPARE(text.at(text.size() - 3).id, QStringLiteral("edit"));
+        QCOMPARE(text.at(text.size() - 2).id, QStringLiteral("type")); // offered only where keys can be sent
         QCOMPARE(text.last().id, QStringLiteral("once")); // Paste once, a toggle
-        QCOMPARE(text.size(), 18);
+        QCOMPARE(text.size(), 21);
         QCOMPARE(pictureItems().size(), 5);
         QCOMPARE(pictureItems().last().id, QStringLiteral("once"));
     }
@@ -45,7 +48,7 @@ private slots:
     {
         const QList<Item> items = textItems();
         QCOMPARE(resolve(QString(), items).size(), items.size());
-        QVERIFY(resolve(QStringLiteral("  "), items).first() == (Choice{QStringLiteral("upper"), true}));
+        QVERIFY(resolve(QStringLiteral("  "), items).first() == (Choice{QStringLiteral("smart"), true}));
         QCOMPARE(serialize(resolve(QString(), items), items), QString());
         // Only unknown ids: also the default.
         QCOMPARE(serialize(resolve(QStringLiteral("nope,zzz"), items), items), QString());

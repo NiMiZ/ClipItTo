@@ -168,6 +168,7 @@ public:
     QPushButton* updateButton() const { return m_updateButton; }
     QCheckBox* updateAutoBox() const { return m_updateAuto; }
     QCheckBox* copySoundBox() const { return m_copySound; }
+    QCheckBox* restoreClipboardBox() const { return m_restoreClipboard; }
 
     Config config() const;
     bool groupsChanged() const { return m_groupsChanged; }
@@ -472,6 +473,7 @@ private:
     QPushButton* m_updateButton = nullptr;
     QCheckBox* m_updateAuto = nullptr;
     QCheckBox* m_copySound = nullptr;
+    QCheckBox* m_restoreClipboard = nullptr;
     QCheckBox* m_aiAccess = nullptr;
     QPushButton* m_aiGuideButton = nullptr;
     std::function<QString(QWidget*)> m_guidePrompt;

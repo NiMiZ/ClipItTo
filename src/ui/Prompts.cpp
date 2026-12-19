@@ -4,14 +4,18 @@
 
 #include "PasswordPolicy.h"
 #include "QrImage.h"
+#include "TextDiff.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEventLoop>
 #include <QFormLayout>
+#include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
@@ -20,6 +24,10 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTextCursor>
 #include <QLoggingCategory>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -464,6 +472,187 @@ SyncPassphrasePrompt defaultSyncPassphrasePrompt()
         chosen->clear();
         repeat->clear();
         return answer;
+    };
+}
+
+} // namespace clipitto::ui
+
+namespace clipitto::ui {
+
+namespace {
+
+QString popupTr(const char* s)
+{
+    return QCoreApplication::translate("clipitto::ui::PopupWindow", s);
+}
+
+// Closes its dialog on Space too (Esc does already): the key that opened the preview also puts it away.
+class SpaceCloses : public QObject {
+public:
+    explicit SpaceCloses(QDialog* dialog) : QObject(dialog), m_dialog(dialog) {}
+
+protected:
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Space) {
+            m_dialog->reject();
+            return true;
+        }
+        return false;
+    }
+
+private:
+    QDialog* m_dialog;
+};
+
+QPlainTextEdit* readOnlyText(QWidget* parent, const QString& text)
+{
+    auto* view = new QPlainTextEdit(parent);
+    view->setPlainText(text); // plain: a copy is never rendered as HTML
+    view->setReadOnly(true);
+    view->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    return view;
+}
+
+} // namespace
+
+PasteEditPrompt defaultPasteEditPrompt()
+{
+    return [](QWidget* parent, const QString& text) -> std::optional<PasteEdit> {
+        QDialog dialog(parent);
+        dialog.setWindowTitle(popupTr("Edit, then paste"));
+        dialog.resize(560, 360);
+        auto* layout = new QVBoxLayout(&dialog);
+        auto* box = new SaveTextEdit; // Ctrl+Enter pastes, as it saves in the Ctrl+E box
+        box->save = [&dialog] { dialog.accept(); };
+        box->setObjectName(QStringLiteral("pasteEditBox"));
+        box->setPlainText(text);
+        box->setTabChangesFocus(true); // Tab reaches the buttons; a tab character can be pasted in
+        layout->addWidget(box);
+        auto* keep = new QCheckBox(popupTr("Keep the changed text as a new copy"), &dialog);
+        keep->setObjectName(QStringLiteral("pasteEditKeepBox"));
+        keep->setToolTip(popupTr("Off: the change is used for this paste only. The copy you started from stays as it is either way."));
+        layout->addWidget(keep);
+        auto* buttons = new QDialogButtonBox(&dialog);
+        QPushButton* paste = buttons->addButton(popupTr("Paste"), QDialogButtonBox::AcceptRole);
+        paste->setToolTip(popupTr("Ctrl+Enter"));
+        buttons->addButton(QDialogButtonBox::Cancel);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        box->setFocus();
+        if (dialog.exec() != QDialog::Accepted) {
+            return std::nullopt;
+        }
+        return PasteEdit{box->toPlainText(), keep->isChecked()};
+    };
+}
+
+PreviewView defaultPreviewView()
+{
+    return [](QWidget* parent, const QString& text, const QImage& picture) {
+        QDialog dialog(parent);
+        dialog.setWindowTitle(popupTr("Preview"));
+        auto* layout = new QVBoxLayout(&dialog);
+        const QRect screen = (parent && parent->screen() ? parent->screen() : QGuiApplication::primaryScreen())->availableGeometry();
+        const QSize most(screen.width() * 8 / 10, screen.height() * 8 / 10);
+        if (!picture.isNull()) {
+            auto* area = new QScrollArea(&dialog);
+            auto* label = new QLabel(area);
+            label->setObjectName(QStringLiteral("previewPicture"));
+            // Smaller than the window: shown as it is. Larger: fitted, never enlarged.
+            const QSize room = most - QSize(48, 96);
+            const QPixmap pixmap = QPixmap::fromImage(picture);
+            label->setPixmap(pixmap.width() > room.width() || pixmap.height() > room.height()
+                                 ? pixmap.scaled(room, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                                 : pixmap);
+            label->setAlignment(Qt::AlignCenter);
+            area->setWidget(label);
+            area->setWidgetResizable(true);
+            area->setFrameShape(QFrame::NoFrame);
+            layout->addWidget(area);
+            auto* size = new QLabel(QStringLiteral("%1 × %2").arg(picture.width()).arg(picture.height()), &dialog);
+            size->setAlignment(Qt::AlignCenter);
+            layout->addWidget(size);
+            dialog.resize(qMin(most.width(), label->pixmap().width() + 48), qMin(most.height(), label->pixmap().height() + 96));
+        } else {
+            QPlainTextEdit* view = readOnlyText(&dialog, text);
+            view->setObjectName(QStringLiteral("previewText"));
+            layout->addWidget(view);
+            dialog.resize(qMin(most.width(), 900), qMin(most.height(), 640));
+        }
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        auto* closer = new SpaceCloses(&dialog);
+        for (QWidget* w : dialog.findChildren<QWidget*>()) {
+            w->installEventFilter(closer);
+        }
+        dialog.installEventFilter(closer);
+        dialog.exec();
+    };
+}
+
+CompareView defaultCompareView()
+{
+    return [](QWidget* parent, const QString& left, const QString& right) {
+        QDialog dialog(parent);
+        dialog.setWindowTitle(popupTr("Compare"));
+        dialog.resize(980, 620);
+        auto* layout = new QVBoxLayout(&dialog);
+        auto* summary = new QLabel(&dialog);
+        summary->setObjectName(QStringLiteral("compareSummary"));
+        summary->setWordWrap(true);
+        layout->addWidget(summary);
+        const std::optional<QList<textdiff::Row>> rows = textdiff::compare(left, right);
+        if (!rows) {
+            summary->setText(popupTr("These copies are too long to compare here (more than %1 lines).").arg(textdiff::kMaxLines));
+        } else {
+            const textdiff::Counts counts = textdiff::count(*rows);
+            summary->setText(counts.left == 0 && counts.right == 0
+                                 ? popupTr("The two copies are the same.")
+                                 : popupTr("%1 lines only in the first (left), %2 only in the second (right), %3 the same.")
+                                       .arg(counts.left)
+                                       .arg(counts.right)
+                                       .arg(counts.same));
+            auto* row = new QHBoxLayout;
+            QPlainTextEdit* sides[2] = {readOnlyText(&dialog, QString()), readOnlyText(&dialog, QString())};
+            sides[0]->setObjectName(QStringLiteral("compareLeft"));
+            sides[1]->setObjectName(QStringLiteral("compareRight"));
+            const bool dark = dialog.palette().color(QPalette::Base).lightness() < 128;
+            QTextCharFormat marked[2];
+            marked[0].setBackground(dark ? QColor(110, 40, 40) : QColor(255, 220, 220));
+            marked[1].setBackground(dark ? QColor(30, 90, 45) : QColor(215, 245, 215));
+            // Both sides get a line per row, so the same lines stand at the same height; the side that lacks a line
+            // shows an empty one.
+            for (int side = 0; side < 2; ++side) {
+                sides[side]->setLineWrapMode(QPlainTextEdit::NoWrap);
+                QTextCursor cursor(sides[side]->document());
+                bool first = true;
+                for (const textdiff::Row& r : *rows) {
+                    if (!first) {
+                        cursor.insertBlock();
+                    }
+                    first = false;
+                    const bool mine = r.kind == (side == 0 ? textdiff::Row::Kind::Left : textdiff::Row::Kind::Right);
+                    if (r.kind == textdiff::Row::Kind::Same) {
+                        cursor.insertText(r.text, QTextCharFormat());
+                    } else if (mine) {
+                        cursor.insertText(r.text.isEmpty() ? QStringLiteral(" ") : r.text, marked[side]);
+                    }
+                }
+                sides[side]->moveCursor(QTextCursor::Start);
+                row->addWidget(sides[side]);
+            }
+            // One scroll moves both.
+            QObject::connect(sides[0]->verticalScrollBar(), &QScrollBar::valueChanged, sides[1]->verticalScrollBar(), &QScrollBar::setValue);
+            QObject::connect(sides[1]->verticalScrollBar(), &QScrollBar::valueChanged, sides[0]->verticalScrollBar(), &QScrollBar::setValue);
+            layout->addLayout(row, 1);
+        }
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        dialog.exec();
     };
 }
 

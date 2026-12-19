@@ -30,12 +30,30 @@ or (no group) it is starred and meta `favorites_hide_from_recent = 1`.
 - Ordinary: FTS5 trigram over content + note + group (`Repository::search`) for words of 3+ characters; shorter ones are checked
   with LIKE on what the index found, and only a search without any longer word scans with LIKE. Newest first through `idx_clips_lastused`. Pictures match note/group/"image".
   Passwords match by note/group only (content is the label "Password").
+- Close matches (1.7.0): only when `search()` found nothing, `SearchController` asks `Repository::searchNear`: the 400
+  copies that share the most trigrams with the 5+ character words (FTS `OR` of the trigrams, by `rank`), then checked in
+  C++ with `nearmatch::containsNear` (Damerau, 1 edit for 5–8 chars, 2 for 9+), at most 2M characters read. Shown under the
+  header "Nothing matches exactly. Close matches:". Never with filters, `re:` or the password mode. A miss is accepted
+  (a short word whose every trigram is broken); a wrong hit is not.
 - Password search: typing the keyword (default `p[]`) + space switches `SearchBar` to a masked mode:
   real text kept in a buffer, display `p[] ****`; Backspace on empty leaves the mode; buffer wiped on
   hide/Esc. `SearchController::setPasswordQuery` -> `PasswordKeeper::search`: unlocked = decrypt and
   match part, case-insensitive; locked = exact only (keyed hash lookup, needs keyring), else a
   "Unlock to search inside passwords" hint.
 - `ignore_case` only changes the *dedupe hash* (`Repository::textHash`, case-folded), not FTS.
+
+## Copy tools (1.7.0)
+- *Paste as* items `smart` (`SmartActions.h`: link/mail/folder/colour/sum; only http(s) is ever opened, the folder is stat'ed
+  only on click), `edit` (`PasteEditPrompt`: one-off edit, the stored copy is untouched; "keep" goes through
+  `CapturePipeline::process` so limits and password checks apply; Ctrl+E is the other, in-place editor), `type`
+  (`Daemon::typeNextPiece`: 16 keys per 15 ms, Windows `SendInput` unicode only, stops when the target window is not in
+  front and on panic; hidden where `canTypeText()` is false).
+- Space in the list with an empty search box = `PopupWindow::previewIndex` (never a password); while searching it types.
+- Compare: `m_compareId` remembered in the popup (not stored), `TextDiff.h` line LCS, 3,000 lines per side.
+- `restore_clipboard` (off by default): `Daemon::restoreClipboard` once after start; only onto an empty clipboard, only
+  the top of Recent, never secret/paste-once/snippet. also not what `password_rules` match. Only where
+  `clipboardKnownEmpty()` can say so for sure (Windows, `CountClipboardFormats`): elsewhere "empty" can't be told from
+  "busy" or "unreadable" (privacy review 2026-12-19), so nothing is restored there until the GNOME extension can answer.
 
 ## Search inside pictures
 Migration 007 `clip_text(clip_id, text)`, cascade-deleted with the picture; not in the FTS index. `Repository::search`
