@@ -519,6 +519,114 @@ private slots:
         QVERIFY_NO_STALL(wd, "search: typing in 50k copies");
     }
 
+    // Close matches (1.7.0) run only when a search found nothing as typed. What that costs on the GUI thread: the exact
+    // search that came back empty, and the close-match search after it, in a history of the default size, a very large
+    // one whose words are all common (every letter group is in most copies: the worst case for ranking), and one of
+    // large copies (the worst case for reading).
+    void closeMatchesCost_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::newRow("one mistyped common word") << "kubeclt";
+        QTest::newRow("two mistyped words") << "invioce deplyo";
+        QTest::newRow("three words, one mistyped") << "docker compsoe server";
+        QTest::newRow("a long mistyped word") << "kubectldeployserverx";
+        QTest::newRow("letters no copy has") << "zqxwvkjp";
+        QTest::newRow("too short to forgive") << "zqxw";
+    }
+
+    void closeMatchesCost()
+    {
+        QFETCH(QString, query);
+        const auto measure = [&](clipitto::db::Repository& repo, const char* label) {
+            qint64 exact = 0;
+            qint64 near = 0;
+            std::size_t found = 0;
+            for (int round = 0; round < 5; ++round) { // the worst of five
+                QElapsedTimer t;
+                t.start();
+                const bool nothing = repo.search(query, 200).empty();
+                exact = std::max(exact, t.nsecsElapsed());
+                if (!nothing) {
+                    perf::note(label, query + QStringLiteral(": matches as typed, close matches never run"));
+                    return;
+                }
+                t.restart();
+                found = repo.searchNear(query, 200).size();
+                near = std::max(near, t.nsecsElapsed());
+            }
+            perf::note(label, QStringLiteral("%1: exact %2 ms, close matches %3 ms, %4 found")
+                                  .arg(query)
+                                  .arg(double(exact) / 1e6, 0, 'f', 2)
+                                  .arg(double(near) / 1e6, 0, 'f', 2)
+                                  .arg(found));
+        };
+        TestDb small;
+        perf::fill(small.db, *small.repo, 0, 1000);
+        measure(*small.repo, "close matches, 1,000 copies");
+        TestDb medium;
+        perf::fill(medium.db, *medium.repo, 0, 5000);
+        measure(*medium.repo, "close matches, 5,000 copies");
+        // Numbers only: the limit is kept by the typing tests below, whose watchdog budget scales with the machine.
+        measure(*big().repo, "close matches, 50,000 copies");
+    }
+
+    void closeMatchesInLargeCopies()
+    {
+        TestDb t;
+        {
+            clipitto::db::Transaction tx(t.db);
+            for (int i = 0; i < 100; ++i) {
+                QString text = QStringLiteral("zebracrossing %1\n").arg(i);
+                while (text.size() < 300'000) {
+                    text += perf::sampleText(i * 1000 + int(text.size())) + QLatin1Char('\n');
+                }
+                t.repo->ingest(text);
+            }
+            tx.commit();
+        }
+        for (const char* query : {"zebracrosing", "zebracrosing kubeclt invioce", "zebraxrossing reprot"}) {
+            QElapsedTimer timer;
+            timer.start();
+            const std::size_t found = t.repo->searchNear(QString::fromLatin1(query), 100).size();
+            perf::note("close matches, 100 copies of 300 KB",
+                       QStringLiteral("%1: %2 ms, %3 found").arg(QString::fromLatin1(query)).arg(timer.elapsed()).arg(found));
+        }
+        const Config cfg = quietConfig();
+        PopupWindow popup(*t.repo, cfg);
+        popup.showPopup();
+        QTest::qWait(100);
+        StallWatchdog wd(250);
+        for (const QChar c : QStringLiteral("zebracrosing kubeclt")) {
+            QTest::keyClick(popup.searchBar(), c.toLatin1());
+            QTest::qWait(40);
+        }
+        QTest::qWait(400);
+        perf::note("close matches typed over 100 copies of 300 KB: longest stall (ms)", QString::number(wd.maxStallMs()));
+        QVERIFY_NO_STALL(wd, "close matches over large copies");
+    }
+
+    // Typed key by key, every prefix that matches nothing as typed runs the close-match search too.
+    void typingAMistypedPhraseInFiftyThousandCopies()
+    {
+        TestDb& t = big();
+        const Config cfg = quietConfig();
+        PopupWindow popup(*t.repo, cfg);
+        popup.showPopup();
+        QVERIFY(QTest::qWaitForWindowExposed(&popup));
+        for (const char* typed : {"docker compose n4999", "dokcer compsoe n4999", "kubeclt deplyo invioce reprot"}) {
+            popup.searchBar()->clear();
+            QTest::qWait(200);
+            StallWatchdog wd;
+            for (const QChar c : QString::fromLatin1(typed)) {
+                QTest::keyClick(popup.searchBar(), c.toLatin1());
+                QTest::qWait(40);
+            }
+            QTest::qWait(400);
+            perf::note("typing in 50,000 copies: longest stall (ms)", QStringLiteral("%1: %2").arg(QString::fromLatin1(typed)).arg(wd.maxStallMs()));
+            QVERIFY_NO_STALL(wd, "search: typing a mistyped phrase in 50k copies");
+        }
+    }
+
     void theFilters_data()
     {
         QTest::addColumn<QString>("query");
