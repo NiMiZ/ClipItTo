@@ -834,13 +834,11 @@ std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool 
         group.replace(QLatin1Char('"'), QLatin1String("\"\""));
         phrases << QLatin1Char('"') + group + QLatin1Char('"');
     }
-    // ?3: the smallest id looked at (0 = all). The index skips older rows before it ranks anything.
+    // ?3: ids up to it are not looked at. The index skips those rows before it ranks anything.
     qint64 fromId = 0;
-    if (newestOnly) {
-        Stmt newest(m_db, "SELECT COALESCE(MAX(id), 0) FROM clips");
-        if (newest.step()) {
-            fromId = newest.colInt(0) - kNearNewest;
-        }
+    Stmt newest(m_db, "SELECT COALESCE(MAX(id), 0) FROM clips");
+    if (newest.step()) {
+        fromId = newest.colInt(0) - (newestOnly ? kNearNewest : kNearWindow);
     }
     Stmt s(m_db, "SELECT " CLIP_COLUMNS " FROM clips c JOIN (SELECT rowid AS rid FROM clips_fts WHERE clips_fts MATCH ?1 "
                  "AND rowid > ?3 ORDER BY rank LIMIT ?2) f ON f.rid = c.id");

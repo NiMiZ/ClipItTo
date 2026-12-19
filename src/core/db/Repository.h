@@ -151,8 +151,9 @@ public:
     // kNearBudgetChars of text, so it stays quick on a large history: a close match can be missed, never a wrong one shown.
     static constexpr int kNearCandidates = 400;
     static constexpr qint64 kNearBudgetChars = 2'000'000;
-    // With `newestOnly` only the kNearNewest newest copies (by id) are candidates: ranking all of a very large history
-    // is what takes time.
+    // Only the newest copies (by id) are candidates, kNearWindow of them, or kNearNewest with `newestOnly`: ranking all
+    // of a very large history is what takes time (50,000 copies: over 100 ms on the GUI thread on a busy machine).
+    static constexpr qint64 kNearWindow = 20000;
     static constexpr qint64 kNearNewest = 5000;
     std::vector<Entry> searchNear(const QString& query, int limit = 100, bool newestOnly = false);
 

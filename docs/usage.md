@@ -215,10 +215,10 @@ characters is forgiven one mistake (a wrong, missing or extra character, or two 
 shorter words must be there as typed. It works best on longer words: a short word with the mistake in its middle can be
 missed. Searches with filters, `re:` and password searches are always exact.
 
-Close matches cost a few milliseconds in a history of a few thousand copies. In a very large one (tens of thousands) they
-can take a moment while you type: *Settings › History & storage › Faster close matches: look only at the newest copies*
-(`close_matches_newest_only`, off by default) then limits them to the 5,000 newest copies; older ones are found only
-when typed exactly. With 5,000 copies or fewer the setting changes nothing.
+Close matches cost a few milliseconds in a history of a few thousand copies. They look at the 20,000 newest copies;
+older ones are found only when typed exactly. In a very large history they can still take a moment while you type:
+*Settings › History & storage › Faster close matches: look only at the newest copies* (`close_matches_newest_only`,
+off by default) limits them to the 5,000 newest. With 5,000 copies or fewer the setting changes nothing.
 
 **Help in the search box.** Type exactly `/?` (spaces around it are ignored) and the list shows what the box understands:
 the filters above, `re:`, password search with `pw:` or your own keyword, and the quoting rules. It is not a search: it reads

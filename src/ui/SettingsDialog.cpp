@@ -469,7 +469,8 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_closeNewestOnly->setToolTip(QStringLiteral("<p>%1</p>").arg(
         tr("For a large or long history (tens of thousands of copies). When a search finds nothing as typed, ClipItTo "
            "lists copies that match with a typing mistake. In a very large history that can take a moment while you "
-           "type. With this on it looks only at the 5,000 newest copies; older ones are found only when typed exactly. "
+           "type. It looks at the 20,000 newest copies; with this on, only at the 5,000 newest. Older ones are found only "
+           "when typed exactly. "
            "With a few thousand copies you do not need it.")));
     picturesForm->addRow(QString(), m_closeNewestOnly);
     m_keepFormatting->setChecked(config.keepFormatting);
