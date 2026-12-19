@@ -233,6 +233,8 @@ private:
     void loadConfig();
     QString debugLogPath() const;
     bool notify(const QString& title, const QString& body);
+    bool copyForAssistant(const Entry& entry);
+    bool showPasswordRequest(const QString& name, const QString& where);
     void askPasswordNote(qint64 id, const QString& source); // the name box on a new password copy, when it is wanted
     void applyDebugLog(); // debug lines and the log file follow --verbose and the debug_log setting
     void reload(bool forceShortcut);

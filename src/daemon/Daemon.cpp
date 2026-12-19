@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "AiAccess.h"
 #include "CapturePipeline.h"
 #include "ClipFilter.h"
 #include "NativeClipboard.h"
@@ -153,6 +154,12 @@ Daemon::Daemon(DaemonOptions options, std::unique_ptr<ControlChannel> control,
     m_control->setParent(this);
     m_phonePool.setMaxThreadCount(1);
     m_control->setStatusProvider([this] { return status(); });
+    m_control->setAssistantProvider([this](const QString& command, const QStringList& args) {
+        // No history while its file is being converted (encryption turned on or off): answered as "try again".
+        return ai::handle(m_converting ? nullptr : m_repo.get(), m_config.aiAccess, command, args,
+                          {[this](const Entry& entry) { return copyForAssistant(entry); },
+                           [this](const QString& name, const QString& where) { return showPasswordRequest(name, where); }});
+    });
     m_control->setSelfTestProvider([this](ControlChannel::SelfTestReply reply) {
         selftest::Runner* runner = createSelfTest();
         connect(runner, &selftest::Runner::finished, this,
@@ -905,6 +912,46 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
 bool Daemon::notify(const QString& title, const QString& body)
 {
     return m_options.notify ? m_options.notify(title, body) : desktopNotify(title, body);
+}
+
+// clipitto --copy: a copy an AI tool or a script asked for goes on the clipboard as it is. Never a password or a Paste
+// once copy (AiAccess refuses those before this is reached; checked again here, since this is what writes).
+bool Daemon::copyForAssistant(const Entry& entry)
+{
+    if (entry.secret || entry.pasteOnce || !m_writer || !m_repo) {
+        return false;
+    }
+    if (entry.image) {
+        QByteArray png;
+        try {
+            png = m_repo->imageData(entry.id);
+        } catch (const db::DbError& e) {
+            qCWarning(lcDaemon) << "failed to read the picture:" << e.what();
+        }
+        if (png.isEmpty()) {
+            return false;
+        }
+        m_writer->setImage(png, entry.contentHash.mid(int(qstrlen("image:"))));
+    } else if (entry.snippet) {
+        m_writer->setFilledSnippet(entry.content); // the snippet's own text, placeholders unfilled: not a new copy
+    } else {
+        m_writer->setText(entry.content);
+    }
+    return true;
+}
+
+// clipitto --ask-password: an AI tool asks the user for a password. Only words on the screen: nothing is unlocked,
+// found or put on the clipboard, and the popup is not opened (its paste would go to the window in front, which may
+// be the tool's own). The user goes to the right field and pastes it themself. `name` and `where` are the tool's
+// words, cleaned and cut by AiAccess; they are shown, never logged.
+bool Daemon::showPasswordRequest(const QString& name, const QString& where)
+{
+    const QString body = where.isEmpty()
+        ? tr("An AI tool asks you to paste the password for: %1\nPaste it yourself, and only where it belongs.").arg(name)
+        : tr("An AI tool asks you to paste the password for: %1\nWhere: %2\nPaste it yourself, and only if that is the "
+             "right place.").arg(name, where);
+    qCInfo(lcDaemon) << "an AI tool asked for a password"; // never which, never where
+    return notify(tr("ClipItTo: a password is asked for"), body); // not shown: the tool is told to ask the user itself
 }
 
 void Daemon::askPasswordNote(qint64 id, const QString& source)

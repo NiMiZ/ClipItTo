@@ -614,6 +614,45 @@ private slots:
         QCOMPARE(played, 3);
     }
 
+    // AI access through the control channel: off unless the setting is on; a copy goes on the clipboard; asking for a
+    // password is a notification and nothing else.
+    void aiAccessIsOffByDefaultAndPasswordsStayOffLimits()
+    {
+        const auto isOk = [](const QVariantMap& a) { return a.value(QStringLiteral("ok")).toBool(); };
+        QStringList said;
+        DaemonOptions o = options();
+        o.notify = [&said](const QString&, const QString& body) { said << body; return true; };
+        {
+            Daemon d(o, std::make_unique<FakeControl>());
+            QVERIFY(d.start() == Daemon::StartResult::Ok);
+            QVERIFY(!d.config().aiAccess);
+            const qint64 id = ingestPlain(d, QStringLiteral("zqxw-ai-one"));
+            QVERIFY(!isOk(d.control()->assistant(QStringLiteral("list"), {})));
+            QVERIFY(!isOk(d.control()->assistant(QStringLiteral("get"), {QString::number(id)})));
+            QVERIFY(!isOk(d.control()->assistant(QStringLiteral("ask-password"), {QStringLiteral("mail")})));
+            QVERIFY(said.isEmpty());
+            QVERIFY(isOk(d.control()->assistant(QStringLiteral("guide"), {}))); // how to turn it on
+        }
+        writeConfig("ai_access = true\n");
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        const qint64 id = ingestPlain(d, QStringLiteral("zqxw-ai-two"));
+        const QVariantMap listed = d.control()->assistant(QStringLiteral("list"), {});
+        QVERIFY(isOk(listed));
+        QVERIFY(listed.value(QStringLiteral("json")).toString().contains(QStringLiteral("zqxw-ai-two")));
+        QGuiApplication::clipboard()->setText(QStringLiteral("something else"));
+        QVERIFY(isOk(d.control()->assistant(QStringLiteral("copy"), {QString::number(id)})));
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("zqxw-ai-two"));
+
+        const int before = d.repository()->count();
+        QVERIFY(isOk(d.control()->assistant(QStringLiteral("ask-password"), {QStringLiteral("the mail account"), QStringLiteral("the sign-in page")})));
+        QCOMPARE(said.size(), 1);
+        QVERIFY(said.at(0).contains(QStringLiteral("the mail account")) && said.at(0).contains(QStringLiteral("the sign-in page")));
+        QVERIFY(!d.popup()->isVisible()); // the popup is not opened: its paste would go to the window in front
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("zqxw-ai-two")); // nothing was put on the clipboard
+        QCOMPARE(d.repository()->count(), before);
+    }
+
     void copySoundIsSilentByDefault()
     {
         int played = 0;

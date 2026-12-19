@@ -82,6 +82,16 @@
       <annotation name="org.qtproject.QtDBus.QtTypeName.Out0" value="QVariantMap"/>
     </method>
 
+    <!-- A request from an AI tool or a script (the CLI's list, search, get, copy, ask-password and ai-guide options).
+         Refused, except for the guide, unless the user turned ai_access on. Password copies are never part of an answer.
+         Keys: ok (bool), then json (the result as JSON text) or error (one line). -->
+    <method name="Assistant">
+      <arg name="command" type="s" direction="in"/>
+      <arg name="args" type="as" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+      <annotation name="org.qtproject.QtDBus.QtTypeName.Out0" value="QVariantMap"/>
+    </method>
+
     <signal name="VisibilityChanged">
       <arg name="visible" type="b"/>
     </signal>

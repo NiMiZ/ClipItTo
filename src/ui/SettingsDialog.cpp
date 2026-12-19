@@ -1,4 +1,5 @@
 #include "SettingsDialog.h"
+#include "AiAccess.h"
 #include "BuildInfo.h"
 
 #include "Paths.h"
@@ -22,6 +23,7 @@
 #include <QDir>
 #include <QDate>
 #include <QDialog>
+#include <QFile>
 #include <QFileDialog>
 #include <QCoreApplication>
 #include <QComboBox>
@@ -383,6 +385,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     };
     auto* const appearanceForm = section(generalBox, tr("Look and start")).second;
     auto* const helpForm = section(generalBox, tr("Help and support")).second;
+    auto* const aiForm = section(generalBox, tr("AI tools and scripts")).second;
     const auto updatesSection = section(generalBox, tr("Updates"));
     m_updatesGroup = updatesSection.first;
     auto* const updatesForm = updatesSection.second;
@@ -493,6 +496,27 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                         "empty until the log is turned on.")));
     connect(m_logButton, &QPushButton::clicked, this, &SettingsDialog::openLog);
     helpForm->addRow(QString(), m_logButton);
+    m_aiAccess = new QCheckBox(tr("Let AI tools and scripts use ClipItTo"), this);
+    m_aiAccess->setObjectName(QStringLiteral("aiAccessBox"));
+    m_aiAccess->setChecked(config.aiAccess);
+    m_aiAccess->setToolTip(
+        QStringLiteral("<p>%1</p><p>%2</p><p>%3</p>")
+            .arg(tr("An AI tool or a script on this computer can then list, search, read and copy your copies with the "
+                    "<code>clipitto</code> command. Off by default."),
+                 tr("Passwords stay off limits: password copies and Paste once copies are never listed, read or copied for "
+                    "it. It can only ask you for a password and say where it wants it; you paste it yourself, if that is "
+                    "the right place."),
+                 tr("What an AI tool reads, it may send to the company that runs it. Turn this on only for tools you "
+                    "trust with what you copy.")));
+    aiForm->addRow(QString(), m_aiAccess);
+    m_aiGuideButton = new QPushButton(tr("Create the AI guide file…"), this);
+    m_aiGuideButton->setObjectName(QStringLiteral("aiGuideButton"));
+    m_aiGuideButton->setToolTip(QStringLiteral("<p>%1</p>")
+                                    .arg(tr("Saves a Markdown file that tells an AI tool how to work with ClipItTo: the commands "
+                                            "and the rules, passwords included. Give the file to the tool, or put it where the "
+                                            "tool reads its instructions. <code>clipitto --ai-guide</code> prints the same text.")));
+    connect(m_aiGuideButton, &QPushButton::clicked, this, &SettingsDialog::saveAiGuide);
+    aiForm->addRow(QString(), m_aiGuideButton);
     m_selfTestButton = new QPushButton(tr("Check this installation…"), this);
     m_selfTestButton->setObjectName(QStringLiteral("selfTestButton"));
     m_selfTestButton->setToolTip(QStringLiteral("<p>%1</p>")
@@ -2067,6 +2091,22 @@ void SettingsDialog::setLogViewer(const QString& path, LogWindow::TextCopier cop
     m_copyLog = std::move(copyText);
 }
 
+// The guide is the same text for everyone: nothing of this user's is in it.
+void SettingsDialog::saveAiGuide()
+{
+    const QString path = m_guidePrompt ? m_guidePrompt(this)
+                                       : QFileDialog::getSaveFileName(this, tr("Create the AI guide file"), QStringLiteral("CLIPITTO.md"),
+                                                                      tr("Markdown (*.md)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QFile file(path);
+    const QByteArray text = ai::guide().toUtf8();
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(text) != text.size()) {
+        m_notify(this, tr("The guide could not be saved: %1").arg(file.errorString()));
+    }
+}
+
 void SettingsDialog::openLog()
 {
     if (!m_logWindow) {
@@ -2132,6 +2172,7 @@ Config SettingsDialog::config() const
     c.debugLog = m_debugLog->isChecked();
     c.updateCheckAuto = m_updateAuto->isChecked();
     c.copySound = m_copySound->isChecked();
+    c.aiAccess = m_aiAccess->isChecked();
     {
         QStringList ids;
         for (const QCheckBox* box : m_layoutBoxes) {

@@ -362,6 +362,22 @@ private slots:
         QVERIFY2(code == 0, qPrintable(output));
     }
 
+    // The AI options over D-Bus, against the daemon as it starts: the setting is off, so the history is refused in one
+    // line, and the guide (which says how to turn it on) is printed.
+    void cliAssistantIsRefusedWhileOffAndPrintsTheGuide()
+    {
+        QVERIFY(!m_daemon->config().aiAccess);
+        auto [code, output] = runCli({QStringLiteral("--list"), QStringLiteral("--count"), QStringLiteral("5")});
+        QCOMPARE(code, 1);
+        QVERIFY2(output.contains(QLatin1String("AI access is off")), qPrintable(output));
+        std::tie(code, output) = runCli({QStringLiteral("--ask-password"), QStringLiteral("the mail"), QStringLiteral("--where"),
+                                         QStringLiteral("the sign-in page")});
+        QCOMPARE(code, 1);
+        std::tie(code, output) = runCli({QStringLiteral("--ai-guide")});
+        QVERIFY2(code == 0, qPrintable(output));
+        QVERIFY(output.contains(QLatin1String("Passwords are off limits")));
+    }
+
     void cliStatusPrintsKeys()
     {
         const auto [code, output] = runCli({QStringLiteral("--status")});
