@@ -312,6 +312,15 @@ public:
     QWidget* forgetPanel() const { return m_forgetPanel; }
     QPushButton* addForgetButton() const { return m_addForget; }
     QLabel* forgetErrorLabel() const { return m_forgetError; }
+    QCheckBox* pasteOnceCodesBox() const { return m_pasteOnceCodes; }
+    QDialog* appRulesDialog() const { return m_appRulesWindow.dialog; }
+    QPushButton* addAppRuleButton() const { return m_addAppRule; }
+    QLabel* appRulesErrorLabel() const { return m_appRulesError; }
+    int appRuleCount() const { return int(m_appRuleRows.size()); }
+    QLineEdit* appRuleNameEdit(int row) const { return m_appRuleRows.at(size_t(row)).app; }
+    QComboBox* appRuleActionBox(int row) const { return m_appRuleRows.at(size_t(row)).action; }
+    QSpinBox* appRuleMinutesBox(int row) const { return m_appRuleRows.at(size_t(row)).minutes; }
+    QPushButton* appRuleRemoveButton(int row) const { return m_appRuleRows.at(size_t(row)).remove; }
     int forgetRowCount() const { return int(m_forgetRows.size()); }
     QComboBox* forgetTypeBox(int row) const { return m_forgetRows.at(size_t(row)).type; }
     QSpinBox* forgetAmountBox(int row) const { return m_forgetRows.at(size_t(row)).amount; }
@@ -417,6 +426,10 @@ private:
     void removeIgnoreRow(QWidget* row);
     QStringList ignoreValues() const; // what the rows say (valid or not), trimmed
     void refreshIgnore(); // validation message, OK button, Add button, summary, "Try it" verdict
+    void addAppRulesEditor(QFormLayout* form, const Config& config);
+    void addAppRuleRow(const AppRule& rule);
+    QList<AppRule> appRuleValues() const; // what the rows say (valid or not)
+    void refreshAppRules(); // per-row controls, validation message, OK button, Add button
     void addForgetRow(const AutoForgetRule& rule);
     void removeForgetRow(QWidget* row);
     QList<AutoForgetRule> forgetValues() const; // what the rows say (valid or not)
@@ -528,6 +541,13 @@ private:
         QComboBox* secret = nullptr; // Secret: any / token / key / card
         QPushButton* remove = nullptr;
     };
+    struct AppRuleRow {
+        QWidget* row = nullptr;
+        QLineEdit* app = nullptr;
+        QComboBox* action = nullptr;
+        QSpinBox* minutes = nullptr; // Forget
+        QPushButton* remove = nullptr;
+    };
     struct IgnoreRow {
         QWidget* row = nullptr;
         QLineEdit* text = nullptr;
@@ -549,6 +569,13 @@ private:
                                const QString& buttonText);
     void showRulesSummary(const RulesWindow& window, const QString& text, bool problem);
     RulesWindow m_rulesWindow;
+    RulesWindow m_appRulesWindow;
+    QWidget* m_appRulesPanel = nullptr;
+    QVBoxLayout* m_appRulesLayout = nullptr;
+    std::vector<AppRuleRow> m_appRuleRows;
+    QPushButton* m_addAppRule = nullptr;
+    QLabel* m_appRulesError = nullptr;
+    QCheckBox* m_pasteOnceCodes = nullptr;
     RulesWindow m_forgetWindow;
     RulesWindow m_pasteKeysWindow;
     RulesWindow m_ignoreWindow;

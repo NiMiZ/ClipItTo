@@ -39,6 +39,9 @@ struct Entry {
     // Marked "Paste once": removed from the history right after it is pasted from ClipItTo (shown with a "once" tag).
     bool pasteOnce = false;
 
+    // Removes itself some time after it was copied (a "forget" rule for its program, AppRules.h).
+    bool forgets = false;
+
     // A snippet: {date}, {clipboard}, {ask:Name}… in its text are filled in when it is pasted (Snippet.h; "snippet" tag).
     bool snippet = false;
 
@@ -48,6 +51,12 @@ struct Entry {
 
     // The note is shown as the title when set; otherwise the clipboard text itself.
     QString displayTitle() const { return note.isEmpty() ? content : note; }
+};
+
+// How a new copy leaves the history again, decided when it arrives.
+struct CopyMarks {
+    bool once = false; // Paste once
+    QDateTime forgetAt; // removed then; invalid = never
 };
 
 } // namespace clipitto

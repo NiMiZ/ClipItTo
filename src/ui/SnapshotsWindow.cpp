@@ -57,7 +57,7 @@ QString snapshotSummary(const Repository::SnapshotResult& r, const QString& name
         skipped << (r.skippedPictures == 1 ? QObject::tr("1 picture") : QObject::tr("%1 pictures").arg(r.skippedPictures));
     }
     if (r.skippedOnce > 0) {
-        skipped << QObject::tr("%1 Paste once").arg(r.skippedOnce);
+        skipped << QObject::tr("%1 Paste once or forgotten soon").arg(r.skippedOnce);
     }
     if (r.skippedTooLarge > 0) {
         skipped << QObject::tr("%1 over 1 MB").arg(r.skippedTooLarge);

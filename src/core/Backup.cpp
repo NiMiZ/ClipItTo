@@ -125,7 +125,7 @@ bool exportUnguarded(const QString& path, db::Repository& repo, const Config& co
                           entries.end());
         }
         // Paste once copies are meant to disappear: never written to a file.
-        entries.erase(std::remove_if(entries.begin(), entries.end(), [](const Entry& e) { return e.pasteOnce; }),
+        entries.erase(std::remove_if(entries.begin(), entries.end(), [](const Entry& e) { return e.pasteOnce || e.forgets; }),
                       entries.end());
         const QSet<qint64> offRecent = repo.offRecentIds();
         const bool clearPasswords = passwordMode == PasswordExport::Clear;
@@ -388,7 +388,8 @@ std::optional<Report> importUnguarded(const QString& path, Parts parts, db::Repo
             if (content.isEmpty()) {
                 continue;
             }
-            if (repo.findByHash(repo.textHash(content))) {
+            if (const auto here = repo.findByHash(repo.textHash(content))) {
+                repo.keepForGood(*here); // the backup says it is one to keep
                 ++report.alreadyThere;
                 continue;
             }

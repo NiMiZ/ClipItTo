@@ -214,6 +214,7 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     , m_editPrompt(defaultEditPrompt())
     , m_textPrompt(defaultTextPrompt())
     , m_confirm(defaultConfirmPrompt())
+    , m_replacePassword(defaultReplacePasswordPrompt())
     , m_deletePassword(defaultDeletePasswordPrompt())
     , m_qrView(defaultQrView())
     , m_pasteEditPrompt(defaultPasteEditPrompt())
@@ -309,7 +310,6 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     auto* undoShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z), this);
     connect(undoShortcut, &QShortcut::activated, this, [this] { undoPasteOnce(); });
     m_undoTimer->setSingleShot(true);
-    m_undoTimer->setInterval(kUndoMs);
     connect(m_undoTimer, &QTimer::timeout, this, &PopupWindow::endUndo);
 
     auto* frame = new QFrame(this);
@@ -1130,7 +1130,7 @@ void PopupWindow::forgetPasteOnce(qint64 id)
             return;
         }
         m_undo = std::move(removed);
-        m_undoTimer->start();
+        m_undoTimer->start(m_undoMs);
     } catch (const db::DbError& err) {
         qCWarning(lcPopup) << "paste once: forgetting the copy failed:" << err.what();
         return;
@@ -1142,7 +1142,7 @@ void PopupWindow::forgetPasteOnce(qint64 id)
 
 void PopupWindow::setUndoMs(int ms)
 {
-    m_undoTimer->setInterval(ms);
+    m_undoMs = ms;
 }
 
 void PopupWindow::showUndoNotice()
@@ -1310,7 +1310,6 @@ void PopupWindow::askPasswordNote(qint64 id, const QString& suggestion)
             ModalGuard guard(m_modalDepth);
             name = m_namePrompt(this, suggestion);
         }
-        m_namingPassword = false;
         const char* outcome = name && !name->trimmed().isEmpty() ? "named"
             : lastNamePromptTimedOut()                          ? "timed out"
             : name                                              ? "left empty"
@@ -1327,6 +1326,10 @@ void PopupWindow::askPasswordNote(qint64 id, const QString& suggestion)
                 qCWarning(lcPopup) << "naming a password copy failed:" << err.what();
             }
         }
+        if (name && !name->trimmed().isEmpty()) { // a name the user typed; many passwords share a suggested one
+            offerToReplacePassword(id, name->trimmed());
+        }
+        m_namingPassword = false; // only now: no second box over the question
         refreshSelecting(Selection{Kind::Entry, id, {}});
         if (!wasVisible) {
             hidePopup();
@@ -1341,6 +1344,40 @@ void PopupWindow::askPasswordNote(qint64 id, const QString& suggestion)
             });
         }
     });
+}
+
+void PopupWindow::offerToReplacePassword(qint64 id, const QString& name)
+{
+    try {
+        const std::vector<qint64> same = m_repo.passwordsNamed(name, id);
+        if (same.size() != 1) {
+            return; // none, or the user already keeps several under this name
+        }
+        const std::optional<Entry> old = m_repo.get(same.front());
+        const QString where = old && !old->group.isEmpty() ? tr(" (in %1)").arg(old->group) : QString();
+        bool replace = false;
+        {
+            ModalGuard guard(m_modalDepth);
+            replace = m_replacePassword(this, tr("You already have a password named \"%1\"").arg(name) + where
+                                                  + tr(". Replace it with the new one, or keep both?"));
+        }
+        const std::optional<Entry> fresh = replace ? m_repo.get(id) : std::nullopt;
+        // Read again: either may have gone (or become plain text) while the question was open.
+        std::optional<db::Repository::Removed> previous = replace ? m_repo.snapshot(same.front()) : std::nullopt;
+        if (!fresh || !fresh->secret || !previous || !previous->entry.secret) {
+            return;
+        }
+        endUndo();
+        m_repo.takePlaceOf(id, same.front()); // first: if the next step fails, both are still there
+        if (m_repo.forgetNow(same.front())) {
+            m_undo = std::move(previous);
+            m_undoNotice = tr("Old password replaced. Undo: Ctrl+Shift+Z");
+            m_undoTimer->start(kReplaceUndoMs);
+            showUndoNotice();
+        }
+    } catch (const db::DbError& err) {
+        qCWarning(lcPopup) << "replacing a password copy failed:" << err.what();
+    }
 }
 
 void PopupWindow::markAsPassword(qint64 id)

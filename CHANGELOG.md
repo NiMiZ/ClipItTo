@@ -3,6 +3,24 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.8.0: more control over passwords
+
+**New (4)**
+- **A new password for the same site.** When you give a new password copy a name that another one already has, ClipItTo asks:
+  *Replace the old one* or *Keep both*. The new one takes over the old one's group, star and pin, and *Undo*
+  (Ctrl+Shift+Z) brings the old one back for a minute.
+- **Rules for programs** (Settings › Passwords › *Copies from a program*). Text copied from a program you name is pasted only
+  once, forgotten after some minutes, or kept as a password. The last one is for a password app that does not mark its copies.
+  ClipItTo does not store which program a copy came from.
+- **One-time codes** (Settings › Passwords › *Paste a copied 6-digit code only once*, off unless you turn it on): a copied
+  sign-in code leaves the history right after you paste it.
+- **How long passwords stay open** (Settings › Passwords › *Passwords stay open for*): 1 to 15 minutes after you unlock them, 5
+  by default. A shorter time also counts for passwords that are open right now.
+
+**Changed (1)**
+- The time was allowed to be up to 240 minutes; a longer one is now 15. Passwords still lock at once when the computer locks
+  or goes to sleep, unless you turned that off.
+
 ## ClipItTo 1.7.0: actions that fit the copy, preview, compare, and search that forgives a typo
 
 **New (7)**

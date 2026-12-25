@@ -336,6 +336,8 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
         return e.autoFiled && !e.group.isEmpty();
     case PasteOnceRole:
         return e.pasteOnce;
+    case ForgetsRole:
+        return e.forgets;
     case SnippetRole:
         return e.snippet;
     case QuickNumberRole:

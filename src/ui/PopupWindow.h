@@ -108,6 +108,7 @@ public:
     // copy is deleted only after asking (setDeletePasswordPrompt), every time. Nothing is logged but counts.
     void consumePasteOnce(qint64 id);
     void setDeletePasswordPrompt(ConfirmPrompt prompt) { m_deletePassword = std::move(prompt); }
+    void setReplacePasswordPrompt(ConfirmPrompt prompt) { m_replacePassword = std::move(prompt); }
     // How long after the paste the question about a password copy comes (the pasted-into window has the keys first).
     void setOnceAskDelayMs(int ms) { m_onceAskDelayMs = ms; }
     // Puts the copy that Paste once just forgot back (until kUndoMs have passed); false when there is none.
@@ -116,6 +117,7 @@ public:
     QToolButton* undoButton() const { return m_undoButton; }
     QLabel* searchNote() const { return m_searchNote; }
     static constexpr int kUndoMs = 10000;
+    static constexpr int kReplaceUndoMs = 60000; // a replaced password: the popup has usually closed by then
     void setUndoMs(int ms); // tests shorten it
     void setQrView(QrView view) { m_qrView = std::move(view); }
     void setPasteEditPrompt(PasteEditPrompt prompt) { m_pasteEditPrompt = std::move(prompt); }
@@ -328,6 +330,7 @@ private:
 
     void forgetPasteOnce(qint64 id);
     void showUndoNotice();
+    void offerToReplacePassword(qint64 id, const QString& name); // another password copy has this name already
     void endUndo();
     struct SimilarScan;
     void endSimilar(bool refreshList);
@@ -384,6 +387,7 @@ private:
     QLabel* m_searchNote; // regex search: "not a valid pattern: ..." / "stopped after 0.3 s: ..."; hidden otherwise
     QToolButton* m_undoButton; // "Undo" after a Paste once removal, for kUndoMs
     QTimer* m_undoTimer;
+    int m_undoMs = kUndoMs;
     std::optional<db::Repository::Removed> m_undo;
     std::vector<db::Repository::Removed> m_undoMore; // the other copies of one "keep this one, delete the others"
     QString m_undoNotice; // the footer line while an Undo is on offer, when it is not the Paste once one
@@ -400,6 +404,7 @@ private:
     QString m_footerHint;
     TextPrompt m_textPrompt;
     ConfirmPrompt m_confirm;
+    ConfirmPrompt m_replacePassword; // a new password copy got the name of another one
     ConfirmPrompt m_deletePassword; // "Delete this password copy?" after a Paste once of a password copy
     QrView m_qrView;
     PasteEditPrompt m_pasteEditPrompt;

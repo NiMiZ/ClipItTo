@@ -60,7 +60,7 @@ Window activeWindow(Display* display)
 
 } // namespace
 
-QString clipboardSourceApp()
+QString clipboardSourceApp(bool primary)
 {
     auto* x11 = qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QX11Application>() : nullptr;
     Display* display = x11 ? x11->display() : nullptr;
@@ -70,8 +70,8 @@ QString clipboardSourceApp()
     XErrorHandler previous = XSetErrorHandler(ignoreXError);
     // The selection owner is often a hidden helper window without a class (GTK): then the
     // window that had focus when the copy was made, which is the one still active.
-    const Atom clipboard = XInternAtom(display, "CLIPBOARD", False);
-    QString name = classOf(display, XGetSelectionOwner(display, clipboard));
+    const Atom selection = XInternAtom(display, primary ? "PRIMARY" : "CLIPBOARD", False);
+    QString name = classOf(display, XGetSelectionOwner(display, selection));
     if (name.isEmpty()) {
         name = classOf(display, activeWindow(display));
     }
@@ -86,7 +86,7 @@ QString clipboardSourceApp()
 
 namespace clipitto::capture {
 
-QString clipboardSourceApp()
+QString clipboardSourceApp(bool /*primary*/)
 {
     return {}; // this Qt has no X11 support: unknown
 }

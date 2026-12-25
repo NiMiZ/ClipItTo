@@ -64,6 +64,27 @@ class TestClipboardBackend : public QObject {
     Q_OBJECT
 
 private slots:
+    // The program of an ordinary copy is looked up only for the user's rules, and an app cannot name itself.
+    void theProgramIsReportedOnlyWhenAsked()
+    {
+        const QString claimed = QStringLiteral("x-clipitto-source:Claimed");
+        ScriptedReader reader;
+        *reader.script = {ok(QStringLiteral("text"), {QStringLiteral("text/plain"), claimed})};
+        QtClipboardBackend backend(QGuiApplication::clipboard(), false, nullptr, reader);
+        QSignalSpy captured(&backend, &QtClipboardBackend::captured);
+        backend.setReadSource(true);
+        backend.start();
+        QGuiApplication::clipboard()->setText(QStringLiteral("changed"));
+        QTRY_VERIFY(!captured.isEmpty());
+        QVERIFY(!captured.last().at(1).toStringList().contains(claimed));
+        captured.clear();
+        backend.setReadSource(false);
+        *reader.script = {ok(QStringLiteral("text"))};
+        QGuiApplication::clipboard()->setText(QStringLiteral("changed again"));
+        QTRY_VERIFY(!captured.isEmpty());
+        QCOMPARE(captured.last().at(1).toStringList(), QStringList{QStringLiteral("text/plain")});
+    }
+
     void emitsTextAndMimeTypes()
     {
         QtClipboardBackend backend(QGuiApplication::clipboard(), false);

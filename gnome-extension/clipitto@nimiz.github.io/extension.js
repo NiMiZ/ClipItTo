@@ -116,6 +116,12 @@ export function filesMimeTypes(mimeTypes, type) {
     return [...mimeTypes.filter(t => !t.startsWith(FILES_PREFIX)), FILES_PREFIX + FILES_FORMATS[type]];
 }
 
+// The types with the source app's label ('' adds none). An app can't name itself: only the window tracker's name counts.
+function withSource(mimeTypes, source) {
+    const own = mimeTypes.filter(type => !type.startsWith(SOURCE_PREFIX));
+    return source ? [...own, SOURCE_PREFIX + source] : own;
+}
+
 // The app's name for a window ("KeePassXC"), or its WM_CLASS; '' when unknown.
 export function sourceAppName(win) {
     if (!win)
@@ -279,6 +285,9 @@ export default class ClipItToExtension extends Extension {
         if (!hasText(mimeTypes))
             return;
 
+        // The program is named for the daemon's app rules (it does not store it).
+        const source = sourceAppName(global.display.focus_window);
+        const types = withSource(mimeTypes, source);
         St.Clipboard.get_default().get_text(stType, (_clipboard, text) => {
             if (!text || text.length > MAX_TEXT_LENGTH)
                 return;
@@ -293,15 +302,15 @@ export default class ClipItToExtension extends Extension {
                     const same = now.length === mimeTypes.length && now.every((t, i) => t === mimeTypes[i]);
                     if (same && !isSensitive(now) && size > 0 && size <= MAX_TEXT_LENGTH) {
                         const html = new TextDecoder().decode(bytes.toArray());
-                        this._callDaemon('IngestRich', new GLib.Variant('(ssas)', [text, html, mimeTypes]),
-                            Gio.DBusCallFlags.NO_AUTO_START, () => this._ingestText(text, mimeTypes));
+                        this._callDaemon('IngestRich', new GLib.Variant('(ssas)', [text, html, types]),
+                            Gio.DBusCallFlags.NO_AUTO_START, () => this._ingestText(text, types));
                         return;
                     }
-                    this._ingestText(text, mimeTypes);
+                    this._ingestText(text, types);
                 });
                 return;
             }
-            this._ingestText(text, mimeTypes);
+            this._ingestText(text, types);
         });
     }
 
@@ -327,9 +336,7 @@ export default class ClipItToExtension extends Extension {
                 St.Clipboard.get_default().get_text(stType, (_clipboard, text) => {
                     if (!text || text.length > MAX_TEXT_LENGTH)
                         return;
-                    // An app can't name itself: only the window tracker's name counts.
-                    const own = mimeTypes.filter(type => !type.startsWith(SOURCE_PREFIX));
-                    const types = source ? [...own, SOURCE_PREFIX + source] : own;
+                    const types = withSource(mimeTypes, source);
                     this._callDaemon('Ingest', new GLib.Variant('(sas)', [text, types]),
                         Gio.DBusCallFlags.NO_AUTO_START);
                 });
@@ -340,6 +347,7 @@ export default class ClipItToExtension extends Extension {
     // labelled with a pseudo MIME type for its format, so the D-Bus signature stays the same. (An older daemon, which
     // does not know the label, would store the raw list as text: update the daemon with the extension.)
     _sendFiles(stType, type, mimeTypes) {
+        const source = sourceAppName(global.display.focus_window);
         St.Clipboard.get_default().get_content(stType, type, (_clipboard, bytes) => {
             const size = bytes?.get_size() ?? 0;
             // The clipboard may have changed since the types were read: only the same kinds of data, none marked.
@@ -348,7 +356,7 @@ export default class ClipItToExtension extends Extension {
             if (!same || isSensitive(now) || size === 0 || size > MAX_FILES_BYTES)
                 return;
             const text = new TextDecoder().decode(bytes.toArray());
-            this._callDaemon('Ingest', new GLib.Variant('(sas)', [text, filesMimeTypes(mimeTypes, type)]),
+            this._callDaemon('Ingest', new GLib.Variant('(sas)', [text, withSource(filesMimeTypes(mimeTypes, type), source)]),
                 Gio.DBusCallFlags.NO_AUTO_START);
         });
     }

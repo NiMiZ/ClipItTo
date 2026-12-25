@@ -910,6 +910,7 @@ private slots:
         off.passwordsPerNote = false; // a renamed copy stays "the same password" for this test
         QVERIFY(d.applySettings(off));
         QStringList asked;
+        d.popup()->setReplacePasswordPrompt([](QWidget*, const QString&) { return false; });
         d.popup()->setNamePrompt([&asked](QWidget*, const QString& suggestion) {
             asked << suggestion;
             return std::optional<QString>(QStringLiteral("My bank"));
@@ -957,6 +958,7 @@ private slots:
 
         QStringList asked;
         QString answer = QStringLiteral("My bank");
+        d.popup()->setReplacePasswordPrompt([](QWidget*, const QString&) { return false; });
         d.popup()->setNamePrompt([&](QWidget*, const QString& suggestion) {
             asked << suggestion;
             return std::optional<QString>(answer);
@@ -1042,6 +1044,7 @@ private slots:
         c.passwordsPerNote = false;
         QVERIFY(d.applySettings(c));
         int asked = 0;
+        d.popup()->setReplacePasswordPrompt([](QWidget*, const QString&) { return false; });
         d.popup()->setNamePrompt([&](QWidget*, const QString&) {
             ++asked;
             return std::optional<QString>(QString());
@@ -2178,6 +2181,7 @@ private slots:
         d.repository()->createGroup(QStringLiteral("Passwords"));
 
         QStringList asked;
+        d.popup()->setReplacePasswordPrompt([](QWidget*, const QString&) { return false; });
         d.popup()->setNamePrompt([&asked](QWidget*, const QString& suggestion) {
             asked << suggestion;
             return std::optional<QString>(QStringLiteral("Bank"));
@@ -2208,6 +2212,7 @@ private slots:
         d.popup()->setGroupPrompt([](QWidget*, const QString&, const QStringList&) {
             return std::optional<QString>(QStringLiteral("Passwords"));
         });
+        d.popup()->setReplacePasswordPrompt([](QWidget*, const QString&) { return false; });
         d.popup()->setNamePrompt([&asked](QWidget*, const QString& suggestion) {
             asked << suggestion;
             return std::optional<QString>(QStringLiteral("Router"));
@@ -2241,6 +2246,7 @@ private slots:
         QVERIFY(d.config().passwordAskNote);
 
         QStringList asked;
+        d.popup()->setReplacePasswordPrompt([](QWidget*, const QString&) { return false; });
         d.popup()->setNamePrompt([&asked](QWidget*, const QString& suggestion) {
             asked << suggestion;
             return std::optional<QString>(QStringLiteral("Name %1").arg(asked.size()));
@@ -2442,6 +2448,7 @@ private slots:
             QVERIFY(d.start() == Daemon::StartResult::Ok);
             QVERIFY(setUpVault(d, VaultMode::Master));
             d.popup()->setNotify([](QWidget*, const QString&) {});
+            d.popup()->setReplacePasswordPrompt([](QWidget*, const QString&) { return false; });
             d.popup()->setNamePrompt([](QWidget*, const QString&) { return std::optional<QString>(QStringLiteral("Named")); });
             emit d.control()->ingestRequested(secrets[0], marked()); // marked, with the name box
             QTRY_COMPARE(d.repository()->allEntries().back().note, QStringLiteral("Named"));

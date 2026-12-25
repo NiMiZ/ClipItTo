@@ -180,10 +180,11 @@ void Pruner::setRules(const QList<AutoForgetRule>& rules)
 qint64 Pruner::run()
 {
     m_more = false;
-    if (m_rules.isEmpty()) {
+    const QDateTime now = m_clock().toUTC();
+    std::vector<qint64> ids = m_repo.dueToForget(now, kDeleteLimit);
+    if (m_rules.isEmpty() && ids.empty()) {
         return 0;
     }
-    const QDateTime now = m_clock().toUTC();
     std::vector<std::pair<QDateTime, db::Repository::ForgetKind>> cuts;
     int shortest = 0; // the shortest delay of a pattern rule
     for (const Rule& r : std::as_const(m_rules)) {
@@ -197,7 +198,6 @@ qint64 Pruner::run()
         }
     }
 
-    std::vector<qint64> ids;
     if (shortest > 0) {
         const auto candidates = m_repo.forgetCandidates(now.addSecs(-qint64(shortest) * 60), kCandidateLimit);
         QHash<qint64, Seen> seen; // only what is still a candidate is kept

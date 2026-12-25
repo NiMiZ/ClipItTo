@@ -25,6 +25,9 @@ public:
     // and the source app) only while password copies are kept; otherwise only the markers.
     void setReadMarkedText(bool read) { m_readMarkedText = read; }
     bool readMarkedText() const { return m_readMarkedText; }
+    // Also report the program an ordinary text copy came from (app_rules); off, it is not even looked up.
+    void setReadSource(bool read) { m_readSource = read; }
+    bool readSource() const { return m_readSource; }
     // Also read the HTML flavour of a text copy and report it with the text (keep_formatting).
     void setReadRichText(bool read) { m_readRichText = read; }
     bool readRichText() const { return m_readRichText; }
@@ -46,6 +49,7 @@ private:
     qint64 m_maxImageBytes = 50LL * 1024 * 1024;
     bool m_readMarkedText = false;
     bool m_readRichText = true;
+    bool m_readSource = false;
     std::function<bool()> m_wantsImages;
 };
 

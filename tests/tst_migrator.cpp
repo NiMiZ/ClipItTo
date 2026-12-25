@@ -170,11 +170,11 @@ private slots:
         Db db(QStringLiteral(":memory:"));
         configureConnection(db);
         const auto migrations = builtinMigrations();
-        QCOMPARE(migrations.back().version, 14);
+        QCOMPARE(migrations.back().version, 15);
         migrate(db, std::vector<Migration>(migrations.begin(), migrations.begin() + 10));
         db.exec("INSERT INTO clips(content, content_hash) VALUES ('old copy', 'h-old')");
         migrate(db);
-        QCOMPARE(schemaVersion(db), 14);
+        QCOMPARE(schemaVersion(db), 15);
         const auto scalar = [&db](const char* sql) {
             Stmt s(db, sql);
             return s.step() ? s.colText(0) : QStringLiteral("<none>");
@@ -262,7 +262,7 @@ private slots:
         migrate(db, {migrations[0], migrations[1], migrations[2], migrations[3]}); // schema 4
         db.exec("INSERT INTO clips(content, content_hash) VALUES ('old text', 'h1')");
         migrate(db);
-        QCOMPARE(schemaVersion(db), 14);
+        QCOMPARE(schemaVersion(db), 15);
 
         Stmt secret(db, "SELECT secret FROM clips WHERE content = 'old text'");
         QVERIFY(secret.step());

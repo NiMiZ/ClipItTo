@@ -309,6 +309,7 @@ private slots:
                                             &warnings);
         QCOMPARE(bad.passwordSearchKeyword, QStringLiteral("p[]"));
         QCOMPARE(bad.passwordUnlockMinutes, 5);
+        QCOMPARE(Config::fromToml("password_unlock_minutes = 60").passwordUnlockMinutes, 15); // allowed up to 1.7.0: now the most
         QCOMPARE(warnings.size(), 2);
         QStringList more;
         QCOMPARE(Config::fromToml("password_search_keyword = \"\"", &more).passwordSearchKeyword, QStringLiteral("p[]"));

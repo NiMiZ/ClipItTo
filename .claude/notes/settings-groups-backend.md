@@ -42,7 +42,14 @@ Rules as strings (`age 30d [text|picture]`, `match 5m contains "x"`, `match 5m t
 `autoforget::Pruner` (owned by `Daemon`) runs at start, every `autoForgetIntervalMs` (60 s), on popup `aboutToShow`
 and on rule change: `Repository::forget` deletes age cuts + matched ids, at most 100 per run (`hasMore()` -> rerun
 in 100 ms), scrub (FTS optimize + WAL checkpoint) when done. Only `is_saved=0 AND secret=0`; pattern scan reads at most
-500 copies/4 MiB per run, remembers non-matches by (id, hash). Silent; debug log count only. By app needs roadmap 21.
+500 copies/4 MiB per run, remembers non-matches by (id, hash). Silent; debug log count only. By app: `app_rules`.
+
+## Program rules (`AppRules.{h,cpp}`, `app_rules`) and `paste_once_codes`
+Applied in `CapturePipeline::process` when the copy arrives; the program name is never stored. `once` -> `paste_once`; `forget Nm` ->
+`clips.forget_at` (migration 015; `Pruner::run` deletes what is due, also with no auto_forget rule; trigger `clips_keep` clears it on
+pin/star/group/password); `password` -> verdict Sensitive. Set only on a NEW copy; the same text copied again from a program without a
+rule clears `forget_at`. Such copies are not exported, synced or auto-grouped. Backends look the program up only while
+`setReadSource` is on (Qt backend: `clipboardSourceApp`; GNOME extension always sends it; wl-paste cannot).
 
 ## Groups and stars
 Path syntax `Work/Servers` (missing groups created, `GroupPath`). Groups ordered manually (Alt+Up/Down,

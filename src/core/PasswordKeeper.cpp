@@ -124,7 +124,10 @@ int PasswordKeeper::secondsLeft() const
 
 void PasswordKeeper::setUnlockMinutes(int minutes)
 {
-    m_unlockMinutes = qMax(1, minutes);
+    m_unlockMinutes = qBound(1, minutes, kMaxUnlockMinutes);
+    if (m_lockTimer.isActive() && m_lockTimer.remainingTime() > m_unlockMinutes * 60 * 1000) {
+        startLockTimer();
+    }
 }
 
 void PasswordKeeper::startLockTimer()

@@ -50,6 +50,7 @@ signals:
 private:
     // True for in-process calls and calls from GNOME Shell (the extension); logs a refusal.
     bool calledFromShell(const char* method);
+    QStringList trustedTypes(const QStringList& mimeTypes);
 
     QDBusConnection m_bus;
     bool m_registered = false;

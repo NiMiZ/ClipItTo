@@ -120,20 +120,25 @@ debug_log = false          # true = write a diagnostic log file for troubleshoot
 update_check_auto = false   # true = at start-up, at most once a day, ask cohenzco.com whether a newer version exists
                             # (sends only the version and the platform; the server sees your IP address); quiet unless
                             # one is out. false = no connection at all unless you click Check for updates
-password_unlock_minutes = 5 # how long an unlock lasts (1-240)
+password_unlock_minutes = 5 # how long the passwords stay open after an unlock (1-15; more counts as 15)
 password_clear_seconds = 2  # a password pasted from ClipItTo leaves the clipboard this many seconds
                             # after the paste (0-60), but only if the clipboard still holds it:
                             # something copied meanwhile stays; 0 = it stays. Also cleared at quit
 paste_once_clear_seconds = 2 # a "Paste once" copy leaves the clipboard this many seconds after its paste
                             # (0-60), only if the clipboard still holds it; 0 = it stays. The copy itself
                             # is removed from the history right after the paste. Also cleared at quit
+paste_once_codes = false    # true = a new copy that is just a 6-digit code (also 123 456, 123-456) is marked Paste once
+app_rules = []              # what happens to text copied from a program (up to 16 rules). The whole name, any
+                            # letter case; the program is not stored with the copy
+                            # ["once \"Slack\""]: marked Paste once
+                            # ["forget 10m \"Slack\""]: removed 10 minutes after the copy, unless filed or pinned
+                            # ["password \"My Vault\""]: kept as a password copy (not at all without a master password)
 auto_forget = []            # copies that remove themselves, quietly (up to 8 rules; none = nothing is
                             # removed). Pinned, starred, grouped and password copies are never removed.
                             # ["age 30d", "age 1d picture", "age 7d text"]: older than that (last used)
                             # ["match 5m token"]: a copy that looks like an access token, 5 minutes after
                             #   it was copied; also key, card (a card number) and secret (any of them)
                             # ["match 5m contains \"Bearer \""]: text containing that (any letter case)
-                            # (by program is not possible yet: the source app is not stored)
 
 # Sync through a folder you already sync yourself (Syncthing, Nextcloud, OneDrive, a network share). ClipItTo makes
 # no network connection; it writes one small encrypted file of its own into the folder and reads the other PCs'

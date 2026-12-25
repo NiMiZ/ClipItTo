@@ -308,6 +308,34 @@ public:
         out = rules;
     }
 
+    // Up to apprules::kMaxRules strings in AppRules.h's text form; bad ones are skipped with a warning.
+    void appRules(const char* key, QList<AppRule>& out)
+    {
+        const toml::node* node = find(key);
+        if (!node) {
+            return;
+        }
+        const toml::array* array = node->as_array();
+        if (!array) {
+            warn(QStringLiteral("%1: expected a list of rule strings").arg(QLatin1String(key)));
+            return;
+        }
+        QList<AppRule> rules;
+        for (const toml::node& item : *array) {
+            const auto value = item.value_exact<std::string>();
+            AppRule rule;
+            if (!value || !apprules::parse(QString::fromStdString(*value), rule)) {
+                warn(QStringLiteral("%1: a rule is not like 'once \"Slack\"', 'forget 10m \"Slack\"' or 'password \"Slack\"'; skipped")
+                         .arg(QLatin1String(key)));
+            } else if (rules.size() >= apprules::kMaxRules) {
+                warn(QStringLiteral("%1: only %2 rules are used").arg(QLatin1String(key)).arg(apprules::kMaxRules));
+            } else {
+                rules << rule;
+            }
+        }
+        out = rules;
+    }
+
     // Up to autoforget::kMaxRules strings in AutoForget.h's text form; bad ones are skipped with a warning (never
     // quoting the rule: its text may be something the user wants forgotten).
     void autoForget(const char* key, QList<AutoForgetRule>& out)
@@ -464,7 +492,8 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.ignoreRules("password_ignore", config.passwordIgnore);
     r.boolean("passwords_per_note", config.passwordsPerNote);
     r.boolean("password_ask_note", config.passwordAskNote);
-    r.integer("password_unlock_minutes", config.passwordUnlockMinutes, 1, 240);
+    r.integer("password_unlock_minutes", config.passwordUnlockMinutes, 1, 240); // up to 1.7.0 it could be 240
+    config.passwordUnlockMinutes = std::min(config.passwordUnlockMinutes, 15);
     r.integer("password_clear_seconds", config.passwordClearSeconds, 0, 60);
     r.integer("paste_once_clear_seconds", config.pasteOnceClearSeconds, 0, 60);
     r.boolean("windows_hello", config.windowsHello);
@@ -472,6 +501,8 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.boolean("panic_key", config.panicKey);
     r.optionalHotkey("panic_hotkey", config.panicHotkey);
     r.optionalHotkey("translate_hotkey", config.translateHotkey);
+    r.appRules("app_rules", config.appRules);
+    r.boolean("paste_once_codes", config.pasteOnceCodes);
     r.autoForget("auto_forget", config.autoForget);
     r.boolean("lock_on_screen_lock", config.lockOnScreenLock);
     r.boolean("ignore_while_gaming", config.ignoreWhileGaming);
@@ -542,6 +573,15 @@ std::string tomlStrings(const QStringList& values)
     std::string out = "[";
     for (qsizetype i = 0; i < values.size(); ++i) {
         out += (i ? ", " : "") + tomlString(values.at(i).toStdString());
+    }
+    return out + "]";
+}
+
+std::string tomlAppRules(const QList<AppRule>& rules)
+{
+    std::string out = "[";
+    for (qsizetype i = 0; i < rules.size(); ++i) {
+        out += (i ? ", " : "") + tomlString(apprules::format(rules.at(i)).toStdString());
     }
     return out + "]";
 }
@@ -632,9 +672,11 @@ std::vector<Line> lines(const Config& c)
          "your own texts that are never guessed to be passwords, * = anything, up to 16, e.g. [\"%appdata%*\"]"},
         {"passwords_per_note", tomlBool(c.passwordsPerNote), "the same password under a different note is a separate copy"},
         {"password_ask_note", tomlBool(c.passwordAskNote), "after copying a new password, open ClipItTo to name it"},
-        {"password_unlock_minutes", std::to_string(c.passwordUnlockMinutes), "how long an unlock lasts"},
+        {"password_unlock_minutes", std::to_string(c.passwordUnlockMinutes), "how long the passwords stay open after an unlock, 1-15"},
         {"password_clear_seconds", std::to_string(c.passwordClearSeconds), "a pasted password leaves the clipboard this many seconds after the paste (0-60); 0 = never"},
         {"paste_once_clear_seconds", std::to_string(c.pasteOnceClearSeconds), "a Paste once copy leaves the clipboard this many seconds after its paste (0-60); 0 = never"},
+        {"paste_once_codes", tomlBool(c.pasteOnceCodes), "a copied 6-digit code is marked Paste once"},
+        {"app_rules", tomlAppRules(c.appRules), "what happens to text copied from a program: once, forget 10m, password"},
         {"auto_forget", tomlAutoForget(c.autoForget), "copies that remove themselves, up to 8 rules; none = nothing is removed"},
         {"sync_enabled", tomlBool(c.syncEnabled), "keep the history of your PCs in step through a folder you sync yourself (needs a sync passphrase)"},
         {"sync_folder", tomlString(c.syncFolder.toStdString()), "the folder (the history file itself is never put there, only small encrypted sync files)"},

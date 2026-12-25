@@ -174,6 +174,21 @@ ConfirmPrompt defaultDeletePasswordPrompt()
     };
 }
 
+ConfirmPrompt defaultReplacePasswordPrompt()
+{
+    return [](QWidget* parent, const QString& question) {
+        const auto tr = [](const char* s) { return QCoreApplication::translate("clipitto::ui::PopupWindow", s); };
+        QMessageBox box(QMessageBox::Question, QStringLiteral("ClipItTo"), question, QMessageBox::NoButton, parent);
+        box.setTextFormat(Qt::PlainText); // the name was typed by the user
+        QPushButton* replace = box.addButton(tr("Replace the old one"), QMessageBox::AcceptRole);
+        QPushButton* both = box.addButton(tr("Keep both"), QMessageBox::RejectRole);
+        box.setDefaultButton(both);
+        box.setEscapeButton(both);
+        box.exec();
+        return box.clickedButton() == replace;
+    };
+}
+
 SnippetPrompt defaultSnippetPrompt()
 {
     return [](QWidget* parent, const QStringList& names) -> std::optional<QStringList> {

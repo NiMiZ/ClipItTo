@@ -30,11 +30,10 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 - **23. Saved searches:** pin a query such as `group:work since:today` as a button in the popup.
 
 ### Passwords
-- **A new password for the same site.** A password copy is recognised by the password, so a changed one is a new copy.
-  Offer "Replace the old password for X, or keep both?" when the new one gets a name that already exists.
 - **19. Password fields that set no marker** (some browsers): see [password-field-research.md](password-field-research.md);
-  no reliable signal has been found.
-- **Paste once and auto-forget by app** (need item 21); automatic *Paste once* rules (such as a 6-digit code).
+  no reliable signal has been found. A rule can name the program instead (1.8.0), but not one site in a browser.
+- **Passwords on Android:** a phone app that gets the password copies from the PC over the home network
+  ([design](android-design.md)); how it syncs is to be decided.
 
 ### Translation
 - A short list of recommended packs, translating a picture in place, and more pairs through English.
@@ -110,5 +109,7 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 - **1.7.0:** what fits the copy in the *Paste as* menu (open a link, write to an address, open a folder, a colour the
   other way, the result of a sum), *Edit, then paste*, the big preview on Space, *Compare* two copies, *Type it out*
   (Windows), close matches when a search finds nothing as typed, and the latest copy back on the clipboard after a restart.
+- **1.8.0:** a new password can replace the one with the same name, rules for programs (paste once, forget, keep as a
+  password), *Paste once* for 6-digit codes, passwords stay open 1 to 15 minutes.
 - **AI tools and scripts** (1.6.0): a setting, the command line options and a guide file; passwords stay off limits, a tool
   can only ask the user for one.
