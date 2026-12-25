@@ -2,8 +2,6 @@ name: iPhone app
 
 # Its own workflow: it runs only when the app or the code it shares with the PC changes.
 on:
-  push:
-    branches: [feature/ios]
   pull_request:
     paths: ['ios/**', 'src/phonelink/**', 'src/phone/**', 'src/daemon/PhoneSync.*', 'tests/tst_phonesync.cpp', 'cmake/**', '.github/workflows/ios.yml']
   workflow_dispatch:
