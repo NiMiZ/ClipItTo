@@ -6,6 +6,7 @@ C++20, Qt 6 (Widgets), CMake. Targets Windows 10+ and Linux (X11 and Wayland).
 - `src/core/` platform-independent history logic (dedupe, storage, search). No OS headers here.
 - `src/platform/` `ClipboardBackend` interface plus `clipboard_win.cpp`, `clipboard_x11.cpp`, `clipboard_wayland.cpp`.
 - `src/ui/` Qt widgets: tray icon, history popup, settings.
+- `src/phonelink/` the encrypted link to the Android app; no Qt, compiled on both sides. `android/` is the app (Kotlin, own version).
 - `tests/` unit tests against a fake backend.
 
 ## Build
@@ -24,6 +25,7 @@ C++20, Qt 6 (Widgets), CMake. Targets Windows 10+ and Linux (X11 and Wayland).
 - `.claude/notes/passwords.md` — password copies: intent and implementation
 - `.claude/notes/translation.md` — offline translation (CTranslate2), language packs, build script
 - `.claude/notes/phone.md` — Receive from phone (`--phone`): the local web server, upload handling, threat model, rules
+- `.claude/notes/android.md` — the Android app and its PC side: files, rules, build, how to try it in the emulator
 - `.claude/notes/ai-access.md` — AI tools and scripts (`ai_access`, `--list`/`--get`/`--ask-password`): the rules, passwords off limits
 - `.claude/notes/selftest.md` — Check this installation (`--selftest`, the checks, privacy rules)
 - `docs/releasing.md` — how a release is made (version bump, notes, tag), and why CI fails

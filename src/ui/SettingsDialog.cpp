@@ -1448,7 +1448,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     auto* syncLayout = new QVBoxLayout(syncPage);
     auto* syncIntro = new QLabel(
         tr("Keep the history of your PCs in step through a folder that something else already syncs (Syncthing, "
-           "Nextcloud, OneDrive, a network share). ClipItTo itself makes <b>no network connection</b>. It writes one "
+           "Nextcloud, OneDrive, a network share). ClipItTo itself makes <b>no network connection</b> for this. It writes one "
            "small <b>encrypted</b> file of its own into the folder and reads the other PCs' files. The history file "
            "itself is never put there.<br><br>"
            "<b>Synced:</b> text copies and pictures (up to the size below), with their pins, stars, groups and notes, "
@@ -1528,6 +1528,16 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     nowRow->addStretch(1);
     syncLayout->addLayout(nowRow);
     syncLayout->addWidget(m_syncStatus);
+    auto* phoneBox = new QGroupBox(tr("Android phone"), syncPage);
+    auto* phoneLayout = new QHBoxLayout(phoneBox);
+    auto* phoneText = new QLabel(tr("See the text copies and passwords of this computer in ClipItTo for Android."), phoneBox);
+    phoneText->setWordWrap(true);
+    m_pairedPhonesButton = new QPushButton(tr("Android phones…"), phoneBox);
+    m_pairedPhonesButton->setEnabled(false); // until setPairedPhones()
+    connect(m_pairedPhonesButton, &QPushButton::clicked, this, [this] { PairedPhonesDialog(m_pairedPhones, this).exec(); });
+    phoneLayout->addWidget(phoneText, 1);
+    phoneLayout->addWidget(m_pairedPhonesButton);
+    syncLayout->addWidget(phoneBox);
     syncLayout->addStretch();
     connect(m_syncBrowse, &QPushButton::clicked, this, &SettingsDialog::browseSyncFolder);
     connect(m_syncSet, &QPushButton::clicked, this, &SettingsDialog::setSyncPassphrase);
@@ -2158,6 +2168,16 @@ void SettingsDialog::setPhone(PhoneSupport support)
     m_phoneButton->setEnabled(m_phone.open != nullptr);
 }
 
+void SettingsDialog::setPairedPhones(PairedPhonesSupport support)
+{
+    m_pairedPhones = std::move(support);
+    // A paired phone gets every copy and the sealed passwords: whoever sits at an unlocked PC must not be able to pair one.
+    m_pairedPhones.authorize = [this](QWidget* window, std::function<void()> proceed) {
+        withMasterPassword(tr("pair a phone"), [proceed = std::move(proceed)](const QByteArray&) { proceed(); }, window);
+    };
+    m_pairedPhonesButton->setEnabled(m_pairedPhones.phones != nullptr);
+}
+
 void SettingsDialog::openSelfTest()
 {
     if (!m_selfTest.create) {
@@ -2434,14 +2454,15 @@ void SettingsDialog::removeSyncPassphrase()
     refreshSync();
 }
 
-void SettingsDialog::withMasterPassword(const QString& purpose, std::function<void(QByteArray password)> proceed)
+void SettingsDialog::withMasterPassword(const QString& purpose, std::function<void(QByteArray password)> proceed, QWidget* over)
 {
+    const QPointer<QWidget> parent(over ? over : this);
     PasswordKeeper* keeper = m_passwordSupport.keeper;
     if (!keeper || !keeper->isSetUp() || keeper->isOpen()) {
         proceed({});
         return;
     }
-    std::optional<QString> typed = m_passwordPrompt(this, tr("Master password (needed to %1):").arg(purpose));
+    std::optional<QString> typed = m_passwordPrompt(parent, tr("Master password (needed to %1):").arg(purpose));
     if (!typed) {
         return;
     }
@@ -2449,7 +2470,7 @@ void SettingsDialog::withMasterPassword(const QString& purpose, std::function<vo
     QByteArray copy = bytes;
     m_busy = true;
     updatePasswordPage();
-    keeper->unlock(std::move(bytes), [this, proceed = std::move(proceed), copy = std::move(copy),
+    keeper->unlock(std::move(bytes), [this, parent, proceed = std::move(proceed), copy = std::move(copy),
                                        self = QPointer<SettingsDialog>(this)](bool ok) mutable {
         if (!self) {
             PasswordVault::wipe(copy);
@@ -2459,7 +2480,7 @@ void SettingsDialog::withMasterPassword(const QString& purpose, std::function<vo
         updatePasswordPage();
         if (!ok) {
             PasswordVault::wipe(copy);
-            m_notify(this, tr("Wrong master password."));
+            m_notify(parent ? parent.data() : this, tr("Wrong master password."));
             return;
         }
         proceed(copy);
