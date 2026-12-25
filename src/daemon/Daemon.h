@@ -10,6 +10,8 @@
 #include "KeyStore.h"
 #include "PasswordKeeper.h"
 #include "PhoneNet.h"
+#include "PairedPhones.h"
+#include "PhoneSync.h"
 #include "PhoneServer.h"
 #include "PhoneWindow.h"
 #include "UpdateController.h"
@@ -81,6 +83,8 @@ struct DaemonOptions {
     QString loginItemPath; // macOS launch agent; empty: ~/Library/LaunchAgents (tests set one)
     std::shared_ptr<KeyStore> keyStore; // holds the history key; null: encryption unavailable
     std::shared_ptr<KeyStore> matchKeyStore; // password copies' match key; null: no keyring
+    std::shared_ptr<KeyStore> phoneKeyStore; // the paired phones' keys (entry "phone-keys"); null: no keyring
+    PhoneSync::Options phoneSync; // tests: the loopback, any port, made-up interfaces
     std::shared_ptr<KeyStore> syncKeyStore; // the key made from the sync passphrase (entry "sync-key"); null: no keyring
     // Pastes with synthetic keys where there is no desktop integration (tests replace it, so
     // they never type real keys); returns false where that isn't possible.
@@ -206,6 +210,9 @@ public:
     phone::PhoneServer* phoneServer() const { return m_phone.get(); }
     ui::PhoneWindow* phoneWindow() const { return m_phoneWindow; }
     ui::PhoneSupport phoneSupport();
+    PhoneSync* phoneSync() const { return m_phoneSync.get(); }
+    ui::PairedPhonesSupport pairedPhonesSupport();
+    void announcePairedPhone(const QString& name); // so that nobody pairs a phone unseen
     // "Check for updates": asks cohenzco.com, in the background, and shows the answer. Only called by a click (Settings, tray
     // menu) and, when update_check_auto is on, once a day at start-up. See src/update/UpdateCheck.h.
     void checkForUpdates(QWidget* parent = nullptr);
@@ -241,6 +248,7 @@ private:
     void loadConfig();
     QString debugLogPath() const;
     bool notify(const QString& title, const QString& body);
+    void showAtNextOpen(const QString& text);
     bool copyForAssistant(const Entry& entry);
     bool showPasswordRequest(const QString& name, const QString& where);
     static constexpr int kPasswordRequestGapMs = 10000;
@@ -339,6 +347,7 @@ private:
     QTimer* m_forgetTimer = nullptr; // runs the auto_forget rules once a minute
     std::unique_ptr<autoforget::Pruner> m_forgetter;
     std::unique_ptr<SyncService> m_sync; // after m_repo: it is destroyed first
+    std::unique_ptr<PhoneSync> m_phoneSync; // the same
     std::thread m_worker; // runs a conversion; the database belongs to it meanwhile
     QThreadPool m_shortcutPool; // one thread: GNOME shortcut updates run in order, off the GUI thread
     QThreadPool m_translatePool; // one thread: translating takes a second or two

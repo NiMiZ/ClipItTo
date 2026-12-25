@@ -757,8 +757,17 @@ void Merger::item(const Item& it)
     const QString group = groups::normalize(it.group.left(256));
     const QString remoteChange = changeTime(it.lastUsed, it.metaChanged);
 
+    const auto deletedSince = [&] { // after it was last used there
+        const QString tomb = std::max(m_tombAt.value(hash), m_repo.syncTombstone(hash));
+        return !tomb.isEmpty() && tomb >= remoteChange;
+    };
+
     if (const auto id = m_repo.findByHash(hash)) {
-        const auto local = m_repo.syncItem(*id, /*withPicture=*/false);
+        auto local = m_repo.syncItem(*id, /*withPicture=*/false);
+        if (!local && !deletedSince()) {
+            m_repo.keepForGood(*id); // the other PC has it as one to keep: a program rule here no longer removes it
+            local = m_repo.syncItem(*id, /*withPicture=*/false);
+        }
         if (!local) {
             return;
         }
@@ -778,9 +787,8 @@ void Merger::item(const Item& it)
         return;
     }
 
-    const QString tomb = std::max(m_tombAt.value(hash), m_repo.syncTombstone(hash));
-    if (!tomb.isEmpty() && tomb >= remoteChange) {
-        ++m_stats.skipped; // deleted after it was last used there
+    if (deletedSince()) {
+        ++m_stats.skipped;
         return;
     }
     const bool saved = !group.isEmpty() || it.favorite || it.pinned;

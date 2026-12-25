@@ -63,13 +63,15 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
 - **Panic key**: one shortcut deletes the whole history, locks the passwords and empties the clipboard, at once. With
   sync on, the other computers delete the same copies.
 - **Ignore while gaming** (Windows): copies made while a game runs are not recorded.
-- **Private:** no cloud, no telemetry, and no network use unless you ask: [Check for updates](docs/usage.md#check-for-updates) (only when you click it) or [Receive from phone](docs/usage.md#send-a-picture-or-text-from-your-phone) (local network only, a few minutes, off until you start it).
+- **Private:** no cloud, no telemetry, and no network use unless you ask: [Check for updates](docs/usage.md#check-for-updates) (only when you click it) or [Receive from phone](docs/usage.md#send-a-picture-or-text-from-your-phone) (local network only, a few minutes, off until you start it), or you pair an [Android phone](docs/usage.md#your-copies-on-an-android-phone) (local network only, encrypted).
 
 **Your copies, everywhere you are**
 - **Backup** of copies, groups, settings and (encrypted) password copies to one file, and import it on another computer.
 - **Sync between your PCs** through a folder you already sync (Syncthing, Nextcloud, OneDrive, Dropbox...), encrypted with a passphrase;
   ClipItTo has no network of its own.
 - **Receive from phone**: send a picture or text from your phone's browser over your own Wi-Fi.
+- **ClipItTo for Android**: your text copies and passwords on your phone, fetched straight from your computer at home; a password
+  opens with your fingerprint, face or PIN.
 - **Linux** (X11, and Wayland with the GNOME extension), **Windows 10/11** (installer or Microsoft Store) and
   **macOS 11+**. Light and dark themes.
 - **Check for updates** when you click it (Settings, or the tray menu); **Check this installation** and a diagnostic log with a viewer (no clipboard contents)
@@ -120,9 +122,10 @@ and it makes no connection to the internet unless you ask for one: only when you
 [*Check for updates…*](docs/usage.md#check-for-updates) (or turn on the automatic check in Settings, which is off by default) it
 sends one request to `cohenzco.com` that contains the ClipItTo version number and your system (`windows`, `linux` or `macos`),
 and nothing else: no clipboard data, no id, no cookies. The server necessarily sees your IP address, as any web server does.
-Nothing is downloaded or installed: if a newer version exists you can open its download page. The one thing that listens on a network is
-[Receive from phone](docs/usage.md#send-a-picture-or-text-from-your-phone): only after you open its window, only for
-connections from your own local network, for 5 minutes at a time, and it is never on at program start. Copies, notes, groups and settings
+Nothing is downloaded or installed: if a newer version exists you can open its download page. Two things listen on a network, both
+only for connections from your own local network and both off until you use them:
+[Receive from phone](docs/usage.md#send-a-picture-or-text-from-your-phone), only after you open its window and for 5 minutes at a
+time, and the link to a [paired Android phone](docs/usage.md#your-copies-on-an-android-phone), encrypted, as long as a phone is paired. Copies, notes, groups and settings
 are stored only in local files under your user account (`~/.local/share/clipitto/` and
 `~/.config/clipitto/` on Linux, `%LOCALAPPDATA%\clipitto\` and `%APPDATA%\clipitto\` on
 Windows), readable by your account only; turn on [encryption](docs/passwords.md#encrypted-history) to

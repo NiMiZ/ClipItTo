@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/sync_now"
+        android:showAsAction="always"
+        android:title="@string/sync_now" />
+    <item
+        android:id="@+id/only_by_button"
+        android:checkable="true"
+        android:title="@string/only_by_button" />
+    <item
+        android:id="@+id/pair"
+        android:title="@string/pair" />
+    <item
+        android:id="@+id/forget"
+        android:title="@string/forget" />
+</menu>

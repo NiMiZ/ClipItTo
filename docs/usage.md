@@ -593,7 +593,7 @@ page, with the matches outlined and the setting focused. **Esc** clears the box 
 ## Send a picture or text from your phone
 
 Take a picture of a page, a sign or a screen with your phone and have its **text** on the computer, with no app on the phone,
-no account and no server in between. (The other direction, computer to phone, does not exist.)
+no account and no server in between. For the other direction see [Your copies on an Android phone](#your-copies-on-an-android-phone).
 
 1. On the computer: Settings › General › **Receive from phone…** (or run `clipitto --phone`). A window shows a QR code and the
    address under it.
@@ -635,6 +635,41 @@ unless you allow the program; temporarily allowing the local network is enough.
 - *"Failed: this address has stopped working":* the 5 minutes are over; open the window again (it makes a new code).
 - *Text is empty or wrong:* take the picture straight on and in good light; the text is read by the same engine as
   *Paste text from picture* (Settings › History & storage › *Read pictures in*).
+
+## Your copies on an Android phone
+
+**ClipItTo for Android** (Android 11 and later) shows this computer's text copies and passwords on your phone, also when you are
+away from home. It is a list to look things up and copy from: Android does not let an app record what you copy on the phone.
+
+**Pair the phone (once).**
+1. Install the app on the phone. On the computer open Settings › Sync › **Android phones…** › **Pair a phone…**
+   (it asks for your master password, if you set one).
+2. In the app's menu choose **Pair with a PC** › **Scan the code** and point the phone at the screen (Android asks once whether the app
+   may use the camera), or type the address and the code shown under the picture. Scan it only in ClipItTo: whoever has the code
+   could fetch your copies. It works for one phone, for 5 minutes.
+
+**Sync.** Each time you open the app on the same network as the computer, it fetches what changed; **Sync now** does it at any
+moment. If you want it only then, tick **Sync only with Sync now** in the app's menu (off by default). It goes one way: nothing you
+do on the phone changes the history on the computer, and what you delete on the computer goes from the phone at the next sync.
+
+**Passwords.** The first time you open one, the app asks for your master password. After that your **fingerprint, face or the phone's
+PIN** opens each password, every time. (On some phones the face is not secure enough for this and Android asks for the PIN.) The
+phone needs a screen lock. A password is shown for 30 seconds at most, not in screenshots, and a copied one leaves the clipboard
+after a minute or two (also when it is no longer the password: Android does not let the app look). After you change the master password on the computer, the app asks for it once more.
+
+**What is on the phone:** every text copy that is pinned, starred or in a group, the 500 newest others, and the password copies.
+Not: pictures, *Paste once* copies, copies that will be forgotten, and copies over 256 KB. When it is more than 4 MB of text, the oldest stay on the computer.
+
+**Safety.** The phone and the computer talk directly over your home network, encrypted with a key that only the two have; no server
+is involved. While a phone is paired, the computer listens for it (port 48211 or one of the next); if the firewall asks, allow it for
+**private networks only**. On the phone the copies are encrypted and kept out of Android's backup.
+
+**A lost phone:** remove it in *Android phones…*. It gets nothing more, but it keeps what it has, so change your important passwords.
+Text copies on it are protected by the phone's screen lock only. After the panic key, the phone
+keeps its copies until its next sync. *Forget the PC* in the app's menu deletes everything it fetched.
+
+If the app says *The PC was not found*: the computer must be on with ClipItTo running, the phone on the same Wi-Fi (not a guest
+network), and the firewall must let ClipItTo through.
 
 ## AI tools and scripts
 
