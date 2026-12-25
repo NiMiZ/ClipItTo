@@ -4,17 +4,21 @@
 #include "PairedPhones.h"
 #include "PasswordVault.h"
 #include "PhoneSync.h"
+#include "QrImage.h"
 #include "TestDb.h"
 
 #include <QFile>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QListWidget>
 #include <QNetworkDatagram>
+#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTcpSocket>
 #include <QTest>
@@ -440,7 +444,21 @@ private slots:
         const auto writeLink = [&] {
             QFile file(path);
             QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(r.sync->startPairing(&error).toUtf8());
+            const QString link = r.sync->startPairing(&error);
+            file.write(link.toUtf8());
+            // What the emulator's camera sees (-camera-back imagefile:<path>.png): the code, small, turned and not alone.
+            // 10.0.2.2 is this PC, seen from the emulator.
+            const QString there = QString(link).replace(QRegularExpression(QStringLiteral("a=[^&]*")), QStringLiteral("a=10.0.2.2"));
+            QImage seen(960, 1280, QImage::Format_RGB32); // the emulator shows a part of it: left, middle height
+            seen.fill(QColor(120, 130, 125));
+            QPainter painter(&seen);
+            painter.fillRect(60, 380, 800, 560, QColor(235, 235, 240));
+            painter.translate(280, 640);
+            painter.rotate(12);
+            const QImage code = ui::qrImage(there, 260);
+            painter.drawImage(-code.width() / 2, -code.height() / 2, code);
+            painter.end();
+            QVERIFY(seen.save(path + QStringLiteral(".png")));
         };
         writeLink();
         QFile more(path + QStringLiteral(".copy")); // its text becomes a copy: to see a change arrive

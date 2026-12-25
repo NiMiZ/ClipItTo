@@ -24,10 +24,15 @@
     <string name="pair">Pair with a PC</string>
     <string name="pair_button">Pair</string>
     <string name="pairing">Pairing…</string>
-    <string name="pair_help">On the PC open ClipItTo, then Settings, Sync, Android phones, Pair a phone. Scan the code there with this phone\'s camera, or type what is under it:</string>
+    <string name="pair_help">On the PC open ClipItTo, then Settings, Sync, Android phones, Pair a phone. It shows a code.</string>
+    <string name="scan">Scan the code</string>
+    <string name="pair_type">Or type what is under it:</string>
+    <string name="scan_hint">Point the camera at the code on the PC</string>
+    <string name="scan_other">That is another code. In ClipItTo on the PC: Settings, Sync, Android phones, Pair a phone.</string>
+    <string name="scan_not_allowed">ClipItTo may not use the camera. Allow it in the phone\'s settings, or type the code.</string>
+    <string name="scan_no_camera">The camera could not be used. Type the code instead.</string>
     <string name="pair_address">Address, like 192.168.1.20:48211</string>
     <string name="pair_code">Code</string>
-    <string name="pair_question">Pair with the PC at %1$s and fetch its copies?</string>
     <string name="pair_replace">Pair with the PC at %1$s? Its copies replace the ones that are here now.</string>
     <string name="bad_code">This is not a pairing code of ClipItTo</string>
     <string name="forget">Forget the PC</string>

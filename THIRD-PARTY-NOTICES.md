@@ -28,6 +28,9 @@ The AppImage and the snap carry the Ubuntu 24.04 libraries they use (Qt 6 under 
 toml++, QtKeychain, Tesseract and Leptonica, and their dependencies), unmodified, and the English
 text-recognition data (`eng.traineddata`, from tessdata_fast 4.1.0, Apache-2.0).
 
+ClipItTo for Android has Monocypher, ZXing ("Zebra Crossing" core 3.5.3, https://github.com/zxing/zxing, reads the pairing code)
+and the Kotlin standard library (https://kotlinlang.org) built in; the last two are Apache-2.0, unmodified.
+
 ## SQLite
 
 The SQLite source code is in the public domain: https://www.sqlite.org/copyright.html
@@ -224,7 +227,7 @@ version is ever released under another licence, each component has to be looked 
 | Component | Can stay in a build under another licence? | What to do |
 |---|---|---|
 | SQLite, SQLite3 Multiple Ciphers, toml++, Monocypher, QR Code generator, CTranslate2, spdlog, Knock sound | Yes (public domain / MIT / CC0 / BSD) | Keep the copyright notices and licence texts. |
-| SentencePiece, Tesseract, cpu_features, ruy | Yes (Apache-2.0) | Keep the licence and NOTICE texts; say so when a file is changed. |
+| SentencePiece, Tesseract, cpu_features, ruy, ZXing, Kotlin | Yes (Apache-2.0) | Keep the licence and NOTICE texts; say so when a file is changed. |
 | Leptonica, cpuinfo, QtKeychain | Yes (BSD) | Keep the copyright notices. |
 | Qt 6 | Only as LGPL-3.0: linked dynamically, users able to replace it | Ship the LGPL text and keep it as shared libraries. Other Qt licences need a commercial Qt licence. |
 | Translation models | They are not part of ClipItTo | Keep the CC BY 4.0 credit where they are described. |

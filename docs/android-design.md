@@ -23,7 +23,8 @@ ClipItTo 1.9.0) is built.
 - No screenshots of a password, nothing in Android's backup, no connection except to the paired PC.
 - A PC without a master password works too: the phone's lock protects the passwords there. Until the first password is opened, the
   open vault key lies in the app's encrypted file.
-- Later: *autofill* (fills the field without the clipboard), scanning the code inside the app, pictures.
+- The pairing code is read by the camera with ZXing, on the phone; the pictures are not kept.
+- Later: *autofill* (fills the field without the clipboard), pictures.
 
 ## Getting the passwords to the phone
 
@@ -60,6 +61,6 @@ PC keeps. Adding a password on the phone and sending it back can follow later.
 - A lost phone: *Remove* stops new copies, but what is on it stays. Its text copies are protected by the phone's lock only, the
   passwords by the Keystore key.
 - Someone who sees the QR code first can pair in the owner's place; the window then names a phone the owner does not have.
-- Another app on the phone could claim `clipitto://` links; if the user picks it when Android asks, it gets the code and can
-  fetch the copies. The window says to choose ClipItTo only; typing the code, or scanning it inside the app (to do), avoids it.
+- The code is scanned inside the app, which does not register for `clipitto://` links. A user who scans it with the camera app anyway
+  could be offered another app that claims such links, and it could then fetch the copies. The window says to scan it in ClipItTo.
 - A wiped history on the PC (panic key) empties the phone at its next sync.

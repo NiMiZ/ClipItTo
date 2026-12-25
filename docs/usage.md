@@ -643,9 +643,9 @@ away from home. It is a list to look things up and copy from: Android does not l
 
 **Pair the phone (once).**
 1. Install the app on the phone. On the computer open Settings › Sync › **Android phones…** › **Pair a phone…**
-2. Scan the code with the phone's camera and open it in ClipItTo. If the camera does not offer that, choose *Pair with a PC* in the
-   app's menu and type the address and the code shown under the picture. If Android asks which app should open the code, choose ClipItTo only:
-   another app that gets it could fetch your copies. The code works for one phone, for 5 minutes.
+2. In the app's menu choose **Pair with a PC** › **Scan the code** and point the phone at the screen (Android asks once whether the app
+   may use the camera), or type the address and the code shown under the picture. Scan it only in ClipItTo: whoever has the code
+   could fetch your copies. It works for one phone, for 5 minutes.
 
 **Sync.** Each time you open the app on the same network as the computer, it fetches what changed; **Sync now** does it at any
 moment. If you want it only then, tick **Sync only with Sync now** in the app's menu (off by default). It goes one way: nothing you

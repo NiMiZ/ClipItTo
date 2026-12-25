@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// No libraries besides Kotlin's own: everything the app needs is in Android, and the crypto is the PC's (src/phonelink).
+// One library, ZXing, reads the QR code. The rest is in Android, and the crypto is the PC's (src/phonelink).
 android {
     namespace = "io.github.nimiz.clipitto"
     compileSdk = 36
@@ -45,4 +45,8 @@ android {
         // Newer versions of tools and SDK come out all the time; updating them is a change of its own.
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "OldTargetApi", "NewerVersionAvailable")
     }
+}
+
+dependencies {
+    implementation("com.google.zxing:core:3.5.3")
 }

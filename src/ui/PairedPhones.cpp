@@ -18,7 +18,7 @@ namespace {
 
 constexpr int kQrSide = 220;
 
-// What to type where the phone's camera does not open the link: the addresses, and the code in groups of four.
+// What to type instead of scanning: the addresses, and the code in groups of four.
 QString typedForm(const QString& link)
 {
     const QUrlQuery query{QUrl(link)};
@@ -128,8 +128,8 @@ void PairedPhonesDialog::pair()
     m_qr->show();
     m_code->setText(typedForm(link));
     m_code->show();
-    m_status->setText(tr("Scan the code with the phone's camera and open it in ClipItTo, or type the address and the code in the "
-                         "app. If Android asks which app should open it, choose ClipItTo only. The code works for one phone, for 5 minutes. "
+    m_status->setText(tr("In ClipItTo on the phone choose Pair with a PC in the menu, then scan the code there, not with another "
+                         "app. You can also type the address and the code. The code works for one phone, for 5 minutes. "
                          "Don't show it to anyone."));
     adjustSize();
 }

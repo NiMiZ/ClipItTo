@@ -88,12 +88,6 @@ class MainActivity : Activity() {
                 refresh()
             }
         }
-        if (savedInstanceState == null) pairFrom(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        pairFrom(intent)
     }
 
     override fun onStart() {
@@ -143,27 +137,32 @@ class MainActivity : Activity() {
 
     // --- Pairing
 
-    private fun pairFrom(intent: Intent) {
-        val link = intent.data?.toString() ?: return
-        intent.data = null
-        val code = PairingCode.fromLink(link)
-        if (code == null) toast(R.string.bad_code) else confirmPairing(code)
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        data?.getStringExtra(ScanActivity.CODE)?.let(PairingCode::fromLink)?.let(::confirmPairing)
     }
 
     private fun askForCode() {
         val view = layoutInflater.inflate(R.layout.dialog_pair, null)
-        AlertDialog.Builder(this).setTitle(R.string.pair).setView(view)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.pair).setView(view)
             .setPositiveButton(R.string.pair_button) { _, _ ->
                 val code = PairingCode.fromTyped(view.textOf(R.id.address), view.textOf(R.id.code))
                 if (code == null) toast(R.string.bad_code) else confirmPairing(code)
             }
             .setNegativeButton(android.R.string.cancel, null).show()
+        view.findViewById<View>(R.id.scan).setOnClickListener {
+            dialog.dismiss()
+            startActivityForResult(Intent(this, ScanActivity::class.java), 0)
+        }
     }
 
-    // Always asked: a web page can open a clipitto:// link too.
+    // Asked only when there is something to replace.
     private fun confirmPairing(code: PairingCode) {
+        if (!store.isPaired) {
+            pair(code)
+            return
+        }
         AlertDialog.Builder(this).setTitle(R.string.pair)
-            .setMessage(getString(if (store.isPaired) R.string.pair_replace else R.string.pair_question, code.addresses.joinToString()))
+            .setMessage(getString(R.string.pair_replace, code.addresses.joinToString()))
             .setPositiveButton(R.string.pair_button) { _, _ -> pair(code) }
             .setNegativeButton(android.R.string.cancel, null).show()
     }

@@ -33,7 +33,7 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 - **19. Password fields that set no marker** (some browsers): see [password-field-research.md](password-field-research.md);
   no reliable signal has been found. A rule can name the program instead (1.8.0), but not one site in a browser.
 - **Android app** ([design](android-design.md); the first version is done): filling in a password without the clipboard
-  (Android's autofill), scanning the pairing code inside the app, pictures, a signed release (its own key) and the Play Store.
+  (Android's autofill), pictures, a signed release (its own key) and the Play Store.
 
 ### Translation
 - A short list of recommended packs, translating a picture in place, and more pairs through English.

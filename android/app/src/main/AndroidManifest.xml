@@ -5,6 +5,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- Asked for when the user scans the pairing code; it can be typed instead. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
@@ -22,14 +28,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The QR code in ClipItTo on the PC, opened by the phone's camera. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="clipitto" android:host="pair" />
-            </intent-filter>
+            <!-- No filter for the clipitto:// link of the QR code: it is scanned in here, where no other app can take it. -->
         </activity>
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false" />
         <receiver
             android:name=".ClearClipboard"
             android:exported="false" />
