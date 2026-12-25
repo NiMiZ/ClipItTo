@@ -42,11 +42,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios-data \
             ARCHS=arm64 CODE_SIGN_IDENTITY=- 2>&1 | tee build/ios-build.log | grep -E "error:|warning:|BUILD|TEST BUILD" | sort -u
       - name: Build it for an iPhone (not signed)
-        run: |
-          set -o pipefail
-          cmake -S ios -B build/ios-device -G Xcode
-          xcodebuild build -project build/ios-device/ClipItTo.xcodeproj -target ClipItTo -configuration Release \
-            -sdk iphoneos CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD" | sort -u
+        run: sh ios/archive.sh build/ClipItTo.xcarchive
       - name: Build the PC's side
         run: |
           # The other Xcode: the one that the macOS app is built with.

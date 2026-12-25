@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>${PROJECT_VERSION}</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>${CLIPITTO_IOS_BUILD}</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
