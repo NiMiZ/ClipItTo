@@ -135,9 +135,11 @@ enum Link {
 
     /// The addresses of the network that `own` is in, at most the 254 around it. With itself: that is the PC in the simulator.
     static func neighbours(of own: HomeAddress, mask: [UInt8]) -> [HomeAddress] {
-        (1...254).map { own.bytes[..<3] + [$0] }
-            .filter { zip(zip($0, own.bytes), mask).allSatisfy { ($0.0 ^ $0.1) & $1 == 0 } }
-            .compactMap { HomeAddress(bytes: Array($0)) }
+        (UInt8(1)...254).compactMap { last in
+            let bytes = Array(own.bytes[..<3]) + [last]
+            let isInside = bytes.indices.allSatisfy { (bytes[$0] ^ own.bytes[$0]) & mask[$0] == 0 }
+            return isInside ? HomeAddress(bytes: bytes) : nil
+        }
     }
 
     private static func neighbours() -> [HomeAddress] {
