@@ -1129,8 +1129,16 @@ void PopupWindow::forgetPasteOnce(qint64 id)
         if (!m_repo.forgetNow(id)) {
             return;
         }
-        m_undo = std::move(removed);
-        m_undoTimer->start(m_undoMs);
+        if (m_undo && !m_undoNotice.isEmpty()) {
+            // The Undo on offer is for a replaced password, which exists nowhere else: it stays, and brings this copy back
+            // too. Its time is not extended: a pasted code should not stay in memory longer than it has to.
+            m_undoMore.push_back(std::move(*removed));
+            m_undoNotice = tr("Pasted and forgotten. Undo brings back this copy and the replaced password: Ctrl+Shift+Z");
+        } else {
+            endUndo();
+            m_undo = std::move(removed);
+            m_undoTimer->start(m_undoMs);
+        }
     } catch (const db::DbError& err) {
         qCWarning(lcPopup) << "paste once: forgetting the copy failed:" << err.what();
         return;
@@ -1157,17 +1165,17 @@ void PopupWindow::showUndoNotice()
 void PopupWindow::endUndo()
 {
     m_undoTimer->stop();
-    for (db::Repository::Removed& more : m_undoMore) {
-        more.entry.content.fill(QLatin1Char('\0'));
-        more.html.fill(QLatin1Char('\0'));
-    }
+    const auto wipe = [](db::Repository::Removed& gone) { // gone for good: its bytes are overwritten before they are freed
+        gone.entry.content.fill(QLatin1Char('\0'));
+        gone.png.fill('\0');
+        gone.thumbnail.fill('\0');
+        gone.html.fill(QLatin1Char('\0'));
+    };
+    std::for_each(m_undoMore.begin(), m_undoMore.end(), wipe);
     m_undoMore.clear();
     m_undoNotice.clear();
-    if (m_undo) { // the copy is gone for good: its bytes are overwritten before they are freed
-        m_undo->entry.content.fill(QLatin1Char('\0'));
-        m_undo->png.fill('\0');
-        m_undo->thumbnail.fill('\0');
-        m_undo->html.fill(QLatin1Char('\0'));
+    if (m_undo) {
+        wipe(*m_undo);
     }
     m_undo.reset();
     m_undoButton->setVisible(false);

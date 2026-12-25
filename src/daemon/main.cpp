@@ -137,6 +137,8 @@ int main(int argc, char* argv[])
     options.matchKeyStore = std::make_shared<clipitto::AnnouncingKeyStore>(
         clipitto::createSystemKeyStore(QStringLiteral("password-match-key")), QStringLiteral("passwords"), keyringNotice);
 
+    options.phoneKeyStore = std::make_shared<clipitto::AnnouncingKeyStore>(
+        clipitto::createSystemKeyStore(QStringLiteral("phone-keys")), QStringLiteral("phones"), keyringNotice);
     options.syncKeyStore = std::make_shared<clipitto::AnnouncingKeyStore>(
         clipitto::createSystemKeyStore(QStringLiteral("sync-key")), QStringLiteral("sync"), keyringNotice);
 

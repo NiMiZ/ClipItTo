@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
+#include <QNetworkProxy>
 #include <QStringDecoder>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -350,6 +351,7 @@ private:
 PhoneServer::PhoneServer(Config config, QObject* parent)
     : QObject(parent), m_config(std::move(config)), m_server(new QTcpServer(this)), m_peerFilter(&isLocalAddress)
 {
+    m_server->setProxy(QNetworkProxy::NoProxy); // the home network only: never through the system's proxy
     m_server->setMaxPendingConnections(m_config.maxConnections * 2);
     m_expiry.setSingleShot(true);
     connect(&m_expiry, &QTimer::timeout, this, [this] { stop(StopReason::Expired); });

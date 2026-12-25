@@ -31,6 +31,7 @@
 #include <QPlainTextEdit>
 #include <QSet>
 #include <QTabBar>
+#include <QScopeGuard>
 #include <QTest>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -1795,6 +1796,55 @@ private slots:
         SettingsDialog d({}, *t.repo, ShortcutSupport{}, {}, nullptr, {}, {}, {}, support);
         QVERIFY(!d.syncPassphraseButton()->isEnabled());
         QVERIFY(d.syncPassphraseLabel()->text().contains(QLatin1String("no keyring in this test")));
+    }
+
+    void pairingAPhoneAsksForTheMasterPasswordEvenWhenUnlocked()
+    {
+        TestDb t;
+        clipitto::PasswordKeeper keeper(*t.repo, std::make_shared<FakeKeyStore>());
+        keeper.setKdfCost({64, 1});
+        int ready = 0;
+        keeper.setMasterPassword("master", [&](bool ok) { ready += ok; });
+        QTRY_COMPARE(ready, 1);
+        keeper.unlock("master", [&](bool ok) { ready += ok; });
+        QTRY_COMPARE(ready, 2);
+        clipitto::ui::PasswordSupport support;
+        support.keeper = &keeper;
+        SettingsDialog d({}, *t.repo, ShortcutSupport{}, {}, nullptr, support);
+        std::optional<QString> answer;
+        int asked = 0;
+        d.setPasswordPrompt([&](QWidget* parent, const QString&) {
+            asked += parent != &d; // above the phones' window, not under it
+            return answer;
+        });
+        int refused = 0;
+        d.setNotify([&](QWidget*, const QString&) { ++refused; });
+        int codes = 0;
+        clipitto::ui::PairedPhonesSupport phones;
+        phones.phones = [] { return QStringList(); };
+        phones.problem = [] { return QString(); };
+        phones.startPairing = [&](QString* error) { ++codes; *error = QStringLiteral("none here"); return QString(); };
+        phones.stopPairing = [] {};
+        phones.pairing = [] { return false; };
+        phones.onChange = [](QObject*, std::function<void()>) {};
+        phones.onPaired = [](QObject*, std::function<void(const QString&)>) {};
+        d.setPairedPhones(phones);
+        QTimer::singleShot(0, &d, [&] {
+            auto* window = d.findChild<clipitto::ui::PairedPhonesDialog*>();
+            QVERIFY(window);
+            const auto close = qScopeGuard([&] { window->accept(); });
+            window->pairButton()->click(); // cancelled
+            QCOMPARE(asked, 1);
+            answer = QStringLiteral("wrong");
+            window->pairButton()->click();
+            QTRY_COMPARE(refused, 1);
+            QCOMPARE(codes, 0);
+            answer = QStringLiteral("master");
+            window->pairButton()->click();
+            QTRY_COMPARE(codes, 1);
+        });
+        d.pairedPhonesButton()->click();
+        QCOMPARE(codes, 1);
     }
 
     void backupTabAsksForTheMasterPasswordAndImportsTheChosenParts()

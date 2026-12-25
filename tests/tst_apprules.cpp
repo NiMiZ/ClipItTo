@@ -7,6 +7,7 @@
 #include "Config.h"
 #include "PasswordVault.h"
 #include "PopupWindow.h"
+#include "Sync.h"
 #include "TestDb.h"
 
 #include <QSignalSpy>
@@ -221,6 +222,47 @@ private slots:
         QCOMPARE(none.colInt(0), 1);
     }
 
+    void aCopyKeptOnAnotherPcStaysHereToo()
+    {
+        TestDb other;
+        const qint64 there = other.repo->ingest(QStringLiteral("starred there")).id;
+        other.repo->setFavorite(there, true);
+        sync::Collector collector(*other.repo, {});
+        while (!collector.step(sync::kBatch)) {
+        }
+
+        Rig r({{Action::Forget, 10, QStringLiteral("Chat")}});
+        const qint64 here = r.copy(QStringLiteral("starred there"), QStringLiteral("Chat"));
+        QVERIFY(r.t.repo->get(here)->forgets);
+        sync::Merger merger(*r.t.repo, {collector.take()}, {});
+        while (!merger.step()) {
+        }
+        QCOMPARE(r.forgetAt(60), qint64(0));
+        QVERIFY(r.t.repo->get(here)->favorite);
+    }
+
+    // The other PC has not heard of the deletion yet: its file is no wish to keep the text that was copied again here.
+    void anOutdatedSyncFileDoesNotCancelTheRule()
+    {
+        const QString text = QStringLiteral("deleted, then copied from the chat");
+        TestDb other;
+        other.repo->ingest(text);
+        sync::Collector collector(*other.repo, {});
+        while (!collector.step(sync::kBatch)) {
+        }
+        QTest::qWait(5);
+
+        Rig r({{Action::Forget, 10, QStringLiteral("Chat")}});
+        r.t.repo->setSyncTracking(true);
+        r.t.repo->remove(r.copy(text, QStringLiteral("Editor")));
+        const qint64 here = r.copy(text, QStringLiteral("Chat"));
+        sync::Merger merger(*r.t.repo, {collector.take()}, {});
+        while (!merger.step()) {
+        }
+        QVERIFY(r.t.repo->get(here)->forgets);
+        QCOMPARE(r.forgetAt(60), qint64(1));
+    }
+
     void aCopyThatWillGoIsNotExportedOrSynced()
     {
         Rig r({{Action::Forget, 10, QStringLiteral("Chat")}});
@@ -305,8 +347,14 @@ private slots:
         r.t.repo->remove(successor);
 
         QVERIFY(popup.undoPending());
+        popup.consumePasteOnce(r.t.repo->ingest(QStringLiteral("123456")).id); // does not take the password's Undo away
+        QVERIFY(popup.undoPending());
+        QVERIFY(r.t.repo->search(QStringLiteral("123456")).empty());
         QVERIFY(popup.undoPasteOnce());
         QCOMPARE(r.t.repo->countSecrets(), 2); // the old one is back, the new one stays
+        const auto code = r.t.repo->search(QStringLiteral("123456"));
+        QCOMPARE(int(code.size()), 1); // and so is the code
+        r.t.repo->remove(code.front().id);
 
         const qint64 third = copied("pw-3"); // two have the name already: the user keeps several
         QCOMPARE(questions, 1);

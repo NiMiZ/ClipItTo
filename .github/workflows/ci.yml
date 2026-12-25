@@ -683,6 +683,21 @@ jobs:
         if: always()
         run: sudo chown -R "$USER" ~/apt-cache
 
+  # The Android app: builds and passes Android's lint. The APK is not in the release yet: that needs a signing key of its own.
+  android:
+    name: Android app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Build and lint
+        working-directory: android
+        run: ./gradlew --no-daemon lintDebug assembleDebug assembleRelease
+
   # The snap (snap/snapcraft.yaml): Qt and the rest inside, strictly confined.
   snap:
     name: Snap (Linux)

@@ -44,6 +44,7 @@ public:
         return isAvailable;
     }
     int reads = 0;
+    std::function<void()> duringWrite; // the same for write()
     std::function<void()> duringRead; // what happens while the caller waits (the real one runs the event loop)
 
     std::optional<QByteArray> read(QString* error) override
@@ -63,6 +64,9 @@ public:
     }
     bool write(const QByteArray& key, QString* error) override
     {
+        if (duringWrite) {
+            duringWrite();
+        }
         if (!isAvailable) {
             return available(error);
         }

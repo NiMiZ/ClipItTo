@@ -8,6 +8,7 @@ add_library(clipitto_ui STATIC
     LogWindow.cpp LogWindow.h
     PopupWindow.cpp PopupWindow.h
     PopupSimilar.cpp PopupSimilar.h
+    PairedPhones.cpp PairedPhones.h
     PhoneWindow.cpp PhoneWindow.h
     QrImage.cpp QrImage.h
     Prompts.cpp Prompts.h

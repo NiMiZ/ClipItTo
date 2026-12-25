@@ -2049,6 +2049,17 @@ QString Repository::syncTombstone(const QString& hash)
     return s.step() ? s.colText(0) : QString();
 }
 
+int Repository::phoneSyncPort()
+{
+    Stmt s(m_db, "SELECT value FROM meta WHERE key = 'phone_sync_port'");
+    return s.step() ? s.colText(0).toInt() : 0;
+}
+
+void Repository::setPhoneSyncPort(int port)
+{
+    setMeta(m_db, "phone_sync_port", QString::number(port));
+}
+
 qint64 Repository::changeCount() const
 {
     return m_db.totalChanges();

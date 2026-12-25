@@ -318,6 +318,8 @@ public:
     // Grows with every row this connection inserts, changes or deletes: the same number means nothing was written.
     qint64 changeCount() const;
     void setSyncFingerprint(const QString& fingerprint);
+    int phoneSyncPort(); // where paired phones find this PC (PhoneSync.h); 0: none is paired
+    void setPhoneSyncPort(int port);
     struct Tombstone {
         QString hash;
         QString deletedAt;

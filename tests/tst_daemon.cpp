@@ -410,6 +410,29 @@ private slots:
         QVERIFY(said.front().contains(QStringLiteral("Ctrl+V")));
     }
 
+    // Nobody pairs a phone unseen: a notification, or a message in the popup where there are none.
+    void aPairedPhoneIsAnnounced()
+    {
+        writeConfig("");
+        DaemonOptions o = options();
+        bool shown = true;
+        QStringList said;
+        o.notify = [&](const QString&, const QString& body) { said << body; return shown; };
+        Daemon d(o, std::make_unique<FakeControl>());
+        QVERIFY(d.start() == Daemon::StartResult::Ok);
+        QStringList inPopup;
+        d.popup()->setNotify([&](QWidget*, const QString& text) { inPopup << text; });
+        emit d.phoneSync()->phonePaired(QStringLiteral("Pixel"));
+        QCOMPARE(said.size(), 1);
+        QVERIFY(said.front().contains(QStringLiteral("Pixel")));
+        shown = false;
+        emit d.phoneSync()->phonePaired(QStringLiteral("Galaxy"));
+        QVERIFY(inPopup.isEmpty());
+        emit d.control()->showRequested(QString());
+        QTRY_COMPARE(inPopup.size(), 1);
+        QVERIFY(inPopup.front().contains(QStringLiteral("Galaxy")));
+    }
+
     // Settings seemed not to open on Linux: it waited for the keyring's answer first, up to 10 seconds.
     void settingsOpensWithoutWaitingForTheKeyring()
     {
