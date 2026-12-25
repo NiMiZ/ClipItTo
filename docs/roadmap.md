@@ -34,6 +34,7 @@ still needs a person with the hardware. The numbers are kept (code comments refe
   no reliable signal has been found. A rule can name the program instead (1.8.0), but not one site in a browser.
 - **Android app** ([design](android-design.md); the first version is done): filling in a password without the clipboard
   (Android's autofill), pictures, a signed release (its own key) and the Play Store.
+- **iPhone app** ([plan](ios-design.md)): waits for the owner's decision on a paid Apple Developer account.
 
 ### Translation
 - A short list of recommended packs, translating a picture in place, and more pairs through English.
