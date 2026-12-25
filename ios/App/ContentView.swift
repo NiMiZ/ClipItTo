@@ -167,7 +167,7 @@ private struct SheetView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { model.sheet = nil } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { model.sheet = nil }.accessibilityIdentifier("closeSheet") }
             }
         }
     }

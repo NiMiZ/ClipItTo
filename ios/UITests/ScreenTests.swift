@@ -38,11 +38,45 @@ final class ScreenTests: XCTestCase {
         picture("4 search")
         app.staticTexts["ssh admin@db-01"].tap()
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 10))
+        sleep(1) // the sheet's animation
         picture("5 a copy")
-        app.buttons["Close"].tap()
-        search.buttons.firstMatch.tap() // clears it
-        app.staticTexts["Example Bank"].tap()
-        sleep(2)
-        picture("6 a password")
+        app.buttons["closeSheet"].tap()
+        app.buttons["Close"].firstMatch.tap() // ends the search
+        openAPassword()
+    }
+
+    /// The workflow shows the simulator a matching face every two seconds.
+    private func openAPassword() {
+        let bank = app.staticTexts["Example Bank"]
+        XCTAssertTrue(bank.waitForExistence(timeout: 10))
+        bank.tap()
+        let master = app.secureTextFields.firstMatch
+        let isAsked = master.waitForExistence(timeout: 10)
+        picture("6 master password")
+        XCTAssertTrue(isAsked)
+        master.tap()
+        master.typeText("wrong")
+        app.buttons["Unlock"].tap()
+        XCTAssertTrue(app.staticTexts["Wrong master password"].waitForExistence(timeout: 60))
+        picture("7 wrong master password")
+        master.tap()
+        master.typeText("master")
+        app.buttons["Unlock"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
+        if allow.waitForExistence(timeout: 20) { allow.tap() } // "Do you want to allow ClipItTo to use Face ID?"
+        let password = app.staticTexts["password"]
+        let isShown = password.waitForExistence(timeout: 30)
+        picture("8 password")
+        XCTAssertTrue(isShown)
+        XCTAssertEqual(password.label, "hunter2 é")
+        app.buttons["Copy"].tap()
+        XCTAssertTrue(app.staticTexts["Copied; leaves the clipboard in a minute"].waitForExistence(timeout: 5))
+        // The second time without the master password.
+        bank.tap()
+        XCTAssertTrue(password.waitForExistence(timeout: 30))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(bank.waitForExistence(timeout: 10))
+        XCTAssertFalse(password.exists, "a password must not stay open in the background")
     }
 }
