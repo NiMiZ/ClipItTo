@@ -1,16 +1,19 @@
 #include "PhoneSync.h"
 
 #include "PasswordVault.h"
+#include "RunOn.h"
 #include "db/Repository.h"
 #include "db/Sqlite.h"
 
 #include <QCryptographicHash>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
 #include <QScopedValueRollback>
 #include <QSysInfo>
+#include <QThreadPool>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -28,6 +31,7 @@ constexpr int kRetryMs = 5 * 60 * 1000;
 constexpr int kPortsToTry = 10;
 constexpr int kMaxNameLength = 40;
 constexpr int kSecretBytes = 16;
+constexpr int kSliceMs = 8; // reading the copies for a phone: the window must stay smooth meanwhile
 constexpr int kLastReplyMs = 2000; // an answer on its way is not cut off
 
 QString base64(const QByteArray& data)
@@ -87,11 +91,208 @@ QJsonObject described(const Entry& e)
     return o;
 }
 
+QByteArray toJson(const QJsonObject& json)
+{
+    return QJsonDocument(json).toJson(QJsonDocument::Compact);
+}
+
+QByteArray refusal(const char* why)
+{
+    return toJson({{QStringLiteral("error"), QLatin1String(why)}});
+}
+
+// What a phone gets, as it was read from the history, and what is made of it.
+struct Collected {
+    QJsonObject vault;
+    std::vector<std::pair<Entry, QByteArray>> passwords; // with the sealed bytes
+    std::vector<Entry> texts;
+};
+struct Packed {
+    QByteArray json;
+    QString fingerprint;
+};
+
+// The slow part, on a worker: nothing here touches the database.
+Packed pack(Collected in, QJsonObject reply, const QString& known)
+{
+    qsizetype total = 0;
+    int left = 0; // copies that stay on the PC because of their size
+    const auto fits = [&](qsizetype size) {
+        if (size > PhoneSync::kMaxCopyBytes || total + size > PhoneSync::kMaxTotalBytes) {
+            ++left;
+            return false;
+        }
+        total += size;
+        return true;
+    };
+    QJsonArray passwords;
+    for (const auto& [e, sealed] : in.passwords) {
+        if (fits(sealed.size())) {
+            QJsonObject o = described(e);
+            o[QStringLiteral("sealed")] = base64(sealed);
+            passwords.append(o);
+        }
+    }
+    // When not everything fits, it is the oldest unsaved copies that stay behind.
+    std::sort(in.texts.begin(), in.texts.end(), [](const Entry& a, const Entry& b) {
+        return a.isSaved() != b.isSaved() ? a.isSaved() : a.lastUsed > b.lastUsed;
+    });
+    QJsonArray texts;
+    for (const Entry& e : in.texts) {
+        if (fits(e.content.toUtf8().size())) {
+            QJsonObject o = described(e);
+            o[QStringLiteral("text")] = e.content;
+            texts.append(o);
+        }
+    }
+    QJsonObject data{{QStringLiteral("passwords"), passwords}, {QStringLiteral("copies"), texts}, {QStringLiteral("left"), left}};
+    if (!in.vault.isEmpty()) {
+        data[QStringLiteral("vault")] = in.vault;
+    }
+    Packed out;
+    out.fingerprint = QString::fromLatin1(QCryptographicHash::hash(toJson(data), QCryptographicHash::Sha256).toHex());
+    if (known != out.fingerprint) {
+        reply[QStringLiteral("data")] = data;
+    }
+    reply[QStringLiteral("fingerprint")] = out.fingerprint;
+    out.json = toJson(reply);
+    return out;
+}
+
 } // namespace
+
+// Reads the copies in short slices (the database belongs to the GUI thread) and packs them on a worker. A history that
+// changes meanwhile is read again from the start: what was wiped or deleted must not go out any more.
+class PhoneSync::Fetch : public QObject {
+public:
+    Fetch(PhoneSync& sync, const Key& key, QString known, Reply reply, QObject* caller)
+        : QObject(caller), m_sync(sync), m_key(key), m_known(std::move(known)), m_reply(std::move(reply))
+    {
+        guarded([this] { begin(); });
+    }
+    ~Fetch() override { phonelink::wipe(m_key); }
+
+private:
+    void end(QByteArray reply)
+    {
+        deleteLater();
+        m_reply(std::move(reply));
+    }
+
+    template <class Work>
+    void guarded(Work work)
+    {
+        if (m_sync.m_blocked && m_sync.m_blocked()) {
+            return end(refusal("busy"));
+        }
+        if (!m_sync.phoneWith(m_key)) {
+            return end({}); // removed meanwhile
+        }
+        try {
+            work();
+        } catch (const db::DbError& e) {
+            qCWarning(lcPhoneSync) << "answering a phone failed:" << e.what();
+            end(refusal("failed"));
+        }
+    }
+
+    bool unchanged() const { return m_before == m_sync.m_repo.changeCount(); }
+
+    void begin()
+    {
+        db::Repository& repo = m_sync.m_repo;
+        m_before = repo.changeCount();
+        m_in = {};
+        m_next = 0;
+        if (m_sync.m_collectedAt == m_before && m_known == m_sync.m_fingerprint) {
+            QJsonObject reply = head();
+            reply[QStringLiteral("fingerprint")] = m_known;
+            return finish(toJson(reply));
+        }
+        if (const auto vault = repo.loadVault()) {
+            m_in.vault = QJsonObject{{QStringLiteral("salt"), base64(vault->salt)},
+                                     {QStringLiteral("blocks"), qint64(vault->kdfBlocks)},
+                                     {QStringLiteral("passes"), qint64(vault->kdfPasses)},
+                                     {QStringLiteral("public"), base64(vault->publicKey)},
+                                     {QStringLiteral("wrapped"), base64(vault->wrappedSecret)},
+                                     {QStringLiteral("open"), repo.vaultOpen()}};
+        }
+        m_sealed = repo.allSealedSecrets();
+        m_texts = repo.syncExportList(kMaxUnsaved, false, 0);
+        m_in.passwords.reserve(m_sealed.size());
+        m_in.texts.reserve(m_texts.size());
+        later();
+    }
+
+    void later()
+    {
+        QTimer::singleShot(0, this, [this] { guarded([this] { step(); }); });
+    }
+
+    void step()
+    {
+        if (!unchanged()) {
+            return begin();
+        }
+        QElapsedTimer slice;
+        slice.start();
+        for (; m_next < m_sealed.size() + m_texts.size(); ++m_next) {
+            if (slice.elapsed() >= kSliceMs) {
+                return later();
+            }
+            const bool secret = m_next < m_sealed.size();
+            std::optional<Entry> e = m_sync.m_repo.get(secret ? m_sealed[m_next].first : m_texts[m_next - m_sealed.size()].id);
+            if (!e || e->pasteOnce) {
+                continue;
+            }
+            if (secret) {
+                m_in.passwords.emplace_back(std::move(*e), m_sealed[m_next].second);
+            } else {
+                m_in.texts.push_back(std::move(*e));
+            }
+        }
+        runOn<Packed>(QThreadPool::globalInstance(), this,
+                      [in = std::move(m_in), reply = head(), known = m_known]() mutable { return pack(std::move(in), std::move(reply), known); },
+                      [this](Packed packed) {
+                          guarded([&] {
+                              if (!unchanged()) {
+                                  PasswordVault::wipe(packed.json);
+                                  return begin();
+                              }
+                              m_sync.m_collectedAt = m_before;
+                              m_sync.m_fingerprint = packed.fingerprint;
+                              finish(std::move(packed.json));
+                          });
+                      });
+    }
+
+    void finish(QByteArray json)
+    {
+        m_sync.phoneWith(m_key)->lastSync = QDateTime::currentDateTime();
+        emit m_sync.changed();
+        end(std::move(json));
+    }
+
+    QJsonObject head() const
+    {
+        return {{QStringLiteral("pc"), QSysInfo::machineHostName()},
+                {QStringLiteral("addresses"), QJsonArray::fromStringList(m_sync.addresses())}};
+    }
+
+    PhoneSync& m_sync;
+    Key m_key;
+    QString m_known; // the state the phone has
+    Reply m_reply;
+    qint64 m_before = -1; // the history's change count when reading began
+    std::vector<std::pair<qint64, QByteArray>> m_sealed;
+    std::vector<db::Repository::SyncCopy> m_texts;
+    std::size_t m_next = 0; // over m_sealed, then m_texts
+    Collected m_in;
+};
 
 PhoneSync::PhoneSync(db::Repository& repo, std::shared_ptr<KeyStore> keys, Options options, QObject* parent)
     : QObject(parent), m_repo(repo), m_keys(std::move(keys)), m_options(std::move(options)),
-      m_server([this](const Key& key, const QByteArray& request) { return answer(key, request); })
+      m_server([this](const Key& key, const QByteArray& request, QObject* caller, const Reply& reply) { answer(key, request, caller, reply); })
 {
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &PhoneSync::start);
@@ -321,29 +522,24 @@ bool PhoneSync::remove(std::size_t index, QString* error)
     return true;
 }
 
-QByteArray PhoneSync::answer(const Key& key, const QByteArray& request)
+PhoneSync::Phone* PhoneSync::phoneWith(const Key& key)
+{
+    const auto phone = std::find_if(m_phones.begin(), m_phones.end(), [&](const Phone& p) { return p.key == key; });
+    return phone == m_phones.end() ? nullptr : &*phone;
+}
+
+void PhoneSync::answer(const Key& key, const QByteArray& request, QObject* caller, const Reply& reply)
 {
     const QJsonObject o = QJsonDocument::fromJson(request).object();
     const QString op = o.value(QStringLiteral("op")).toString();
-    const auto reply = [](const QJsonObject& json) { return QJsonDocument(json).toJson(QJsonDocument::Compact); };
-    try {
-        if (m_blocked && m_blocked()) {
-            return reply({{QStringLiteral("error"), QStringLiteral("busy")}});
-        }
-        if (isPairing() && key == m_pairingKey) {
-            return op == QLatin1String("pair") ? pair(o.value(QStringLiteral("name")).toString()) : QByteArray();
-        }
-        const auto phone = std::find_if(m_phones.begin(), m_phones.end(), [&](const Phone& p) { return p.key == key; });
-        if (phone == m_phones.end() || op != QLatin1String("sync")) {
-            return {};
-        }
-        QByteArray json = copies(o.value(QStringLiteral("have")).toString());
-        phone->lastSync = QDateTime::currentDateTime();
-        emit changed();
-        return json;
-    } catch (const db::DbError& e) {
-        qCWarning(lcPhoneSync) << "answering a phone failed:" << e.what();
-        return reply({{QStringLiteral("error"), QStringLiteral("failed")}});
+    if (m_blocked && m_blocked()) {
+        reply(refusal("busy"));
+    } else if (isPairing() && key == m_pairingKey) {
+        reply(op == QLatin1String("pair") ? pair(o.value(QStringLiteral("name")).toString()) : QByteArray());
+    } else if (phoneWith(key) && op == QLatin1String("sync")) {
+        new Fetch(*this, key, o.value(QStringLiteral("have")).toString(), reply, caller);
+    } else {
+        reply({});
     }
 }
 
@@ -365,7 +561,7 @@ QByteArray PhoneSync::pair(const QString& name)
         qCWarning(lcPhoneSync).noquote() << "the keyring did not keep a phone's key:" << error;
         QTimer::singleShot(kLastReplyMs, this, &PhoneSync::closeIfUnused);
         emit changed();
-        return QJsonDocument(QJsonObject{{QStringLiteral("error"), QStringLiteral("keyring")}}).toJson(QJsonDocument::Compact);
+        return refusal("keyring");
     }
     m_phones = std::move(phones);
     savePort(m_server.port());
@@ -373,81 +569,7 @@ QByteArray PhoneSync::pair(const QString& name)
     qCInfo(lcPhoneSync) << "a phone was paired;" << m_phones.size() << "now";
     emit phonePaired(m_phones.back().name);
     emit changed();
-    return QJsonDocument(QJsonObject{{QStringLiteral("key"), key}, {QStringLiteral("pc"), QSysInfo::machineHostName()}})
-        .toJson(QJsonDocument::Compact);
-}
-
-QByteArray PhoneSync::copies(const QString& known)
-{
-    QJsonObject o{{QStringLiteral("pc"), QSysInfo::machineHostName()},
-                  {QStringLiteral("addresses"), QJsonArray::fromStringList(addresses())}};
-    if (m_collectedAt != m_repo.changeCount() || known != m_fingerprint) {
-        const QJsonObject data = collect();
-        m_collectedAt = m_repo.changeCount();
-        m_fingerprint = QString::fromLatin1(
-            QCryptographicHash::hash(QJsonDocument(data).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex());
-        if (known != m_fingerprint) {
-            o[QStringLiteral("data")] = data;
-        }
-    }
-    o[QStringLiteral("fingerprint")] = m_fingerprint;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact);
-}
-
-QJsonObject PhoneSync::collect()
-{
-    QJsonObject data;
-    if (const auto vault = m_repo.loadVault()) {
-        data[QStringLiteral("vault")] = QJsonObject{{QStringLiteral("salt"), base64(vault->salt)},
-                                                    {QStringLiteral("blocks"), qint64(vault->kdfBlocks)},
-                                                    {QStringLiteral("passes"), qint64(vault->kdfPasses)},
-                                                    {QStringLiteral("public"), base64(vault->publicKey)},
-                                                    {QStringLiteral("wrapped"), base64(vault->wrappedSecret)},
-                                                    {QStringLiteral("open"), m_repo.vaultOpen()}};
-    }
-    qsizetype total = 0;
-    int left = 0; // copies that stay on the PC because of their size
-    QJsonArray passwords;
-    for (const auto& [id, sealed] : m_repo.allSealedSecrets()) {
-        const std::optional<Entry> e = m_repo.get(id);
-        if (!e || e->pasteOnce) {
-            continue;
-        }
-        if (sealed.size() > kMaxCopyBytes || total + sealed.size() > kMaxTotalBytes) {
-            ++left;
-            continue;
-        }
-        total += sealed.size();
-        QJsonObject o = described(*e);
-        o[QStringLiteral("sealed")] = base64(sealed);
-        passwords.append(o);
-    }
-    QJsonArray texts;
-    std::vector<Entry> entries;
-    for (const auto& copy : m_repo.syncExportList(kMaxUnsaved, false, 0)) {
-        if (const auto item = m_repo.syncItem(copy.id, false)) {
-            entries.push_back(item->entry);
-        }
-    }
-    // When not everything fits, it is the oldest unsaved copies that stay behind.
-    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
-        return a.isSaved() != b.isSaved() ? a.isSaved() : a.lastUsed > b.lastUsed;
-    });
-    for (const Entry& e : entries) {
-        const qsizetype size = e.content.toUtf8().size();
-        if (size > kMaxCopyBytes || total + size > kMaxTotalBytes) {
-            ++left;
-            continue;
-        }
-        total += size;
-        QJsonObject o = described(e);
-        o[QStringLiteral("text")] = e.content;
-        texts.append(o);
-    }
-    data[QStringLiteral("passwords")] = passwords;
-    data[QStringLiteral("copies")] = texts;
-    data[QStringLiteral("left")] = left;
-    return data;
+    return toJson({{QStringLiteral("key"), key}, {QStringLiteral("pc"), QSysInfo::machineHostName()}});
 }
 
 } // namespace clipitto

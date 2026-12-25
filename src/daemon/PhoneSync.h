@@ -5,7 +5,6 @@
 #include "PhoneNet.h"
 
 #include <QDateTime>
-#include <QJsonObject>
 #include <QObject>
 #include <QTimer>
 
@@ -76,10 +75,11 @@ private:
     void endPairing(); // the code stops working
     void closeIfUnused();
     QStringList addresses() const;
-    QByteArray answer(const phonelink::Key& key, const QByteArray& request);
+    using Reply = phone::PhoneLinkServer::Reply;
+    class Fetch; // one phone's request for the copies
+    Phone* phoneWith(const phonelink::Key& key); // null: not paired (any more)
+    void answer(const phonelink::Key& key, const QByteArray& request, QObject* caller, const Reply& reply);
     QByteArray pair(const QString& name);
-    QByteArray copies(const QString& known);
-    QJsonObject collect();
 
     db::Repository& m_repo;
     std::shared_ptr<KeyStore> m_keys;

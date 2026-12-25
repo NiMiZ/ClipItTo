@@ -100,12 +100,18 @@ private:
 
     void answer(const QByteArray& asked)
     {
-        const QPointer<Connection> self(this);
-        const QByteArray request = asked;
-        QByteArray reply = m_owner->m_handler(m_key, request);
-        if (!self) {
-            return;
-        }
+        const QByteArray request = asked; // copies: the handler may run an event loop, in which this connection goes
+        Key key = m_key;
+        m_owner->m_handler(key, request, this, [self = QPointer<Connection>(this)](QByteArray reply) {
+            if (self) {
+                self->send(std::move(reply));
+            }
+        });
+        phonelink::wipe(key);
+    }
+
+    void send(QByteArray reply)
+    {
         if (reply.isEmpty()) {
             return end();
         }

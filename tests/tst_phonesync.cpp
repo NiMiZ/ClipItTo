@@ -372,6 +372,44 @@ private slots:
         QCOMPARE(r.fetch(r.pair())["data"].toObject()["copies"].toArray().size(), 0); // and the next one works
     }
 
+    // The copies are read in slices: what is wiped meanwhile (the panic key) must not go out any more.
+    void whatIsWipedDuringAFetchIsNotSent()
+    {
+        Rig r;
+        const Key key = r.pair();
+        for (int i = 0; i < 3000; ++i) {
+            const qint64 id = r.t.repo->ingest(QStringLiteral("copy %1").arg(i)).id;
+            r.t.repo->setFavorite(id, true);
+        }
+        bool wipedInTime = false;
+        QTimer::singleShot(10, r.sync.get(), [&] {
+            wipedInTime = !r.sync->phones().front().lastSync.isValid();
+            r.t.repo->clearHistory(true, true);
+        });
+        const QJsonObject data = r.fetch(key)["data"].toObject();
+        QVERIFY(data.contains("copies"));
+        if (wipedInTime) {
+            QCOMPARE(data["copies"].toArray().size(), 0);
+        }
+        QCOMPARE(r.fetch(key)["data"].toObject()["copies"].toArray().size(), 0);
+    }
+
+    void aPhoneRemovedDuringAFetchGetsNothing()
+    {
+        Rig r;
+        const Key key = r.pair();
+        r.t.repo->ingest(QStringLiteral("a copy"));
+        QTimer remove;
+        connect(&remove, &QTimer::timeout, this, [&] {
+            if (g_client && g_client->state() == QTcpSocket::ConnectedState && !r.sync->phones().empty()) {
+                QString error;
+                r.sync->remove(0, &error);
+            }
+        });
+        remove.start(0);
+        QVERIFY(ask(r.sync->port(), key, json({{"op", "sync"}})).isEmpty());
+    }
+
     void aConversionKeepsTheDatabaseToItself()
     {
         Rig r;
@@ -408,7 +446,7 @@ private slots:
         limits.requestMs = 200;
         limits.maxConnections = 1;
         int asked = 0;
-        phone::PhoneLinkServer server(limits, [&](const Key&, const QByteArray&) { ++asked; return QByteArray("x"); });
+        phone::PhoneLinkServer server(limits, [&](const Key&, const QByteArray&, QObject*, const auto& reply) { ++asked; reply(QByteArray("x")); });
         QVERIFY(server.listen(QHostAddress::LocalHost, 0));
         server.setKeys({keyOf(1)});
         QTcpSocket silent;

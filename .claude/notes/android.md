@@ -10,6 +10,8 @@ User view: `docs/usage.md` "Your copies on an Android phone". Design and reasons
   a byte. Its handler may run an event loop (a keyring), hence the QPointer.
 - `src/daemon/PhoneSync`: pairing, the phones' keys (keyring entry `phone-keys`, at most 5), what is sent. The port is in the
   database (`meta.phone_sync_port`, 0 = none paired: nothing listens and the keyring is not asked).
+  A fetch (`PhoneSync::Fetch`) reads the database in 8 ms slices and packs on a worker, so the window stays smooth
+  (`tst_perf_phone`); a history that changes meanwhile is read again, so nothing wiped goes out.
 - `src/ui/PairedPhones`: the window (Settings > Sync > Android phones).
 - `android/`: Kotlin; one library, ZXing (`ScanActivity.kt`, the pairing code by camera). `Link.kt` (network, only private IPv4 addresses), `Store.kt` (encrypted files),
   `PasswordKey.kt` (Keystore key that needs fingerprint, face or PIN for each use), `MainActivity.kt`.

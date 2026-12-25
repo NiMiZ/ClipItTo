@@ -31,8 +31,12 @@ public:
         int replyMs = 120000; // and to take the reply
         quint32 maxRequestBytes = 4096;
     };
-    // The key the caller proved to hold, and its request. Empty: the connection is closed without an answer.
-    using Handler = std::function<QByteArray(const phonelink::Key& key, const QByteArray& request)>;
+    // Sends the answer; empty: the connection is closed without one. It may be called later, and does nothing once the
+    // caller has gone.
+    using Reply = std::function<void(QByteArray)>;
+    // The key the caller proved to hold, and its request. `caller` lives as long as the connection: work on an answer
+    // belongs to it, so that it ends when nobody waits for it any more.
+    using Handler = std::function<void(const phonelink::Key& key, const QByteArray& request, QObject* caller, Reply reply)>;
 
     PhoneLinkServer(Limits limits, Handler handler, QObject* parent = nullptr);
     explicit PhoneLinkServer(Handler handler, QObject* parent = nullptr) : PhoneLinkServer(Limits{}, std::move(handler), parent) {}
