@@ -80,7 +80,8 @@ final class Model {
 
     @ObservationIgnored private var store: Store?
     @ObservationIgnored private var vault: Vault?
-    @ObservationIgnored private var hasCopies = false
+    @ObservationIgnored private var fingerprint: String?
+    @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var lastAsked = Date.distantPast
 
     var isPaired: Bool { settings.pairing != nil }
@@ -108,7 +109,8 @@ final class Model {
     private nonisolated static func load() async throws -> (Store, Settings, Snapshot?, [Row]) {
         let store = try Store()
         let settings = try store.settings()
-        let snapshot = settings.pairing == nil ? nil : store.copies()
+        if settings.pairing == nil { try store.removeCopies() }
+        let snapshot = store.copies()
         return (store, settings, snapshot, snapshot.map(Row.all) ?? [])
     }
 
@@ -116,7 +118,7 @@ final class Model {
         self.rows = rows
         vault = snapshot?.vault
         left = snapshot?.left ?? 0
-        hasCopies = snapshot != nil
+        fingerprint = snapshot?.fingerprint
     }
 
     func setOnlyByButton(_ on: Bool) {
@@ -131,10 +133,10 @@ final class Model {
     // --- Pairing and sync
 
     func pair(_ code: PairingCode) async {
-        await busy("Pairing…") { store in
+        await busy("Pairing… If the iPhone asks about your local network, allow it.") { [self] store in
             let request = Request(op: "pair", name: UIDevice.current.model)
             let shared = PhoneLink.pairingKey(code.secret)
-            let (reply, address) = try await Self.ask(code.addresses, code.port, shared, request)
+            let (reply, address) = try await Self.ask(code.addresses, code.port, shared, request, isFirst: true)
             guard let key = reply.key, let pc = reply.pc else { throw Problem.failed }
             // The replaced PC's copies: gone from the screen too, even if the fetch fails.
             show(nil, [])
@@ -147,31 +149,31 @@ final class Model {
     }
 
     func sync() async {
-        guard isPaired else { return }
-        await busy("Asking the PC…", fetch)
+        guard isPaired, !isBusy else { return }
+        await busy("Asking the PC…") { [self] in try await fetch($0) }
     }
 
-    func forget() {
-        guard let store, !isBusy else { return }
-        settings.pairing = nil
-        show(nil, [])
-        problem = nil
-        do { try store.forget(settings) } catch { problem = Problem(error).text }
+    func forget() async {
+        await busy("Deleting…") { [self] store in
+            settings.pairing = nil
+            show(nil, [])
+            try store.forget(settings)
+        }
     }
 
     /// Everything from the PC, when it changed.
     private func fetch(_ store: Store) async throws {
         guard let pairing = settings.pairing else { return }
         guard let shared = try store.sharedKey() else { throw Problem.keyLost }
-        let request = Request(op: "sync", have: hasCopies ? pairing.fingerprint : "")
+        let request = Request(op: "sync", have: fingerprint ?? "")
         let (reply, address) = try await Self.ask(pairing.addresses, pairing.port, shared, request)
-        guard let pc = reply.pc, let others = reply.addresses, let fingerprint = reply.fingerprint else { throw Problem.failed }
-        if let data = reply.data {
+        guard let pc = reply.pc, let others = reply.addresses else { throw Problem.failed }
+        if var data = reply.data {
+            data.fingerprint = reply.fingerprint
             show(data, try await Self.keep(data, store))
         }
         settings.pairing?.pc = pc
         settings.pairing?.addresses = [address] + others.filter { $0 != address }
-        settings.pairing?.fingerprint = fingerprint
         settings.pairing?.lastSync = .now
         try store.save(settings)
     }
@@ -181,8 +183,9 @@ final class Model {
         return Row.all(of: data)
     }
 
-    private nonisolated static func ask(_ addresses: [String], _ port: UInt16, _ shared: Data, _ request: Request) async throws -> (Reply, String) {
-        let (json, address) = try await Link.ask(addresses, port: port, shared: shared, request: JSONEncoder().encode(request))
+    private nonisolated static func ask(_ addresses: [String], _ port: UInt16, _ shared: Data, _ request: Request,
+                                        isFirst: Bool = false) async throws -> (Reply, String) {
+        let (json, address) = try await Link.ask(addresses, port: port, shared: shared, request: JSONEncoder().encode(request), isFirst: isFirst)
         let reply = try JSONDecoder().decode(Reply.self, from: json)
         switch reply.error {
         case nil: return (reply, address)
@@ -192,13 +195,20 @@ final class Model {
         }
     }
 
-    private func busy(_ what: String, _ work: (Store) async throws -> Void) async {
-        guard let store, !isBusy else { return }
+    /// After what is running: a sync must not swallow Pair or Forget.
+    private func busy(_ what: String, _ work: @escaping @MainActor (Store) async throws -> Void) async {
+        guard let store else { return }
+        while let running { await running.value }
         doing = what
         problem = nil
-        do { try await work(store) } catch { problem = Problem(error).text }
-        doing = nil
-        lastAsked = .now
+        let task = Task {
+            do { try await work(store) } catch { problem = Problem(error).text }
+            doing = nil
+            lastAsked = .now
+            running = nil
+        }
+        running = task
+        await task.value
     }
 
     // --- One copy
@@ -230,22 +240,23 @@ final class Model {
     /// Throws what to tell the user.
     func unlock(_ row: Row, with password: String) async throws {
         guard let vault else { return }
-        guard try await Self.unwrap(vault, password) else { throw Problem.wrongPassword }
+        guard var secret = await Self.unwrap(vault, password) else { throw Problem.wrongPassword }
+        defer { secret.wipe() }
+        // Closed or forgotten meanwhile: nothing is kept then.
+        guard self.vault?.public == vault.public else { return }
+        if !vault.open { guard case .master = sheet else { return } }
         do {
+            try Keychain.set(secret, service: Keychain.vault, account: vault.public.base64EncodedString())
             _ = try await showPassword(row, vault) // asks at once: the key goes only through the Keychain
         } catch KeychainError.cancelled {
             sheet = nil
         }
     }
 
-    private nonisolated static func unwrap(_ vault: Vault, _ password: String) async throws -> Bool {
+    private nonisolated static func unwrap(_ vault: Vault, _ password: String) async -> Data? {
         var typed = Data(password.precomposedStringWithCanonicalMapping.utf8) // as PasswordVault::passwordBytes() on the PC
         defer { typed.wipe() }
-        guard var secret = PhoneLink.unwrapVault(password: typed, salt: vault.salt, blocks: vault.blocks, passes: vault.passes, wrapped: vault.wrapped)
-        else { return false }
-        defer { secret.wipe() }
-        try Keychain.set(secret, service: Keychain.vault, account: vault.public.base64EncodedString())
-        return true
+        return PhoneLink.unwrapVault(password: typed, salt: vault.salt, blocks: vault.blocks, passes: vault.passes, wrapped: vault.wrapped)
     }
 
     /// false: the vault's key is not here, so the master password is needed.

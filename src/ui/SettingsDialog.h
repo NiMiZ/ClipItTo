@@ -150,7 +150,7 @@ public:
     // Receive from phone (General page, roadmap 28): the button asks the daemon to open its window, owned by this dialog.
     void setPhone(PhoneSupport support);
     QPushButton* phoneButton() const { return m_phoneButton; }
-    // Android phones (Sync page): the paired phones and pairing, applied at once.
+    // Phones (Sync page): the paired phones and pairing, applied at once.
     void setPairedPhones(PairedPhonesSupport support);
     QPushButton* pairedPhonesButton() const { return m_pairedPhonesButton; }
     // Donate (General page): opens a web page in the browser, only when clicked. The opener is replaceable so

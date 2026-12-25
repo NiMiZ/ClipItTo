@@ -24,8 +24,9 @@ enum Keychain {
         item[kSecAttrAccount as String] = account
         item[kSecValueData as String] = key
         if service == vault {
-            item[kSecAttrAccessControl as String] = SecAccessControlCreateWithFlags(
-                nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .userPresence, nil)
+            guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .userPresence, nil)
+            else { throw KeychainError.failed(errSecParam) }
+            item[kSecAttrAccessControl as String] = access
         } else {
             item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         }

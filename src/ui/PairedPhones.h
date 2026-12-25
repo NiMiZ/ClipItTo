@@ -24,7 +24,7 @@ struct PairedPhonesSupport {
     std::function<void(QObject* context, std::function<void(const QString& name)> paired)> onPaired;
 };
 
-// Settings > Sync > Android phones: the paired phones, and pairing one with a QR code (docs/android-design.md). The code
+// Settings > Sync > Phones: the paired phones, and pairing one with a QR code (docs/android-design.md). The code
 // is shown here and nowhere else, and stops working when the window closes.
 class PairedPhonesDialog : public QDialog {
     Q_OBJECT

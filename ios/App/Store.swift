@@ -4,10 +4,10 @@ struct Pairing: Codable {
     var pc: String
     var addresses: [String]
     let port: UInt16
-    var fingerprint = ""
     var lastSync: Date?
 }
 
+/// The file of every earlier version must open: a field that is added has to be optional (AppTests has a file of 0.1.0).
 struct Settings: Codable {
     /// Off: the PC is asked each time the app is opened. On: only with Sync now.
     var onlyByButton = false
@@ -62,8 +62,8 @@ struct Store {
     /// Everything that came from the PC, and the way to it.
     func forget(_ settings: Settings) throws {
         removeKeys()
+        try removeCopies() // first: a full disk can keep the settings from being written
         try save(settings)
-        try removeCopies()
     }
 
     private func removeKeys() {
@@ -71,7 +71,7 @@ struct Store {
         Keychain.remove(Keychain.vault)
     }
 
-    private func removeCopies() throws {
+    func removeCopies() throws {
         if FileManager.default.fileExists(atPath: copiesFile.path) {
             try FileManager.default.removeItem(at: copiesFile)
         }

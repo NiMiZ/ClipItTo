@@ -50,7 +50,7 @@ struct ContentView: View {
         }
         .confirmationDialog("Delete the copies and passwords on this iPhone and forget the PC? Nothing changes on the PC.",
                             isPresented: $isForgetting, titleVisibility: .visible) {
-            Button("Forget the PC", role: .destructive) { model.forget() }
+            Button("Forget the PC", role: .destructive) { Task { await model.forget() } }
         }
     }
 
@@ -91,7 +91,7 @@ struct ContentView: View {
             } description: {
                 Text("Pair this iPhone with ClipItTo on your PC to see its copies and passwords here.")
             } actions: {
-                Button("Pair with a PC") { model.sheet = .pair }.buttonStyle(.borderedProminent).disabled(model.isBusy)
+                Button("Pair with a PC") { model.sheet = .pair }.buttonStyle(.borderedProminent)
             }
         } else if model.rows.isEmpty {
             ContentUnavailableView("Nothing here yet", systemImage: "doc.on.clipboard")
@@ -108,9 +108,8 @@ struct ContentView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu("More", systemImage: "ellipsis.circle") {
                 Toggle("Sync only with Sync now", isOn: Binding { model.settings.onlyByButton } set: { model.setOnlyByButton($0) })
-                Button("Pair with a PC", systemImage: "qrcode.viewfinder") { model.sheet = .pair }.disabled(model.isBusy)
-                Button("Forget the PC", systemImage: "trash", role: .destructive) { isForgetting = true }
-                    .disabled(!model.isPaired || model.isBusy)
+                Button("Pair with a PC", systemImage: "qrcode.viewfinder") { model.sheet = .pair }
+                Button("Forget the PC", systemImage: "trash", role: .destructive) { isForgetting = true }.disabled(!model.isPaired)
             }
             .disabled(!model.isLoaded)
         }
@@ -196,6 +195,7 @@ private struct LongText: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
         view.isEditable = false
+        view.isSelectable = false // the system's own Copy goes to the user's other devices, Look Up and Share further
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
         view.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 16, right: 12)

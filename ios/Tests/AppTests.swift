@@ -55,6 +55,23 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(try store.settings().onlyByButton)
     }
 
+    func testSettingsOfVersion010Open() throws {
+        let file = #"{"onlyByButton":true,"pairing":{"pc":"desk","addresses":["192.168.1.20"],"port":48211,"lastSync":788000000}}"#
+        let settings = try JSONDecoder().decode(Settings.self, from: Data(file.utf8))
+        XCTAssertTrue(settings.onlyByButton)
+        XCTAssertEqual(settings.pairing?.pc, "desk")
+        XCTAssertNoThrow(try JSONDecoder().decode(Settings.self, from: Data(#"{"onlyByButton":false}"#.utf8)))
+    }
+
+    func testOnlyTheOwnNetworkIsAsked() throws {
+        let home = Link.neighbours(of: try XCTUnwrap(HomeAddress("192.168.1.20")), mask: [255, 255, 255, 0])
+        XCTAssertEqual(home.count, 254)
+        XCTAssertEqual(home.last?.text, "192.168.1.254")
+        XCTAssertEqual(Link.neighbours(of: try XCTUnwrap(HomeAddress("10.1.2.3")), mask: [255, 0, 0, 0]).count, 254)
+        let hotspot = Link.neighbours(of: try XCTUnwrap(HomeAddress("172.20.10.2")), mask: [255, 255, 255, 240])
+        XCTAssertEqual(hotspot.map(\.text), (1...15).map { "172.20.10.\($0)" })
+    }
+
     private struct Paired: Decodable { let key: Data }
     private struct Synced: Decodable {
         let fingerprint: String
@@ -89,7 +106,7 @@ final class AppTests: XCTestCase {
 
         let known = try XCTUnwrap(code.addresses.first)
         let found = await Link.find(port: code.port, shared: key)
-        print("the PC is at \(known), found at \(found?.text ?? "none")")
+        XCTAssertEqual(found?.text, known, "asking the whole network")
         do {
             _ = try await ask(#"{"op":"sync"}"#, once, at: code.addresses)
             XCTFail("the code worked twice")

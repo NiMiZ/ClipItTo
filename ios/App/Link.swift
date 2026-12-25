@@ -33,6 +33,7 @@ enum LinkError: Error {
 /// One request to the PC and its reply, encrypted (src/phonelink/PhoneLink.h).
 enum Link {
     private static let connectSeconds = 1.5
+    private static let permissionSeconds = 30.0
     private static let answerSeconds = 30.0
     private static let findSeconds = 1.5
     private static let helloAnswerSize = 64
@@ -44,11 +45,12 @@ enum Link {
     }
 
     /// Tries the known addresses, then asks the network. Returns the reply and the address that answered.
-    static func ask(_ addresses: [String], port: UInt16, shared: Data, request: Data) async throws -> (Data, String) {
+    /// `isFirst`: iOS may be asking the user about the local network, so it waits for the answer.
+    static func ask(_ addresses: [String], port: UInt16, shared: Data, request: Data, isFirst: Bool = false) async throws -> (Data, String) {
         var failure = LinkError.notFound
         for address in addresses.compactMap(HomeAddress.init) {
             do {
-                return (try await exchange(address, port, shared, request), address.text)
+                return (try await exchange(address, port, shared, request, isFirst), address.text)
             } catch let error as LinkError {
                 if case .notAllowed = error { throw error }
                 // Another device can have the PC's former address: its "no" is not the PC's.
@@ -57,15 +59,15 @@ enum Link {
             }
         }
         if let found = await find(port: port, shared: shared) {
-            return (try await exchange(found, port, shared, request), found.text)
+            return (try await exchange(found, port, shared, request, false), found.text)
         }
         throw failure
     }
 
-    private static func exchange(_ address: HomeAddress, _ port: UInt16, _ shared: Data, _ request: Data) async throws -> Data {
+    private static func exchange(_ address: HomeAddress, _ port: UInt16, _ shared: Data, _ request: Data, _ isFirst: Bool) async throws -> Data {
         let connection = Connection(address, port)
         defer { connection.close() }
-        try await connection.open(within: connectSeconds)
+        try await connection.open(within: connectSeconds, waitForPermission: isFirst ? permissionSeconds : 0)
         connection.close(after: answerSeconds)
         let ephemeral = randomBytes(32)
         let answer: Data
@@ -131,20 +133,30 @@ enum Link {
         return nil
     }
 
-    /// The up to 254 addresses around this iPhone's own on its Wi-Fi.
+    /// The addresses of the network that `own` is in, at most the 254 around it. With itself: that is the PC in the simulator.
+    static func neighbours(of own: HomeAddress, mask: [UInt8]) -> [HomeAddress] {
+        (1...254).map { own.bytes[..<3] + [$0] }
+            .filter { zip(zip($0, own.bytes), mask).allSatisfy { ($0.0 ^ $0.1) & $1 == 0 } }
+            .compactMap { HomeAddress(bytes: Array($0)) }
+    }
+
     private static func neighbours() -> [HomeAddress] {
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0 else { return [] }
         defer { freeifaddrs(first) }
         var out: [HomeAddress] = []
-        for interface in sequence(first: first, next: { $0?.pointee.ifa_next }).compactMap({ $0?.pointee }) {
-            guard let address = interface.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET),
-                  String(cString: interface.ifa_name).hasPrefix("en"),
-                  let own = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1, { HomeAddress($0.pointee.sin_addr) })
-            else { continue }
-            out += (1...254).filter { $0 != own.bytes[3] }.compactMap { HomeAddress(bytes: own.bytes[..<3] + [$0]) }
+        var next = first
+        while let interface = next?.pointee {
+            next = interface.ifa_next
+            guard let address = interface.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET), let mask = interface.ifa_netmask,
+                  String(cString: interface.ifa_name).hasPrefix("en"), let own = HomeAddress(ipv4(address)) else { continue }
+            out += neighbours(of: own, mask: withUnsafeBytes(of: ipv4(mask).s_addr) { Array($0) })
         }
         return out
+    }
+
+    private static func ipv4(_ address: UnsafeMutablePointer<sockaddr>) -> in_addr {
+        address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
     }
 }
 
@@ -153,6 +165,7 @@ private final class Connection: @unchecked Sendable { // everything mutable is u
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "clipitto.link")
     private var opening: CheckedContinuation<Void, Error>?
+    private var waitsForPermission = false
     private var expired = false
 
     var isExpired: Bool { queue.sync { expired } }
@@ -164,13 +177,23 @@ private final class Connection: @unchecked Sendable { // everything mutable is u
         connection = NWConnection(host: .ipv4(IPv4Address(Data(address.bytes))!), port: NWEndpoint.Port(rawValue: port)!, using: parameters)
     }
 
-    func open(within seconds: Double) async throws {
+    private var isNotAllowed: Bool { connection.currentPath?.unsatisfiedReason == .localNetworkDenied } // also while iOS still asks
+
+    func open(within seconds: Double, waitForPermission permission: Double) async throws {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             queue.async { [self] in
                 opening = done
+                waitsForPermission = permission > 0
                 connection.stateUpdateHandler = { [weak self] in self?.changed($0) }
                 connection.start(queue: queue)
-                queue.asyncAfter(deadline: .now() + seconds) { [weak self] in self?.opened(LinkError.notFound) }
+                queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
+                    guard let self, !(waitsForPermission && isNotAllowed) else { return }
+                    opened(.notFound)
+                }
+                queue.asyncAfter(deadline: .now() + seconds + permission) { [weak self] in
+                    guard let self else { return }
+                    opened(isNotAllowed ? .notAllowed : .notFound)
+                }
             }
         }
     }
@@ -178,8 +201,8 @@ private final class Connection: @unchecked Sendable { // everything mutable is u
     private func changed(_ state: NWConnection.State) {
         switch state {
         case .ready: opened(nil)
-        case .waiting: opened(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? LinkError.notAllowed : LinkError.notFound)
-        case .failed, .cancelled: opened(LinkError.notFound)
+        case .waiting where isNotAllowed: if !waitsForPermission { opened(.notAllowed) } // iOS tries again once it is allowed
+        case .waiting, .failed, .cancelled: opened(.notFound)
         default: break
         }
     }

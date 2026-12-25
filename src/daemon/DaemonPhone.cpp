@@ -121,7 +121,7 @@ ui::PairedPhonesSupport Daemon::pairedPhonesSupport()
 void Daemon::announcePairedPhone(const QString& name)
 {
     const QString body = tr("%1 was paired and gets the copies and passwords of this computer. If that was not you, remove it in "
-                            "Settings › Sync › Android phones.").arg(name);
+                            "Settings › Sync › Phones.").arg(name);
     if (!notify(QStringLiteral("ClipItTo"), body)) {
         showAtNextOpen(body);
     }

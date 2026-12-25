@@ -24,6 +24,7 @@ struct Vault: Codable {
 
 /// Everything the PC sent, as it is stored too.
 struct Snapshot: Codable {
+    var fingerprint: String? // the PC's name for this state; stored with it, so that the two always belong together
     var vault: Vault?
     let passwords: [Copy]
     let copies: [Copy]
