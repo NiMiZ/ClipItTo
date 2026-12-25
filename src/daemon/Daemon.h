@@ -212,6 +212,7 @@ public:
     ui::PhoneSupport phoneSupport();
     PhoneSync* phoneSync() const { return m_phoneSync.get(); }
     ui::PairedPhonesSupport pairedPhonesSupport();
+    void announcePairedPhone(const QString& name); // so that nobody pairs a phone unseen
     // "Check for updates": asks cohenzco.com, in the background, and shows the answer. Only called by a click (Settings, tray
     // menu) and, when update_check_auto is on, once a day at start-up. See src/update/UpdateCheck.h.
     void checkForUpdates(QWidget* parent = nullptr);
@@ -247,6 +248,7 @@ private:
     void loadConfig();
     QString debugLogPath() const;
     bool notify(const QString& title, const QString& body);
+    void showAtNextOpen(const QString& text);
     bool copyForAssistant(const Entry& entry);
     bool showPasswordRequest(const QString& name, const QString& where);
     static constexpr int kPasswordRequestGapMs = 10000;

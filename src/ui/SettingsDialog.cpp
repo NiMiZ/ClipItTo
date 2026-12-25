@@ -2171,6 +2171,10 @@ void SettingsDialog::setPhone(PhoneSupport support)
 void SettingsDialog::setPairedPhones(PairedPhonesSupport support)
 {
     m_pairedPhones = std::move(support);
+    // A paired phone gets every copy and the sealed passwords: whoever sits at an unlocked PC must not be able to pair one.
+    m_pairedPhones.authorize = [this](QWidget* window, std::function<void()> proceed) {
+        withMasterPassword(tr("pair a phone"), [proceed = std::move(proceed)](const QByteArray&) { proceed(); }, window);
+    };
     m_pairedPhonesButton->setEnabled(m_pairedPhones.phones != nullptr);
 }
 
@@ -2450,14 +2454,15 @@ void SettingsDialog::removeSyncPassphrase()
     refreshSync();
 }
 
-void SettingsDialog::withMasterPassword(const QString& purpose, std::function<void(QByteArray password)> proceed)
+void SettingsDialog::withMasterPassword(const QString& purpose, std::function<void(QByteArray password)> proceed, QWidget* over)
 {
+    const QPointer<QWidget> parent(over ? over : this);
     PasswordKeeper* keeper = m_passwordSupport.keeper;
     if (!keeper || !keeper->isSetUp() || keeper->isOpen()) {
         proceed({});
         return;
     }
-    std::optional<QString> typed = m_passwordPrompt(this, tr("Master password (needed to %1):").arg(purpose));
+    std::optional<QString> typed = m_passwordPrompt(parent, tr("Master password (needed to %1):").arg(purpose));
     if (!typed) {
         return;
     }
@@ -2465,7 +2470,7 @@ void SettingsDialog::withMasterPassword(const QString& purpose, std::function<vo
     QByteArray copy = bytes;
     m_busy = true;
     updatePasswordPage();
-    keeper->unlock(std::move(bytes), [this, proceed = std::move(proceed), copy = std::move(copy),
+    keeper->unlock(std::move(bytes), [this, parent, proceed = std::move(proceed), copy = std::move(copy),
                                        self = QPointer<SettingsDialog>(this)](bool ok) mutable {
         if (!self) {
             PasswordVault::wipe(copy);
@@ -2475,7 +2480,7 @@ void SettingsDialog::withMasterPassword(const QString& purpose, std::function<vo
         updatePasswordPage();
         if (!ok) {
             PasswordVault::wipe(copy);
-            m_notify(this, tr("Wrong master password."));
+            m_notify(parent ? parent.data() : this, tr("Wrong master password."));
             return;
         }
         proceed(copy);

@@ -107,6 +107,8 @@ ui::PairedPhonesSupport Daemon::pairedPhonesSupport()
         .remove = [sync](int index, QString* error) { return sync->remove(std::size_t(index), error); },
         .startPairing = [sync](QString* error) { return sync->startPairing(error); },
         .stopPairing = [sync] { if (sync->isPairing()) { sync->stopPairing(); } },
+        .pairing = [sync] { return sync->isPairing(); },
+        .authorize = [](QWidget*, std::function<void()>) {}, // Settings, which has the master password prompt, sets it
         .onChange = [sync](QObject* context, std::function<void()> changed) {
             connect(sync, &PhoneSync::changed, context, std::move(changed));
         },
@@ -114,6 +116,15 @@ ui::PairedPhonesSupport Daemon::pairedPhonesSupport()
             connect(sync, &PhoneSync::phonePaired, context, std::move(paired));
         },
     };
+}
+
+void Daemon::announcePairedPhone(const QString& name)
+{
+    const QString body = tr("%1 was paired and gets the copies and passwords of this computer. If that was not you, remove it in "
+                            "Settings › Sync › Android phones.").arg(name);
+    if (!notify(QStringLiteral("ClipItTo"), body)) {
+        showAtNextOpen(body);
+    }
 }
 
 QString Daemon::ocrUnavailableReason() const

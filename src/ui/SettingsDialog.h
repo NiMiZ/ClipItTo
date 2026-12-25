@@ -445,7 +445,8 @@ private:
     void onHelloToggled(bool on);
     // Asks for the master password when one is set (and unlocks with it), then calls
     // `proceed` with its bytes (empty when there is none). Not called when cancelled or wrong.
-    void withMasterPassword(const QString& purpose, std::function<void(QByteArray password)> proceed);
+    // `over`: the window to ask above, when it is not Settings itself.
+    void withMasterPassword(const QString& purpose, std::function<void(QByteArray password)> proceed, QWidget* over = nullptr);
     void finishImport(const QString& path, const backup::Info& info, const QByteArray& masterPassword);
 
     PasteAsEditor createPasteAsEditor(QWidget* page, QLayout* into, const QString& title, const QList<pasteas::Item>& items,

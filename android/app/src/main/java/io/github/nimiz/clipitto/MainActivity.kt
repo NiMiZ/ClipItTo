@@ -174,6 +174,7 @@ class MainActivity : Activity() {
         failIfRefused(reply)
         val key = reply.getString("key").fromBase64()
         store.setPairing(reply.getString("pc"), listOf(address) + (code.addresses - address), code.port, key)
+        main.post { copies = null } // the replaced PC's copies: gone from the screen too, even if the fetch fails
         fetch()
     }
 

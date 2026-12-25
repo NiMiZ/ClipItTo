@@ -643,6 +643,7 @@ away from home. It is a list to look things up and copy from: Android does not l
 
 **Pair the phone (once).**
 1. Install the app on the phone. On the computer open Settings › Sync › **Android phones…** › **Pair a phone…**
+   (it asks for your master password, if you set one).
 2. In the app's menu choose **Pair with a PC** › **Scan the code** and point the phone at the screen (Android asks once whether the app
    may use the camera), or type the address and the code shown under the picture. Scan it only in ClipItTo: whoever has the code
    could fetch your copies. It works for one phone, for 5 minutes.

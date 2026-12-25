@@ -18,6 +18,8 @@ struct PairedPhonesSupport {
     std::function<bool(int index, QString* error)> remove;
     std::function<QString(QString* error)> startPairing; // the link for the QR code; empty with an error
     std::function<void()> stopPairing;
+    std::function<bool()> pairing; // the code still works
+    std::function<void(QWidget* window, std::function<void()> proceed)> authorize; // asks for the master password, if one is set
     std::function<void(QObject* context, std::function<void()> changed)> onChange;
     std::function<void(QObject* context, std::function<void(const QString& name)> paired)> onPaired;
 };
@@ -44,6 +46,7 @@ public:
 private:
     void refresh();
     void pair();
+    void showCode();
     void removeSelected();
     void clearCode();
 

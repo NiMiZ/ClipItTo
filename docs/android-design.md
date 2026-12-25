@@ -46,6 +46,8 @@ PC keeps. Adding a password on the phone and sending it back can follow later.
 - **Pairing.** The QR code holds the PC's addresses, the port and a random 128-bit secret that works once, for 5 minutes and only for
   pairing. Over a connection made with it, the PC gives the phone a random key of its own. Both keep it: the PC in the system
   keyring, the phone encrypted with a Keystore key.
+- **Who may pair.** Showing the code asks for the master password every time (if there is one), and a paired phone is announced with a
+  desktop notification: a minute at an unlocked PC is not enough to take the copies along.
 - **A connection.** The phone sends a fresh X25519 key and a keyed hash of it; a caller without a key gets no answer. The PC
   answers with its own fresh key and a hash that proves it has the shared key too. The session's keys come from both, so an old
   recording stays unreadable even if the shared key leaks later. Then one request and one reply (XChaCha20-Poly1305, a key per

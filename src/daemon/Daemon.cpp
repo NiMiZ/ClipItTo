@@ -391,6 +391,7 @@ Daemon::StartResult Daemon::start(QString* error)
         m_sync->applyConfig(m_config);
         m_phoneSync = std::make_unique<PhoneSync>(*m_repo, m_options.phoneKeyStore, m_options.phoneSync);
         m_phoneSync->setBlockedCheck([this] { return m_converting; });
+        connect(m_phoneSync.get(), &PhoneSync::phonePaired, this, &Daemon::announcePairedPhone);
     } catch (const db::DbError& e) {
         m_repo.reset();
         m_db.reset();
@@ -555,17 +556,9 @@ Daemon::StartResult Daemon::start(QString* error)
             return;
         }
         m_passwordNoticeShown = true;
-        // Shown the next time the popup opens (a copy is usually made with the popup closed).
-        auto* once = new QObject(this);
-        connect(m_popup.get(), &ui::PopupWindow::visibilityChanged, once, [this, once](bool visible) {
-            if (visible) {
-                once->deleteLater();
-                QTimer::singleShot(0, m_popup.get(), [this] {
-                    m_popup->showMessage(tr("A password was copied but not kept: set a master password in "
-                                            "Settings › Passwords to keep password copies, encrypted."));
-                });
-            }
-        });
+        // A copy is usually made with the popup closed.
+        showAtNextOpen(tr("A password was copied but not kept: set a master password in "
+                          "Settings › Passwords to keep password copies, encrypted."));
     });
     // "Ask for a name after copying a password": open the popup with a name box on the new copy.
     connect(m_pipeline.get(), &CapturePipeline::passwordStored, this, &Daemon::askPasswordNote);
@@ -586,14 +579,7 @@ Daemon::StartResult Daemon::start(QString* error)
     }
     if (!m_startupWarning.isEmpty()) {
         qCWarning(lcDaemon).noquote() << m_startupWarning;
-        // Say it where the user looks, once: the first time the popup opens.
-        auto* once = new QObject(this);
-        connect(m_popup.get(), &ui::PopupWindow::visibilityChanged, once, [this, once](bool visible) {
-            if (visible) {
-                once->deleteLater();
-                QTimer::singleShot(0, m_popup.get(), [this] { m_popup->showMessage(m_startupWarning); });
-            }
-        });
+        showAtNextOpen(m_startupWarning);
     }
     applyDesktopShortcut();
     applyPanicShortcut();
@@ -1027,6 +1013,22 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
     if (done) {
         done(sent);
     }
+}
+
+// Says it where the user looks, once: the next time the popup opens.
+void Daemon::showAtNextOpen(const QString& text)
+{
+    if (!m_popup) {
+        return;
+    }
+    auto* once = new QObject(this);
+    connect(m_popup.get(), &ui::PopupWindow::visibilityChanged, once, [this, once, text](bool visible) {
+        if (visible) {
+            disconnect(m_popup.get(), nullptr, once, nullptr);
+            once->deleteLater();
+            QTimer::singleShot(0, m_popup.get(), [this, text] { m_popup->showMessage(text); });
+        }
+    });
 }
 
 // A desktop notification (the test's stand-in when there is one); false when none could be shown.

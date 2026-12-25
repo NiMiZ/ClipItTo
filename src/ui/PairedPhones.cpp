@@ -7,6 +7,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPixmap>
+#include <QPointer>
 #include <QPushButton>
 #include <QUrl>
 #include <QUrlQuery>
@@ -110,12 +111,25 @@ void PairedPhonesDialog::refresh()
     m_list->addItems(m_support.phones());
     m_list->setCurrentRow(row < m_list->count() ? row : -1);
     m_remove->setEnabled(m_list->currentRow() >= 0);
+    if (!m_code->isHidden() && !m_support.pairing()) { // its time is over, or the phone that used it could not be saved
+        clearCode();
+        m_status->setText(tr("The code no longer works, and no phone was paired with it. Choose Pair a phone for another one."));
+    }
     if (const QString problem = m_support.problem(); !problem.isEmpty()) {
         m_status->setText(tr("The phones can't connect now: %1").arg(problem));
     }
 }
 
 void PairedPhonesDialog::pair()
+{
+    m_support.authorize(this, [self = QPointer<PairedPhonesDialog>(this)] {
+        if (self) { // not closed while the password was checked
+            self->showCode();
+        }
+    });
+}
+
+void PairedPhonesDialog::showCode()
 {
     QString error;
     const QString link = m_support.startPairing(&error);

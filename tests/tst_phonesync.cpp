@@ -478,6 +478,7 @@ private slots:
     void theWindowShowsTheCodeAndThePhones()
     {
         Rig r;
+        bool allowed = false;
         ui::PairedPhonesSupport support{
             .phones = [&] {
                 QStringList names;
@@ -490,6 +491,12 @@ private slots:
             .remove = [&](int i, QString* e) { return r.sync->remove(size_t(i), e); },
             .startPairing = [&](QString* e) { return r.sync->startPairing(e); },
             .stopPairing = [&] { r.sync->stopPairing(); },
+            .pairing = [&] { return r.sync->isPairing(); },
+            .authorize = [&](QWidget*, std::function<void()> proceed) {
+                if (allowed) {
+                    proceed();
+                }
+            },
             .onChange = [&](QObject* c, std::function<void()> f) { connect(r.sync.get(), &PhoneSync::changed, c, std::move(f)); },
             .onPaired = [&](QObject* c, std::function<void(const QString&)> f) {
                 connect(r.sync.get(), &PhoneSync::phonePaired, c, std::move(f));
@@ -497,6 +504,9 @@ private slots:
         };
         {
             ui::PairedPhonesDialog dialog(support);
+            dialog.pairButton()->click();
+            QVERIFY(!r.sync->isPairing() && dialog.codeLabel()->text().isEmpty()); // no master password, no code
+            allowed = true;
             dialog.pairButton()->click();
             QVERIFY(!dialog.qrLabel()->pixmap().isNull());
             const QString typed = dialog.codeLabel()->text();
@@ -515,6 +525,19 @@ private slots:
             yes = true;
             dialog.removeButton()->click();
             QCOMPARE(dialog.list()->count(), 0);
+            dialog.pairButton()->click();
+            QVERIFY(!dialog.codeLabel()->text().isEmpty());
+            r.sync->stopPairing(); // as when its 5 minutes are over
+            QVERIFY(dialog.codeLabel()->text().isEmpty() && dialog.qrLabel()->pixmap().isNull());
+            QVERIFY(dialog.statusLabel()->text().contains(QStringLiteral("no longer works")));
+            // The keyring refuses the key of the phone that used the code.
+            dialog.pairButton()->click();
+            const QString used = dialog.codeLabel()->text().section(QStringLiteral("Code: "), 1).remove(QLatin1Char(' '));
+            r.keys->isAvailable = false;
+            r.request(phonelink::pairingKey(view(fromBase32(used))), {{"op", "pair"}, {"name", "Pixel"}});
+            r.keys->isAvailable = true;
+            QVERIFY(dialog.codeLabel()->text().isEmpty());
+            QVERIFY(dialog.statusLabel()->text().contains(QStringLiteral("no longer works")));
             dialog.pairButton()->click();
             QVERIFY(r.sync->isPairing());
         }
