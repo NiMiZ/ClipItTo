@@ -267,7 +267,7 @@ final class Model {
     }
 
     private nonisolated static func password(_ sealed: Data, _ vault: Vault) async throws -> String? {
-        guard var secret = try Keychain.key(service: Keychain.vault, account: vault.public.base64EncodedString()) else { return nil }
+        guard var secret = try await Keychain.vaultKey(account: vault.public.base64EncodedString()) else { return nil }
         defer { secret.wipe() } // the next password asks again
         guard var plain = PhoneLink.openSealed(sealed, secret: secret) else { throw Problem.damaged }
         defer { plain.wipe() }

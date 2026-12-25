@@ -7,7 +7,6 @@ enum KeychainError: Error {
 }
 
 /// Two kinds of keys, both on this iPhone only: never in iCloud or a backup that another device can read.
-/// Not for the main thread: reading a vault key waits for the user.
 enum Keychain {
     /// The key shared with the PC.
     static let link = "\(Bundle.main.bundleIdentifier!).link"
@@ -34,10 +33,21 @@ enum Keychain {
         guard status == errSecSuccess else { throw KeychainError.failed(status) }
     }
 
-    /// nil: there is none.
-    static func key(service: String, account: String) throws -> Data? {
+    /// The vault's key, after the user has confirmed. nil: there is none, and nothing was asked.
+    static func vaultKey(account: String) async throws -> Data? {
+        var item = query(vault)
+        item[kSecAttrAccount as String] = account
+        guard SecItemCopyMatching(item as CFDictionary, nil) != errSecItemNotFound else { return nil }
+        // iOS asks by itself when the key is read; with this context, confirmed already, it does not ask twice. Asking here
+        // too means that the app never depends on the item's protection alone (the simulator has none).
         let context = LAContext()
-        context.localizedReason = "Show the password"
+        guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Show the password")) == true
+        else { throw KeychainError.cancelled }
+        return try key(service: vault, account: account, context: context)
+    }
+
+    /// nil: there is none.
+    static func key(service: String, account: String, context: LAContext = LAContext()) throws -> Data? {
         var item = query(service)
         item[kSecAttrAccount as String] = account
         item[kSecReturnData as String] = true

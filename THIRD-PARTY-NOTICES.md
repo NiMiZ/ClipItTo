@@ -28,7 +28,7 @@ The AppImage and the snap carry the Ubuntu 24.04 libraries they use (Qt 6 under 
 toml++, QtKeychain, Tesseract and Leptonica, and their dependencies), unmodified, and the English
 text-recognition data (`eng.traineddata`, from tessdata_fast 4.1.0, Apache-2.0).
 
-ClipItTo for Android has Monocypher, ZXing ("Zebra Crossing" core 3.5.3, https://github.com/zxing/zxing, reads the pairing code)
+ClipItTo for iPhone has Monocypher only. ClipItTo for Android has Monocypher, ZXing ("Zebra Crossing" core 3.5.3, https://github.com/zxing/zxing, reads the pairing code)
 and the Kotlin standard library (https://kotlinlang.org) built in; the last two are Apache-2.0, unmodified.
 
 ## SQLite

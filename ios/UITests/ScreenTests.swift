@@ -42,11 +42,11 @@ final class ScreenTests: XCTestCase {
         picture("5 a copy")
         app.buttons["closeSheet"].tap()
         app.buttons["Close"].firstMatch.tap() // ends the search
-        openAPassword()
+        openAPassword(face: try XCTUnwrap(ProcessInfo.processInfo.environment["CLIPITTO_FACE"]))
     }
 
-    /// The workflow shows the simulator a matching face every two seconds.
-    private func openAPassword() {
+    /// The workflow shows the simulator a matching face every two seconds, once the file `face` is there.
+    private func openAPassword(face: String) {
         let bank = app.staticTexts["Example Bank"]
         XCTAssertTrue(bank.waitForExistence(timeout: 10))
         bank.tap()
@@ -63,8 +63,11 @@ final class ScreenTests: XCTestCase {
         master.typeText("master")
         app.buttons["Unlock"].tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
-        if allow.waitForExistence(timeout: 20) { allow.tap() } // "Do you want to allow ClipItTo to use Face ID?"
+        XCTAssertTrue(allow.waitForExistence(timeout: 30), "the app must ask for Face ID")
+        allow.tap() // "Do you want to allow ClipItTo to use Face ID?"
         let password = app.staticTexts["password"]
+        XCTAssertFalse(password.waitForExistence(timeout: 5), "a password without a face")
+        XCTAssertTrue(FileManager.default.createFile(atPath: face, contents: nil))
         let isShown = password.waitForExistence(timeout: 30)
         picture("8 password")
         XCTAssertTrue(isShown)

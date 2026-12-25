@@ -73,8 +73,10 @@ jobs:
             for i in $(seq 30); do [ -s "$RUNNER_TEMP/$name" ] && break; sleep 1; done
             [ -s "$RUNNER_TEMP/$name" ] || { cat "$RUNNER_TEMP/$name.log"; exit 1; }
           done
-          while sleep 2; do xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done &
-          TEST_RUNNER_CLIPITTO_LINK="$RUNNER_TEMP/link" TEST_RUNNER_CLIPITTO_LINK_SCREENS="$RUNNER_TEMP/screens" \
+          while sleep 2; do
+            [ -e "$RUNNER_TEMP/face" ] && xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match
+          done &
+          TEST_RUNNER_CLIPITTO_FACE="$RUNNER_TEMP/face" TEST_RUNNER_CLIPITTO_LINK="$RUNNER_TEMP/link" TEST_RUNNER_CLIPITTO_LINK_SCREENS="$RUNNER_TEMP/screens" \
             xcodebuild test-without-building -project build/ios/ClipItTo.xcodeproj -scheme ClipItTo -configuration Debug \
             -destination "id=$phone" -derivedDataPath build/ios-data -resultBundlePath build/ios.xcresult \
             2>&1 | tee build/ios-test.log | grep -E "error:|Test Case|the PC is at|TEST|skipped"
