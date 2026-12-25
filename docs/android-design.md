@@ -1,6 +1,7 @@
-# Passwords on Android: design (nothing is built yet)
+# ClipItTo for Android: design
 
-Goal: the password copies kept on the PC can be used on the owner's Android phone.
+Goal: the text copies and password copies kept on the PC can be used on the owner's Android phone. The first version (app 0.1.0,
+ClipItTo 1.9.0) is built.
 
 ## What decides the shape
 
@@ -15,13 +16,14 @@ Goal: the password copies kept on the PC can be used on the owner's Android phon
 
 ## The app
 
-- A list of the password copies (names only), search by name, a tap to unlock.
-- Unlock with the master password; after that, optionally, with the fingerprint (a key in the Android Keystore that
-  needs a biometric). Open for the same 1 to 15 minutes as on the PC, and locked when the phone locks.
-- *Copy* marks the text as sensitive (Android 13 and later hide it in the clipboard preview) and clears it after a while.
-- *Autofill* (Android's autofill service) fills the field without the clipboard. Second step.
-- No screenshots of the app, not in Android's backup, no internet access except to the paired PC.
-- Not offered with "no master password": the wrapped key would then be open to anyone who has the phone's files.
+- A list of the copies with search. Text opens with a tap. A password needs the fingerprint, the face or the phone's PIN, each time:
+  its key is encrypted with an Android Keystore key that the hardware uses only after that. The master password is asked once, to
+  get at the vault's key; it is not stored.
+- *Copy* marks a password as sensitive (Android 13 and later hide it in the clipboard preview) and clears it after a minute or two.
+- No screenshots of a password, nothing in Android's backup, no connection except to the paired PC.
+- A PC without a master password works too: the phone's lock protects the passwords there. Until the first password is opened, the
+  open vault key lies in the app's encrypted file.
+- Later: *autofill* (fills the field without the clipboard), scanning the code inside the app, pictures.
 
 ## Getting the passwords to the phone
 
@@ -32,27 +34,32 @@ Goal: the password copies kept on the PC can be used on the owner's Android phon
 | **C. Automatic at home** | Paired once by QR code; each time the phone app is opened on the same network as the PC, it fetches what changed | Always current without a thought; no background work on the phone | The PC listens on the local network while the setting is on |
 | **D. Always in the background** | As C, also while the app is closed | Current even if the app was not opened at home | Battery, a permanent notification on Android, and little gain over C |
 
-**Recommendation: C, with a *Sync now* button, from the PC to the phone only.** Opening the app at home is enough, and
+**Chosen: C, with a *Sync now* button, from the PC to the phone only; B is a setting in the app, off by default.** Opening the app at home is enough, and
 away from home the passwords are already on the phone. One direction means the phone can never delete or damage what the
 PC keeps. Adding a password on the phone and sending it back can follow later.
 
-## How C stays safe
+## The link
 
-- Off until the user pairs a phone in Settings; the PC listens only while a phone is paired.
-- Pairing: the QR code, shown for a short time, carries the PC's public key and a one-time secret. The phone answers with
-  its own public key. From then on each side accepts only the other's key, and all traffic is encrypted and
-  authenticated with those keys. Unlike *Receive from phone* (plain HTTP), nobody on the network can read or change it.
-- The sealed copies stay sealed inside that, so even a mistake in the connection shows names and sizes, not passwords.
-- Settings lists the paired phones, when each last synced, and *Remove*. Removing stops new passwords; it cannot take
-  back what the phone already has. After losing a phone: remove it, and change the important passwords themselves. The
-  master password is what stands between the finder and the copies, so its strength matters more than before.
-- A changed master password makes a new key pair on the PC: the next sync replaces everything on the phone.
-- A password deleted on the PC goes from the phone at the next sync.
+`src/phonelink/PhoneLink.h` has the messages; ClipItTo and the app compile the same file.
 
-## How it would be built
+- **Pairing.** The QR code holds the PC's addresses, the port and a random 128-bit secret that works once, for 5 minutes and only for
+  pairing. Over a connection made with it, the PC gives the phone a random key of its own. Both keep it: the PC in the system
+  keyring, the phone encrypted with a Keystore key.
+- **A connection.** The phone sends a fresh X25519 key and a keyed hash of it; a caller without a key gets no answer. The PC
+  answers with its own fresh key and a hash that proves it has the shared key too. The session's keys come from both, so an old
+  recording stays unreadable even if the shared key leaks later. Then one request and one reply (XChaCha20-Poly1305, a key per
+  direction, a counter as nonce).
+- **What is sent.** The phone says which state it has (a hash). When it is not the current one, everything is sent: that is simple, and a
+  deletion needs no message of its own. Password copies go as they are stored, sealed, with the vault's wrapped key.
+- **A changed address.** If the known addresses don't answer, the phone asks by broadcast, with a random number and a keyed hash; only
+  its PC recognizes the question and can answer it.
+- The PC listens only while a phone is paired or a code is shown, only answers private addresses, and takes 4 connections at a time, 2 from one address.
 
-- Kotlin with Android's own interface: autofill, the Keystore and the biometric prompt are Android interfaces, and the app
-  is small. The same Monocypher code as on the PC through the NDK, checked with shared test vectors.
-- In this repository, under `android/`, so that the format and its tests change together with the PC's.
-- Order: (1) the exchange format and the PC side with tests; (2) the app with list, unlock, copy and sync; (3) fingerprint;
-  (4) autofill; (5) a signed APK on the GitHub release.
+## What remains
+
+- A lost phone: *Remove* stops new copies, but what is on it stays. Its text copies are protected by the phone's lock only, the
+  passwords by the Keystore key.
+- Someone who sees the QR code first can pair in the owner's place; the window then names a phone the owner does not have.
+- Another app on the phone could claim `clipitto://` links; if the user picks it when Android asks, it gets the code and can
+  fetch the copies. The window says to choose ClipItTo only; typing the code, or scanning it inside the app (to do), avoids it.
+- A wiped history on the PC (panic key) empties the phone at its next sync.

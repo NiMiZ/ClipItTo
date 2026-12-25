@@ -16,6 +16,7 @@
 
 #include <QCoreApplication>
 #include <QFutureWatcher>
+#include <QLocale>
 #include <QLoggingCategory>
 #include <QtConcurrent>
 
@@ -84,6 +85,35 @@ ui::PhoneSupport Daemon::phoneSupport()
     ui::PhoneSupport support;
     support.open = [this](QWidget* parent) { openPhone(parent); };
     return support;
+}
+
+ui::PairedPhonesSupport Daemon::pairedPhonesSupport()
+{
+    PhoneSync* sync = m_phoneSync.get();
+    if (!sync) {
+        return {};
+    }
+    return {
+        .phones = [sync] {
+            QStringList lines;
+            for (const PhoneSync::Phone& p : sync->phones()) {
+                lines << tr("%1 (%2)").arg(p.name, p.lastSync.isValid()
+                                                       ? tr("last fetched %1").arg(QLocale().toString(p.lastSync, QLocale::ShortFormat))
+                                                       : tr("not connected since ClipItTo started"));
+            }
+            return lines;
+        },
+        .problem = [sync] { return sync->problem(); },
+        .remove = [sync](int index, QString* error) { return sync->remove(std::size_t(index), error); },
+        .startPairing = [sync](QString* error) { return sync->startPairing(error); },
+        .stopPairing = [sync] { if (sync->isPairing()) { sync->stopPairing(); } },
+        .onChange = [sync](QObject* context, std::function<void()> changed) {
+            connect(sync, &PhoneSync::changed, context, std::move(changed));
+        },
+        .onPaired = [sync](QObject* context, std::function<void(const QString&)> paired) {
+            connect(sync, &PhoneSync::phonePaired, context, std::move(paired));
+        },
+    };
 }
 
 QString Daemon::ocrUnavailableReason() const

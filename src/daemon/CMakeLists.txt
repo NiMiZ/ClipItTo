@@ -9,6 +9,7 @@ add_library(clipitto_daemon_lib STATIC
     GnomeShortcut.cpp GnomeShortcut.h
     LoginItem.cpp LoginItem.h
     SyncService.cpp SyncService.h
+    PhoneSync.cpp PhoneSync.h
     Notify.cpp Notify.h
     TranslateCheck.cpp TranslateCheck.h
 )

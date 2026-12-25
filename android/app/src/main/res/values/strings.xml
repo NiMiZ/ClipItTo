@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ClipItTo</string>
+    <string name="search">Search the copies</string>
+    <string name="filter_all">All</string>
+    <string name="filter_passwords">Passwords</string>
+    <string name="password">Password</string>
+
+    <string name="sync_now">Sync now</string>
+    <string name="only_by_button">Sync only with Sync now</string>
+    <string name="syncing">Asking the PC…</string>
+    <string name="synced">Synced with %1$s: %2$s</string>
+    <plurals name="left">
+        <item quantity="one">%d copy is too large and stayed on the PC</item>
+        <item quantity="other">%d copies are too large and stayed on the PC</item>
+    </plurals>
+    <string name="not_found">The PC was not found. Is it on, with ClipItTo running, and is this phone on the same Wi-Fi?</string>
+    <string name="refused">The PC does not know this phone. Pair it again: Settings, Sync, Android phones on the PC.</string>
+    <string name="key_lost">This phone lost the key it had for the PC. Pair it again.</string>
+    <string name="pc_busy">The PC is busy with its history. Try again in a moment.</string>
+    <string name="pc_keyring">The PC could not keep this phone\'s key in its keyring.</string>
+    <string name="pc_failed">The PC could not answer. Try again.</string>
+
+    <string name="pair">Pair with a PC</string>
+    <string name="pair_button">Pair</string>
+    <string name="pairing">Pairing…</string>
+    <string name="pair_help">On the PC open ClipItTo, then Settings, Sync, Android phones, Pair a phone. Scan the code there with this phone\'s camera, or type what is under it:</string>
+    <string name="pair_address">Address, like 192.168.1.20:48211</string>
+    <string name="pair_code">Code</string>
+    <string name="pair_question">Pair with the PC at %1$s and fetch its copies?</string>
+    <string name="pair_replace">Pair with the PC at %1$s? Its copies replace the ones that are here now.</string>
+    <string name="bad_code">This is not a pairing code of ClipItTo</string>
+    <string name="forget">Forget the PC</string>
+    <string name="forget_question">Delete the copies and passwords on this phone and forget the PC? Nothing changes on the PC.</string>
+
+    <string name="not_paired">Pair this phone with ClipItTo on your PC to see its copies and passwords here.\n\nMenu, Pair with a PC</string>
+    <string name="nothing">Nothing here yet</string>
+    <string name="no_match">Nothing found</string>
+
+    <string name="copy">Copy</string>
+    <string name="close">Close</string>
+    <string name="copied">Copied</string>
+    <string name="copied_password">Copied; leaves the clipboard in a minute or two</string>
+
+    <string name="master_title">Master password</string>
+    <string name="master_help">Asked once. After this, your fingerprint, face or the phone\'s PIN opens the passwords.</string>
+    <string name="master_hint">Master password of the PC</string>
+    <string name="unlock">Unlock</string>
+    <string name="opening">Unlocking…</string>
+    <string name="wrong_password">Wrong master password</string>
+    <string name="damaged">This password could not be opened. Sync again.</string>
+    <string name="auth_protect">Protect your passwords</string>
+    <string name="auth_open">Show the password</string>
+    <string name="no_screen_lock">This phone has no screen lock. Set a PIN, pattern, fingerprint or face in the phone\'s settings first: it is what protects the passwords here.</string>
+</resources>

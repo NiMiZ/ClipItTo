@@ -1448,7 +1448,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     auto* syncLayout = new QVBoxLayout(syncPage);
     auto* syncIntro = new QLabel(
         tr("Keep the history of your PCs in step through a folder that something else already syncs (Syncthing, "
-           "Nextcloud, OneDrive, a network share). ClipItTo itself makes <b>no network connection</b>. It writes one "
+           "Nextcloud, OneDrive, a network share). ClipItTo itself makes <b>no network connection</b> for this. It writes one "
            "small <b>encrypted</b> file of its own into the folder and reads the other PCs' files. The history file "
            "itself is never put there.<br><br>"
            "<b>Synced:</b> text copies and pictures (up to the size below), with their pins, stars, groups and notes, "
@@ -1528,6 +1528,16 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     nowRow->addStretch(1);
     syncLayout->addLayout(nowRow);
     syncLayout->addWidget(m_syncStatus);
+    auto* phoneBox = new QGroupBox(tr("Android phone"), syncPage);
+    auto* phoneLayout = new QHBoxLayout(phoneBox);
+    auto* phoneText = new QLabel(tr("See the text copies and passwords of this computer in ClipItTo for Android."), phoneBox);
+    phoneText->setWordWrap(true);
+    m_pairedPhonesButton = new QPushButton(tr("Android phones…"), phoneBox);
+    m_pairedPhonesButton->setEnabled(false); // until setPairedPhones()
+    connect(m_pairedPhonesButton, &QPushButton::clicked, this, [this] { PairedPhonesDialog(m_pairedPhones, this).exec(); });
+    phoneLayout->addWidget(phoneText, 1);
+    phoneLayout->addWidget(m_pairedPhonesButton);
+    syncLayout->addWidget(phoneBox);
     syncLayout->addStretch();
     connect(m_syncBrowse, &QPushButton::clicked, this, &SettingsDialog::browseSyncFolder);
     connect(m_syncSet, &QPushButton::clicked, this, &SettingsDialog::setSyncPassphrase);
@@ -2156,6 +2166,12 @@ void SettingsDialog::setPhone(PhoneSupport support)
 {
     m_phone = std::move(support);
     m_phoneButton->setEnabled(m_phone.open != nullptr);
+}
+
+void SettingsDialog::setPairedPhones(PairedPhonesSupport support)
+{
+    m_pairedPhones = std::move(support);
+    m_pairedPhonesButton->setEnabled(m_pairedPhones.phones != nullptr);
 }
 
 void SettingsDialog::openSelfTest()

@@ -32,8 +32,8 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 ### Passwords
 - **19. Password fields that set no marker** (some browsers): see [password-field-research.md](password-field-research.md);
   no reliable signal has been found. A rule can name the program instead (1.8.0), but not one site in a browser.
-- **Passwords on Android:** a phone app that gets the password copies from the PC over the home network
-  ([design](android-design.md)); how it syncs is to be decided.
+- **Android app** ([design](android-design.md); the first version is done): filling in a password without the clipboard
+  (Android's autofill), scanning the pairing code inside the app, pictures, a signed release (its own key) and the Play Store.
 
 ### Translation
 - A short list of recommended packs, translating a picture in place, and more pairs through English.
@@ -111,5 +111,6 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
   (Windows), close matches when a search finds nothing as typed, and the latest copy back on the clipboard after a restart.
 - **1.8.0:** a new password can replace the one with the same name, rules for programs (paste once, forget, keep as a
   password), *Paste once* for 6-digit codes, passwords stay open 1 to 15 minutes.
+- **1.9.0:** ClipItTo for Android 0.1.0: this computer's text copies and passwords on a paired phone ([design](android-design.md)).
 - **AI tools and scripts** (1.6.0): a setting, the command line options and a guide file; passwords stay off limits, a tool
   can only ask the user for one.

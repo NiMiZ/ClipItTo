@@ -3,6 +3,19 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.9.0: your copies and passwords on an Android phone
+
+**New (1)**
+- **ClipItTo for Android 0.1.0** (Android 11 and later). It shows this computer's text copies and passwords on your phone, also
+  away from home. Pair it once with a code (Settings › Sync › *Android phones…*).
+  - It fetches what changed each time you open it at home. *Sync now* does it at any moment; if you want it only then, tick
+    *Sync only with Sync now* in its menu.
+  - A password opens with your fingerprint, face or the phone's PIN, each time. The master password is asked once.
+  - The phone and the computer talk directly over your home network, encrypted. No server, and nothing on the phone changes the
+    history on the computer.
+
+[How it works](docs/usage.md#your-copies-on-an-android-phone)
+
 ## ClipItTo 1.8.0: more control over passwords
 
 **New (4)**

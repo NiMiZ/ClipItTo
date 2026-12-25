@@ -234,6 +234,9 @@ Daemon::PanicResult Daemon::panic()
     PanicResult result;
     m_waitingPicture.reset();
     stopPhone(phone::PhoneServer::StopReason::Panic, /*closeWindow=*/true); // nothing listens, and what it showed is gone
+    if (m_phoneSync && m_phoneSync->isPairing()) {
+        m_phoneSync->stopPairing(); // paired phones may still ask: that empties them
+    }
     ++m_panicEpoch; // answers still on their way (a translation, a text read from a picture, a decoded picture) are dropped
     cancelTranslateSelection(); // a Translate selection waiting to copy copies nothing
     m_clearPassword->stop(); // a clear that was waiting has nothing left to do
@@ -386,6 +389,8 @@ Daemon::StartResult Daemon::start(QString* error)
             m_sync->setIntervals(m_options.syncPollMs, m_options.syncDebounceMs);
         }
         m_sync->applyConfig(m_config);
+        m_phoneSync = std::make_unique<PhoneSync>(*m_repo, m_options.phoneKeyStore, m_options.phoneSync);
+        m_phoneSync->setBlockedCheck([this] { return m_converting; });
     } catch (const db::DbError& e) {
         m_repo.reset();
         m_db.reset();
@@ -807,6 +812,9 @@ void Daemon::announceKeyring(const QString& purpose)
         : syncing
         ? tr("ClipItTo asks your keyring for the key of your sync files; it is made from your sync passphrase, which is "
              "not stored. If the keyring asks you to unlock it, that is why. (Turn off sync in Settings to stop this.)")
+        : purpose == QLatin1String("phones")
+        ? tr("ClipItTo asks your keyring for the keys of your paired Android phones. If the keyring asks you to unlock it, "
+             "that is why. (Remove the phones in Settings to stop this.)")
         : tr("ClipItTo asks your keyring for the key that finds a copied password again; it is not your master "
              "password. If the keyring asks you to unlock it, that is why.");
     const bool shown = notify(title, body);
@@ -1432,6 +1440,7 @@ void Daemon::openSettings()
     dialog.setSelfTest(selfTestSupport());
     dialog.setLogViewer(debugLogPath(), selfTestSupport().copyText);
     dialog.setPhone(phoneSupport());
+    dialog.setPairedPhones(pairedPhonesSupport());
     dialog.setUpdates(updateSupport());
     m_settingsDialog = &dialog;
     const QPointer<ui::SettingsDialog> open(&dialog); // an answer may come after it was closed
