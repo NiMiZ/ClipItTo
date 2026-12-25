@@ -62,9 +62,8 @@ final class ScreenTests: XCTestCase {
         master.tap()
         master.typeText("master")
         app.buttons["Unlock"].tap()
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
-        XCTAssertTrue(allow.waitForExistence(timeout: 30), "the app must ask for Face ID")
-        allow.tap() // "Do you want to allow ClipItTo to use Face ID?"
+        let faceID = XCUIApplication(bundleIdentifier: "com.apple.springboard").staticTexts["Face ID"]
+        XCTAssertTrue(faceID.waitForExistence(timeout: 30), "the app must ask for Face ID")
         let password = app.staticTexts["password"]
         XCTAssertFalse(password.waitForExistence(timeout: 5), "a password without a face")
         XCTAssertTrue(FileManager.default.createFile(atPath: face, contents: nil))
@@ -76,6 +75,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Copied; leaves the clipboard in a minute"].waitForExistence(timeout: 5))
         // The second time without the master password.
         bank.tap()
+        XCTAssertTrue(faceID.waitForExistence(timeout: 10), "Face ID each time")
         XCTAssertTrue(password.waitForExistence(timeout: 30))
         XCUIDevice.shared.press(.home)
         app.activate()
