@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QNetworkDatagram>
+#include <QNetworkProxy>
 #include <QPainter>
 #include <QPointer>
 #include <QPushButton>
@@ -86,6 +87,7 @@ QByteArray ask(quint16 port, const Key& shared, const QByteArray& request)
 {
     const Key ephemeral = toKey(PasswordVault::randomBytes(32));
     QTcpSocket socket;
+    socket.setProxy(QNetworkProxy::NoProxy);
     g_client = &socket;
     QByteArray in;
     QObject::connect(&socket, &QTcpSocket::readyRead, &socket, [&] { in += socket.readAll(); });
@@ -339,6 +341,7 @@ private slots:
         Rig r;
         const Key key = r.pair();
         QUdpSocket phone;
+        phone.setProxy(QNetworkProxy::NoProxy);
         QVERIFY(phone.bind(QHostAddress::LocalHost, 0));
         const QByteArray nonce = PasswordVault::randomBytes(phonelink::kNonceSize);
         phone.writeDatagram(toQt(phonelink::findMessage(keyOf(7), view(nonce))), QHostAddress::LocalHost, r.sync->port());
@@ -409,6 +412,7 @@ private slots:
         QVERIFY(server.listen(QHostAddress::LocalHost, 0));
         server.setKeys({keyOf(1)});
         QTcpSocket silent;
+        silent.setProxy(QNetworkProxy::NoProxy);
         silent.connectToHost(QHostAddress::LocalHost, server.port());
         QTRY_COMPARE(silent.state(), QTcpSocket::ConnectedState);
         QTRY_COMPARE_WITH_TIMEOUT(silent.state(), QTcpSocket::UnconnectedState, 5000);

@@ -4,6 +4,7 @@
 #include "PhoneNet.h"
 
 #include <QNetworkDatagram>
+#include <QNetworkProxy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -154,6 +155,9 @@ PhoneLinkServer::PhoneLinkServer(Limits limits, Handler handler, QObject* parent
     : QObject(parent), m_limits(limits), m_handler(std::move(handler)), m_peerFilter(&isLocalAddress),
       m_server(new QTcpServer(this)), m_finder(new QUdpSocket(this))
 {
+    // Only the local network: the system's web proxy has no part in it, and Qt would look it up on each listen().
+    m_server->setProxy(QNetworkProxy::NoProxy);
+    m_finder->setProxy(QNetworkProxy::NoProxy);
     connect(m_server, &QTcpServer::newConnection, this, &PhoneLinkServer::onNewConnection);
     connect(m_finder, &QUdpSocket::readyRead, this, &PhoneLinkServer::onDatagram);
 }
