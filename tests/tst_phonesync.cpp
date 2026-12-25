@@ -471,6 +471,9 @@ private slots:
         }
         Rig r;
         db::Repository& repo = *r.t.repo;
+        if (qEnvironmentVariableIsSet("CLIPITTO_SERVE_LAN")) { // as ClipItTo itself does: for the iPhone simulator
+            r.sync = std::make_unique<PhoneSync>(repo, r.keys, PhoneSync::Options{});
+        }
         r.t.clock = QDateTime::currentDateTimeUtc().addSecs(-3600);
         PasswordVault vault;
         const PasswordVault::Stored stored = PasswordVault::create("master");

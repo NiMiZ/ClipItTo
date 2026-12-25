@@ -1,0 +1,97 @@
+name: iPhone app
+
+# Its own workflow: it runs only when the app or the code it shares with the PC changes.
+on:
+  push:
+    branches: [feature/ios]
+  pull_request:
+    paths: ['ios/**', 'src/phonelink/**', 'src/phone/**', 'src/daemon/PhoneSync.*', 'tests/tst_phonesync.cpp', 'cmake/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iPhone app
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt (for the PC's side of the test)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.5.3'
+          cache: true
+      - name: Cache the sources CMake downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/fetchcontent
+          key: fetch-${{ runner.os }}-${{ github.job }}-${{ hashFiles('cmake/Dependencies.cmake', 'cmake/Monocypher.cmake') }}
+      - name: Build the app and its tests for the simulator
+        run: |
+          set -o pipefail
+          cmake -S ios -B build/ios -G Xcode -DCMAKE_OSX_SYSROOT=iphonesimulator
+          xcodebuild build-for-testing -project build/ios/ClipItTo.xcodeproj -scheme ClipItTo -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios-data \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- 2>&1 | tee build/ios-build.log | grep -E "error:|warning:|BUILD|TEST BUILD" | sort -u
+      - name: Build it for an iPhone (not signed)
+        run: |
+          set -o pipefail
+          cmake -S ios -B build/ios-device -G Xcode
+          xcodebuild build -project build/ios-device/ClipItTo.xcodeproj -target ClipItTo -configuration Release \
+            -sdk iphoneos CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD" | sort -u
+      - name: Build the PC's side
+        run: |
+          # The other Xcode: the one that the macOS app is built with.
+          export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+          cmake --preset macos -DFETCHCONTENT_BASE_DIR="$HOME/fetchcontent" -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build --preset macos --target tst_phonesync
+      - name: Test in the simulator against the PC's side
+        run: |
+          set -o pipefail
+          export QT_QPA_PLATFORM=offscreen QTEST_FUNCTION_TIMEOUT=3600000 CLIPITTO_SERVE_LAN=1
+          phone=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for runtime, devices in reversed(sorted(json.load(sys.stdin)["devices"].items())):
+              phones = [d["udid"] for d in devices if d["name"].startswith("iPhone")]
+              if "iOS" in runtime and phones:
+                  print(phones[0])
+                  break')
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" > /dev/null
+          xcrun simctl spawn "$phone" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+          xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+          serve=$(find build/macos -name tst_phonesync -type f -perm -u+x | head -1)
+          # A code works once and for 5 minutes: one for each test, made now.
+          for name in link screens; do
+            CLIPITTO_SERVE_PHONE="$RUNNER_TEMP/$name" "$serve" serveThePhoneApp > "$RUNNER_TEMP/$name.log" 2>&1 &
+          done
+          for name in link screens; do
+            for i in $(seq 30); do [ -s "$RUNNER_TEMP/$name" ] && break; sleep 1; done
+            [ -s "$RUNNER_TEMP/$name" ] || { cat "$RUNNER_TEMP/$name.log"; exit 1; }
+          done
+          TEST_RUNNER_CLIPITTO_LINK="$RUNNER_TEMP/link" TEST_RUNNER_CLIPITTO_LINK_SCREENS="$RUNNER_TEMP/screens" \
+            xcodebuild test-without-building -project build/ios/ClipItTo.xcodeproj -scheme ClipItTo -configuration Debug \
+            -destination "id=$phone" -derivedDataPath build/ios-data -resultBundlePath build/ios.xcresult \
+            2>&1 | tee build/ios-test.log | grep -E "error:|Test Case|the PC is at|TEST|skipped"
+          # A test that was skipped did not check anything.
+          ! grep -q "skipped (" build/ios-test.log
+      - name: Pictures of the screens
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/ios.xcresult --output-path build/ios-pictures || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-pictures
+          path: |
+            build/ios-pictures
+            build/ios-build.log
+            build/ios-test.log
+          retention-days: 3
