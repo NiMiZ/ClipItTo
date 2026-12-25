@@ -292,7 +292,7 @@ bool Daemon::wipeHistory(qint64* deleted)
 
 qint64 Daemon::runAutoForget()
 {
-    if (!m_forgetter || !m_repo || m_converting || m_forgetter->rules().isEmpty()) {
+    if (!m_forgetter || !m_repo || m_converting) {
         return 0;
     }
     if (m_pipeline && m_pipeline->isPaused()) {
@@ -615,6 +615,7 @@ void Daemon::startCapture()
             &CapturePipeline::processImage);
     m_capture.backend->setMaxImageBytes(m_config.maxImageBytes);
     m_capture.backend->setReadMarkedText(m_pipeline->keepsPasswords());
+    m_capture.backend->setReadSource(!m_config.appRules.isEmpty());
     m_capture.backend->setReadRichText(m_config.keepFormatting);
     m_capture.backend->setWantsImages([this] { return m_pipeline && m_pipeline->wantsImages(); });
     m_capture.backend->start();
@@ -2002,6 +2003,8 @@ void Daemon::applyPasswordSettings()
     m_pipeline->setDetectSecrets(m_config.detectSecrets);
     m_pipeline->setDetectPasswords(m_config.detectPasswords);
     m_pipeline->setPasswordRules(m_config.passwordRules);
+    m_pipeline->setAppRules(m_config.appRules);
+    m_pipeline->setOnceCodes(m_config.pasteOnceCodes);
     m_pipeline->setPasswordIgnore(m_config.passwordIgnoreBuiltin, m_config.passwordIgnore, m_config.passwordIgnoreOff);
     m_pipeline->setPasswords(&m_passwords->vault(), m_config.keepPasswords,
                              m_config.passwordsInGroup ? PasswordKeeper::passwordsGroup() : QString());
@@ -2017,6 +2020,7 @@ void Daemon::applyPasswordSettings()
     }
     if (m_capture.backend) {
         m_capture.backend->setReadMarkedText(m_pipeline->keepsPasswords());
+        m_capture.backend->setReadSource(!m_config.appRules.isEmpty());
     }
 }
 

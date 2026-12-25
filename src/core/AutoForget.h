@@ -17,8 +17,8 @@ namespace clipitto {
 //   Age:      copies last used more than `amount` days ago (optionally only text or only pictures).
 //   Contains: text copies that contain `text` (any letter case) are removed `amount` minutes after they were copied.
 //   Secret:   text copies that the secret scanner takes for a token, key or card number, after `amount` minutes.
-// Pinned, starred, grouped and password copies are never removed by any rule. Matching by the app a copy came
-// from is not possible yet: ClipItTo stores the source app only for password copies (roadmap 21).
+// Pinned, starred, grouped and password copies are never removed by any rule. The rules for one
+// program are elsewhere (AppRules.h): they are applied when the copy arrives.
 struct AutoForgetRule {
     enum class Type { Age, Contains, Secret };
     enum class Scope { Any, Text, Picture }; // Age only
@@ -71,7 +71,8 @@ public:
     void setRules(const QList<AutoForgetRule>& rules);
     const QList<AutoForgetRule>& rules() const { return m_rules; }
 
-    // Removes what the rules say is due. Returns how many copies went (0 with no rules, without touching the database).
+    // Removes what the rules say is due, and the copies whose own time has come (forget_at, set by a rule for their
+    // program). Returns how many copies went.
     // May throw db::DbError.
     qint64 run();
     // The last run stopped at its limit: more may be due now, so run again soon (not in the same event loop turn).

@@ -34,7 +34,7 @@ void setMeta(Db& db, const char* key, const QString& value);
 #define CLIP_COLUMNS                                                                                   \
     "c.id, c.content, c.tag_or_note, c.group_name, c.is_favorite, c.created_at, c.last_used, c.pin_position, " \
     "c.kind, c.content_hash, c.secret, EXISTS (SELECT 1 FROM clip_rich r WHERE r.clip_id = c.id), " \
-    "c.auto_filed, c.paste_once, c.snippet"
+    "c.auto_filed, c.paste_once, c.snippet, c.forget_at IS NOT NULL"
 
 Entry readEntry(const Stmt& s)
 {
@@ -54,6 +54,7 @@ Entry readEntry(const Stmt& s)
     e.autoFiled = s.colInt(12) != 0;
     e.pasteOnce = s.colInt(13) != 0;
     e.snippet = s.colInt(14) != 0;
+    e.forgets = s.colInt(15) != 0;
     return e;
 }
 
@@ -250,7 +251,8 @@ void Repository::setIgnoreCase(bool ignore)
         Stmt merge(m_db, R"(UPDATE clips SET
                 tag_or_note = COALESCE(tag_or_note, (SELECT tag_or_note FROM clips WHERE id = ?2)),
                 group_name = COALESCE(group_name, (SELECT group_name FROM clips WHERE id = ?2)),
-                is_favorite = MAX(is_favorite, (SELECT is_favorite FROM clips WHERE id = ?2))
+                is_favorite = MAX(is_favorite, (SELECT is_favorite FROM clips WHERE id = ?2)),
+                forget_at = MAX(forget_at, (SELECT forget_at FROM clips WHERE id = ?2)) -- NULL (kept) when either is
             WHERE id = ?1)");
         merge.bindInt(1, owner->second).bindInt(2, row.id).run();
         remove(row.id);
@@ -283,10 +285,21 @@ Repository::IngestResult Repository::ingest(const QString& text)
     return result;
 }
 
-Repository::IngestResult Repository::ingestCopy(const QString& text, const QString& html, int maxUnsaved)
+Repository::IngestResult Repository::ingestCopy(const QString& text, const QString& html, int maxUnsaved, const CopyMarks& marks)
 {
     Transaction tx(m_db);
     const IngestResult result = ingest(text);
+    if (result.inserted && marks.once) {
+        setPasteOnce(result.id, true);
+    }
+    if (marks.forgetAt.isValid()) {
+        // A copy that was here before without a time of its own is one the user has from elsewhere: it stays.
+        Stmt s(m_db, "UPDATE clips SET forget_at = ?2 WHERE id = ?1 AND is_saved = 0 AND (?3 = 1 OR forget_at IS NOT NULL)");
+        s.bindInt(1, result.id).bindText(2, marks.forgetAt.toUTC().toString(Qt::ISODateWithMs)).bindInt(3, result.inserted ? 1 : 0);
+        s.run();
+    } else if (!result.inserted) {
+        keepForGood(result.id);
+    }
     // The copy itself is what counts: if its formatted version or the trimming fails, it is still kept (as before, when
     // these were three separate writes).
     try {
@@ -1443,6 +1456,7 @@ Repository::ContentChange Repository::setContent(qint64 id, const QString& text,
     update.bindInt(1, id).bindText(2, text).bindText(3, hash);
     update.run();
     clearRich(id); // the formatted copy belongs to the old text
+    keepForGood(id);
     tx.commit();
     return ContentChange::Done;
 }
@@ -1509,6 +1523,12 @@ void Repository::setSnippet(qint64 id, bool snippet)
     s.bindInt(1, id).bindInt(2, snippet ? 1 : 0).run();
 }
 
+void Repository::keepForGood(qint64 id)
+{
+    Stmt s(m_db, "UPDATE clips SET forget_at = NULL WHERE id = ?1 AND forget_at IS NOT NULL");
+    s.bindInt(1, id).run();
+}
+
 std::optional<Repository::Removed> Repository::snapshot(qint64 id)
 {
     const std::optional<Entry> entry = get(id);
@@ -1518,9 +1538,12 @@ std::optional<Repository::Removed> Repository::snapshot(qint64 id)
     Removed r;
     r.entry = *entry;
     {
-        Stmt s(m_db, "SELECT off_recent FROM clips WHERE id = ?1");
+        Stmt s(m_db, "SELECT off_recent, forget_at FROM clips WHERE id = ?1");
         s.bindInt(1, id);
-        r.offRecent = s.step() && s.colInt(0) != 0;
+        if (s.step()) {
+            r.offRecent = s.colInt(0) != 0;
+            r.forgetAt = s.colText(1);
+        }
     }
     if (entry->image) {
         Stmt s(m_db, "SELECT png, thumbnail FROM clip_images WHERE clip_id = ?1");
@@ -1535,6 +1558,35 @@ std::optional<Repository::Removed> Repository::snapshot(qint64 id)
     }
     r.html = richText(id);
     return r;
+}
+
+std::vector<qint64> Repository::passwordsNamed(const QString& note, qint64 except)
+{
+    const QString name = note.trimmed();
+    std::vector<qint64> ids;
+    Stmt s(m_db, "SELECT c.id, c.tag_or_note FROM clip_secrets s JOIN clips c ON c.id = s.clip_id WHERE c.id <> ?1");
+    s.bindInt(1, except);
+    while (s.step()) {
+        if (!name.isEmpty() && s.colText(1).compare(name, Qt::CaseInsensitive) == 0) {
+            ids.push_back(s.colInt(0));
+        }
+    }
+    return ids;
+}
+
+void Repository::takePlaceOf(qint64 id, qint64 previous)
+{
+    Transaction tx(m_db);
+    Stmt take(m_db, "UPDATE clips SET is_favorite = max(clips.is_favorite, o.is_favorite), "
+                    "pin_position = coalesce(o.pin_position, clips.pin_position), "
+                    "off_recent = CASE WHEN coalesce(o.group_name, '') = '' THEN clips.off_recent ELSE o.off_recent END, "
+                    "group_name = coalesce(nullif(o.group_name, ''), clips.group_name) "
+                    "FROM (SELECT is_favorite, pin_position, off_recent, group_name FROM clips WHERE id = ?2 AND secret = 1) o "
+                    "WHERE clips.id = ?1 AND clips.secret = 1");
+    take.bindInt(1, id).bindInt(2, previous).run();
+    Stmt unpin(m_db, "UPDATE clips SET pin_position = NULL WHERE id = ?1 AND pin_position IS NOT NULL");
+    unpin.bindInt(1, previous).run();
+    tx.commit();
 }
 
 bool Repository::forgetNow(qint64 id)
@@ -1594,6 +1646,10 @@ qint64 Repository::restore(const Removed& removed)
     }
     if (e.snippet) {
         setSnippet(id, true);
+    }
+    if (!removed.forgetAt.isEmpty()) {
+        Stmt s(m_db, "UPDATE clips SET forget_at = ?2 WHERE id = ?1");
+        s.bindInt(1, id).bindText(2, removed.forgetAt).run();
     }
     return id;
 }
@@ -1721,6 +1777,18 @@ qint64 Repository::prune(int maxUnsaved)
     m_prune->bindInt(1, maxUnsaved);
     m_prune->run();
     return m_db.changes();
+}
+
+std::vector<qint64> Repository::dueToForget(const QDateTime& now, int limit)
+{
+    std::vector<qint64> ids;
+    Stmt s(m_db, "SELECT id FROM clips WHERE forget_at IS NOT NULL AND forget_at <= ?1 AND is_saved = 0 AND secret = 0 "
+                 "ORDER BY forget_at LIMIT ?2");
+    s.bindText(1, now.toUTC().toString(Qt::ISODateWithMs)).bindInt(2, limit);
+    while (s.step()) {
+        ids.push_back(s.colInt(0));
+    }
+    return ids;
 }
 
 std::vector<Repository::ForgetCandidate> Repository::forgetCandidates(const QDateTime& before, int limit)
@@ -1915,7 +1983,7 @@ QString Repository::syncDeviceId()
 
 std::vector<Repository::SyncCopy> Repository::syncExportList(int maxUnsaved, bool pictures, qint64 maxPictureBytes)
 {
-    const char* eligible = "c.secret = 0 AND c.paste_once = 0 AND (c.kind = 'text' OR (?1 = 1 AND "
+    const char* eligible = "c.secret = 0 AND c.paste_once = 0 AND c.forget_at IS NULL AND (c.kind = 'text' OR (?1 = 1 AND "
                            "(SELECT length(png) FROM clip_images i WHERE i.clip_id = c.id) <= ?2))";
     const QByteArray sql =
         QByteArray("SELECT c.id, c.content_hash, c.last_used, coalesce(c.meta_changed, ''), c.kind FROM clips c WHERE ")
@@ -1933,7 +2001,7 @@ std::vector<Repository::SyncCopy> Repository::syncExportList(int maxUnsaved, boo
 std::optional<Repository::SyncItem> Repository::syncItem(qint64 id, bool withPicture)
 {
     auto e = get(id);
-    if (!e || e->secret || e->pasteOnce) {
+    if (!e || e->secret || e->pasteOnce || e->forgets) {
         return std::nullopt;
     }
     SyncItem item;
@@ -2272,7 +2340,7 @@ Repository::SnapshotResult Repository::storeInSnapshot(qint64 snapshotId, const 
             ++result.skippedPasswords;
         } else if (e->image) {
             ++result.skippedPictures;
-        } else if (e->pasteOnce) {
+        } else if (e->pasteOnce || e->forgets) {
             ++result.skippedOnce;
         } else if (e->content.isEmpty()) {
             continue;
@@ -2460,6 +2528,7 @@ Repository::SnapshotRestoreResult Repository::restoreSnapshot(qint64 id, const S
             }
         } else {
             ++result.alreadyThere;
+            keepForGood(r.id);
         }
         if (file) {
             const std::optional<Entry> current = get(r.id);

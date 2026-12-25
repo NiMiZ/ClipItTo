@@ -2628,6 +2628,10 @@ private slots:
             f.popup->askPasswordNote(other, QStringLiteral("again")); // a second copy while the box is open
             return std::optional<QString>(QStringLiteral("name"));
         });
+        f.popup->setReplacePasswordPrompt([&](QWidget*, const QString&) {
+            f.popup->askPasswordNote(other, QStringLiteral("again")); // nor over the question about a name in use
+            return false;
+        });
         const auto& v = f.keeper.vault();
         const qint64 a = f.t.repo->ingestSecret(v.seal("a"), v.match("a"), QStringLiteral("A"), QString()).id;
         other = f.t.repo->ingestSecret(v.seal("b"), v.match("b"), QStringLiteral("B"), QString()).id;

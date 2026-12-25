@@ -346,9 +346,29 @@ copy was last used; any copy, text only or pictures only), *Text containing …*
 characters) removed N minutes after the copy, or *Looks like a secret* (an access token, a key, a card number, or
 any of them) removed N minutes after the copy. It runs at start, once a minute, when the popup opens and when you
 save the rules. Pinned, starred, grouped and password copies are never removed, and a password copy's text is never
-looked at. Matching by the program a copy came from is not possible yet. In the file the rules are strings:
+looked at. For one program, see the rules below. In the file the rules are strings:
 `auto_forget = ["age 30d", "age 1d picture", "match 5m contains \"Bearer \"", "match 10m token"]`. Removed copies are
 deleted for good, like *Clear history* (nothing is left in the history file).
+
+**Copies from a program:** Settings › Passwords › *Copies from a program* › *Edit rules…* (`app_rules`, up to 16, none by
+default) says what happens to text copied from a program you name:
+- *Paste once*: the copy is marked as described below.
+- *Forget after* N minutes: it removes itself, unless you did something with it meanwhile (below), or copied the same text
+  from somewhere else.
+- *Keep as a password*: for a password app that does not mark its copies. Without a master password, or with password copies
+  turned off, such a copy is not kept at all.
+
+The whole name counts, in any letter case: the one Task Manager shows in Windows (*Google Chrome*), the window class or app name
+on Linux, the name in the menu bar on macOS. On Wayland it needs GNOME with ClipItTo's extension. ClipItTo looks the program up
+only while there are rules (GNOME's extension always tells ClipItTo, which then ignores it), and does not store it (a password
+copy gets it as its name, as always). A program that closes or hides itself right after the copy can be missed, so a password app
+that marks its copies is always the safer choice. Pictures are not affected, a picture of a QR code included. Copies that will be
+forgotten wear a small **forgets** tag and are not in backups or snapshots and not synced; a note, a pin, a star, a group or an
+edit keeps such a copy for good. In the file:
+`app_rules = ["once \"Slack\"", "forget 10m \"Slack\"", "password \"My Vault\""]`.
+
+**One-time codes:** with Settings › Passwords › *Paste a copied 6-digit code only once* (`paste_once_codes`, off by default) a new
+copy that is just six digits (also `123 456` or `123-456`) is marked *Paste once* by itself.
 
 **Paste once.** For a one-time code, or a password you type into a stranger's form: a copy marked *Paste once* is removed
 from the history right after you paste it from ClipItTo, and taken off the system clipboard if it still holds it.

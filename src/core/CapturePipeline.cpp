@@ -218,6 +218,11 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
             verdict = ClipFilter::Verdict::Sensitive; // an unmarked key, token or password: kept like a password copy
         }
     }
+    const apprules::Outcome app =
+        accepted && !m_appRules.isEmpty() ? apprules::outcomeFor(m_appRules, ClipFilter::sourceApp(mimeTypes)) : apprules::Outcome();
+    if (app.password) {
+        verdict = ClipFilter::Verdict::Sensitive; // the user said so: sealed, or not kept at all
+    }
     if (verdict == ClipFilter::Verdict::Sensitive && m_keepPasswords && !keepsPasswords()) {
         // Backends don't even read the text then; say why nothing was kept.
         qCDebug(lcCapture) << "password copied: not kept, no master password is set";
@@ -264,6 +269,11 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
         qCDebug(lcCapture) << "skipped clip: a game is running";
         return;
     }
+    CopyMarks marks;
+    marks.once = app.once || (m_onceCodes && apprules::isOneTimeCode(text));
+    if (app.forgetMinutes > 0) {
+        marks.forgetAt = QDateTime::currentDateTimeUtc().addSecs(qint64(app.forgetMinutes) * 60);
+    }
     // Only a version that says more than the text, and fits the same size cap as a copy.
     QString rich;
     if (m_keepFormatting && !looksSecret && !html.isEmpty() && !m_filter.tooLarge(html)
@@ -271,15 +281,24 @@ void CapturePipeline::process(const QString& rawText, const QStringList& mimeTyp
         rich = html;
     }
     if (m_paused) {
-        m_waiting.removeIf([&](const Text& w) { return w.text == text; }); // the same text copied twice is one entry anyway
+        // The same text copied twice is one entry anyway. If one of the two is a copy to keep, it is kept.
+        m_waiting.removeIf([&](const Text& w) {
+            if (w.text != text) {
+                return false;
+            }
+            if (!w.marks.once && !w.marks.forgetAt.isValid()) {
+                marks = {};
+            }
+            return true;
+        });
         constexpr qsizetype kMaxWaitingRich = 50; // HTML can be large and is held in memory while paused
-        m_waiting << Text{text, m_waiting.size() < kMaxWaitingRich ? rich : QString(), looksSecret};
+        m_waiting << Text{text, m_waiting.size() < kMaxWaitingRich ? rich : QString(), looksSecret, marks};
         while (m_waiting.size() > m_maxHistory) {
             m_waiting.removeFirst(); // keep memory bounded: the oldest would be pruned anyway
         }
         return;
     }
-    store({text, rich, looksSecret});
+    store({text, rich, looksSecret, marks});
 }
 
 void CapturePipeline::storeSecret(const SealedCopy& copy)
@@ -304,9 +323,10 @@ void CapturePipeline::storeSecret(const SealedCopy& copy)
 void CapturePipeline::store(const Text& copy)
 {
     try {
-        const auto result = m_repo.ingestCopy(copy.text, copy.html, m_maxHistory);
+        const auto result = m_repo.ingestCopy(copy.text, copy.html, m_maxHistory, copy.marks);
         emit stored(result.id, result.inserted);
-        if (result.inserted && m_autoGroup && !copy.secretLike) {
+        // A copy that is to go again is not filed: a group would keep it.
+        if (result.inserted && m_autoGroup && !copy.secretLike && !copy.marks.once && !copy.marks.forgetAt.isValid()) {
             autoFile(result.id, copy.text);
         }
     } catch (const db::DbError& e) {

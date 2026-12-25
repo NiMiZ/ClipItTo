@@ -9,7 +9,7 @@ how to enable). Never log clipboard contents. Master password never stored.
 - **Vault** (`PasswordVault`, Monocypher): master password -> Argon2id (bounds enforced) -> key that encrypts
   an X25519 private key (stored in `vault` row). New passwords are sealed to the *public key* (sealed box:
   X25519 + XChaCha20-Poly1305), so capture works while locked. Unlock decrypts the private key into wiped
-  memory; auto-lock after `password_unlock_minutes` (5), `clipitto --lock`, or "Lock passwords".
+  memory; auto-lock after `password_unlock_minutes` (5, at most 15; a shorter one restarts a running timer), `clipitto --lock`, or "Lock passwords".
   Changing the master password re-encrypts only the private key. Forgetting it = passwords lost; "Remove" resets.
 - **PasswordKeeper** (daemon-owned): unlock (Argon2id off GUI thread, generation counter drops stale unlocks),
   `reveal(id)`, `markAsPassword`, `unmark`, `search(typed)` (unlocked: substring; locked: exact via keyed hash,
@@ -34,6 +34,10 @@ how to enable). Never log clipboard contents. Master password never stored.
   show-in-Recent rule for that group, passwords_per_note (needs a master password), password_ask_note
   (name box after a *new* password), unlock minutes, clear seconds, windows_hello, search keyword.
 - **Backup**: password copies exported boxed with a key from the master password (see settings-groups-backend.md).
+
+## Same name (1.8.0)
+`PopupWindow::offerToReplacePassword` after a TYPED name (never the suggested one) when exactly one other password copy has it:
+`Repository::takePlaceOf` (group, star, pin), then `forgetNow` of the old one, with the Paste once Undo. Default button: Keep both.
 
 ## Master password rules (decided with the user, 2026-10-27; `src/core/PasswordPolicy.cpp`, `tst_passwordpolicy`)
 Shown as a live checklist (green tick / red cross) under the fields in the Set/Change dialog; OK stays

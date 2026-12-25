@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AppRules.h"
 #include "AutoForget.h"
 #include "PasswordRules.h"
 #include "PasteKeys.h"
@@ -94,9 +95,11 @@ struct Config {
     QStringList passwordIgnore; // your own "not a password" texts with * wildcards (up to 16)
     bool passwordsPerNote = true; // the same password under another note is another copy
     bool passwordAskNote = true; // after copying a new password, open ClipItTo to name it
-    int passwordUnlockMinutes = 5; // an unlock lasts this long
+    int passwordUnlockMinutes = 5; // the passwords stay open this long after an unlock (1-15)
     int passwordClearSeconds = 2; // a pasted password leaves the clipboard this long after the paste (0..60); 0 = stays
     int pasteOnceClearSeconds = 2; // a "Paste once" copy leaves the clipboard this long after its paste (0..60); 0 = stays
+    QList<AppRule> appRules; // what happens to text copied from a program (AppRules.h)
+    bool pasteOnceCodes = false; // a copied 6-digit code is marked Paste once
     QList<AutoForgetRule> autoForget; // rules (up to 8) for copies that remove themselves; none = nothing is removed
     // Sync through a folder the user syncs (Sync.h, docs/sync-design.md). The passphrase is not a setting: it is never stored.
     bool syncEnabled = false;

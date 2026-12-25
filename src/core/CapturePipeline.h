@@ -1,6 +1,8 @@
 #pragma once
 
+#include "AppRules.h"
 #include "ClipFilter.h"
+#include "Entry.h"
 #include "PasswordIgnore.h"
 #include "PasswordRules.h"
 
@@ -51,6 +53,11 @@ public:
         m_ignoreBuiltin = builtin;
         m_passwordIgnore = rules;
     }
+    // What the user set for text copied from a program (app_rules). The backends report the program only while there are
+    // rules (setReadSource); its name is used here and not stored, except as the note of a password copy.
+    void setAppRules(const QList<AppRule>& rules) { m_appRules = rules; }
+    // A new copy that is just a one-time code (apprules::isOneTimeCode) is marked Paste once.
+    void setOnceCodes(bool on) { m_onceCodes = on; }
     // Keep the HTML of a copy that has formatting next to its text (keep_formatting).
     void setKeepFormatting(bool on);
 
@@ -102,6 +109,7 @@ private:
         QString text;
         QString html;
         bool secretLike = false; // looks like a key or password: never auto-filed
+        CopyMarks marks;
     };
     void store(const Text& copy);
     void storeImage(const ImageClip& image);
@@ -131,6 +139,8 @@ private:
     bool m_ignoreBuiltin = true;
     QStringList m_passwordIgnore;
     QStringList m_ignoreOff;
+    QList<AppRule> m_appRules;
+    bool m_onceCodes = false;
     bool m_keepFormatting = true;
     bool m_autoGroup = false;
     int m_autoPending = 0;

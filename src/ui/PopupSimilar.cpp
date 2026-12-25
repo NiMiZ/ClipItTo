@@ -317,7 +317,7 @@ void PopupWindow::keepOnlyThis(qint64 keepId)
     m_undo = std::move(removed.front());
     m_undoMore.assign(std::make_move_iterator(removed.begin() + 1), std::make_move_iterator(removed.end()));
     m_undoNotice = notice;
-    m_undoTimer->start();
+    m_undoTimer->start(m_undoMs);
 
     // The view shows what is left (the kept copy first).
     std::vector<Entry>& shown = m_similar->shown;

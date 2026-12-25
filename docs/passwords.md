@@ -57,9 +57,13 @@ how to keep them. Once you set a master password in Settings › *Passwords*:
 - **Hidden.** It is listed as `●●●●` with a padlock, its note set to the app it came from
   (Windows, X11, GNOME; not with wl-paste). Ordinary search finds it by note or group only.
 - **Unlocked with the master password.** Choosing one (Enter), *Show password* (10 s in its row)
-  and *Not a password* ask for it first. An unlock lasts 5 minutes (`password_unlock_minutes`);
+  and *Not a password* ask for it first. They then stay open for 5 minutes (Settings ›
+  Passwords › *Passwords stay open for*, `password_unlock_minutes`, 1 to 15);
   `clipitto --lock`, *Lock passwords*, or your screen locking or the PC going to sleep (see below) ends it. Unlocking takes about 0.1 s (Argon2id, 64 MiB).
   On Windows, *Unlock with Windows Hello too* lets your face, fingerprint or PIN do it; on a Mac, Touch ID; on Linux, a fingerprint (see below).
+- **One per name, if you like.** Naming a new password copy like another one (any letter case) asks *Replace the old one* or
+  *Keep both*. The new one takes over the group, star and pin; *Undo* (Ctrl+Shift+Z) brings the old one back for a
+  minute. Not asked when several already have that name.
 - **Pasted marked, then cleared.** A password pasted back carries the password-manager markers,
   so other clipboard managers and Windows' clipboard history skip it too (not through the GNOME
   extension, which can put only one format on the clipboard). It leaves the clipboard

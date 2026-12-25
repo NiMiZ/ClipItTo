@@ -1152,6 +1152,8 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     }
     refreshIgnore();
 
+    addAppRulesEditor(passwordsForm, config);
+
     // Auto-forget: copies that remove themselves. Pinned, starred, grouped and password copies are never touched.
     m_forgetPanel = new QWidget(this);
     auto* forgetOuter = new QVBoxLayout(m_forgetPanel);
@@ -1198,10 +1200,12 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                       "app it was copied from is suggested (grey text that goes away when you type); "
                                       "leave it empty to keep that name. Copying the same password again doesn't ask.")));
     passwordsForm->addRow(QString(), m_askNote);
-    m_unlockMinutes->setRange(1, 240);
+    m_unlockMinutes->setRange(1, PasswordKeeper::kMaxUnlockMinutes);
+    m_unlockMinutes->setToolTip(tr("After you type the master password (or use Windows Hello or your fingerprint) the "
+                                   "passwords stay open this long, then lock by themselves."));
     m_unlockMinutes->setSuffix(tr(" min"));
     m_unlockMinutes->setValue(config.passwordUnlockMinutes);
-    passwordsForm->addRow(tr("An unlock lasts:"), m_unlockMinutes);
+    passwordsForm->addRow(tr("Passwords stay open for:"), m_unlockMinutes);
     // Lock with the screen (separate block).
     m_lockOnScreenLock->setChecked(config.lockOnScreenLock);
     m_lockOnScreenLock->setToolTip(
@@ -2249,6 +2253,13 @@ Config SettingsDialog::config() const
             c.passwordIgnore << rule;
         }
     }
+    c.pasteOnceCodes = m_pasteOnceCodes->isChecked();
+    c.appRules.clear();
+    for (const AppRule& rule : appRuleValues()) {
+        if (apprules::validate(rule).isEmpty()) {
+            c.appRules << rule;
+        }
+    }
     c.autoForget.clear();
     for (const AutoForgetRule& rule : forgetValues()) {
         if (autoforget::validate(rule).isEmpty()) {
@@ -2742,6 +2753,128 @@ void SettingsDialog::refreshRules()
     }
 }
 
+void SettingsDialog::addAppRulesEditor(QFormLayout* form, const Config& config)
+{
+    m_pasteOnceCodes = new QCheckBox(tr("Paste a copied 6-digit code only once"), this);
+    m_pasteOnceCodes->setChecked(config.pasteOnceCodes);
+    m_pasteOnceCodes->setToolTip(QStringLiteral("<p>%1</p>")
+                                     .arg(tr("A new copy that is just six digits (also 123 456 or 123-456), such as a sign-in "
+                                             "code, is marked Paste once: it leaves the history right after you paste it. "
+                                             "Undo brings it back.")));
+    form->addRow(QString(), m_pasteOnceCodes);
+
+    m_appRulesPanel = new QWidget(this);
+    auto* outer = new QVBoxLayout(m_appRulesPanel);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* intro = new QLabel(tr("What happens to text copied from a program from now on. Pictures are not affected. The name "
+                                "is the one the program gives itself: in Windows the one Task Manager shows (\"Google "
+                                "Chrome\"), on Linux its window class or app name, on macOS its name in the menu bar. "
+                                "ClipItTo does not store which program a copy came from, except as the name of a password "
+                                "copy. A program that closes or hides itself right after the copy can be missed. On "
+                                "Wayland this needs GNOME with ClipItTo's extension."),
+                             m_appRulesPanel);
+    intro->setWordWrap(true);
+    outer->addWidget(intro);
+    m_appRulesLayout = new QVBoxLayout;
+    outer->addLayout(m_appRulesLayout);
+    m_addAppRule = new QPushButton(tr("Add a program"), m_appRulesPanel);
+    m_addAppRule->setToolTip(tr("Up to %1 rules").arg(apprules::kMaxRules));
+    connect(m_addAppRule, &QPushButton::clicked, this, [this] {
+        addAppRuleRow(AppRule());
+        refreshAppRules();
+    });
+    auto* add = new QHBoxLayout;
+    add->addWidget(m_addAppRule);
+    add->addStretch(1);
+    outer->addLayout(add);
+    m_appRulesError = new QLabel(m_appRulesPanel);
+    m_appRulesError->setWordWrap(true);
+    m_appRulesError->setStyleSheet(QStringLiteral("color: #c0392b;"));
+    m_appRulesError->hide();
+    outer->addWidget(m_appRulesError);
+    m_appRulesWindow = addRulesWindow(form, tr("Copies from a program:"), tr("Rules for programs"), m_appRulesPanel, tr("Edit rules…"));
+    for (const AppRule& rule : config.appRules) {
+        addAppRuleRow(rule);
+    }
+    refreshAppRules();
+}
+
+void SettingsDialog::addAppRuleRow(const AppRule& rule)
+{
+    if (int(m_appRuleRows.size()) >= apprules::kMaxRules) {
+        return;
+    }
+    AppRuleRow r;
+    r.row = new QWidget(m_appRulesPanel);
+    auto* h = new QHBoxLayout(r.row);
+    h->setContentsMargins(0, 2, 0, 2);
+    r.app = new QLineEdit(rule.app, r.row);
+    r.app->setMaxLength(apprules::kMaxAppLength);
+    r.app->setPlaceholderText(tr("program, e.g. Google Chrome"));
+    r.app->setToolTip(tr("The whole name; letter case does not matter."));
+    r.action = new QComboBox(r.row);
+    r.action->addItem(tr("Paste once"), int(AppRule::Action::Once));
+    r.action->addItem(tr("Forget after"), int(AppRule::Action::Forget));
+    r.action->addItem(tr("Keep as a password"), int(AppRule::Action::Password));
+    r.action->setItemData(2, tr("For a password app that does not mark its copies. Without a master password these copies are not kept."),
+                          Qt::ToolTipRole);
+    r.action->setCurrentIndex(int(rule.action));
+    r.minutes = new QSpinBox(r.row);
+    r.minutes->setRange(1, apprules::kMaxMinutes);
+    r.minutes->setSuffix(tr(" min"));
+    r.minutes->setValue(rule.minutes);
+    r.remove = new QPushButton(tr("Remove"), r.row);
+    QWidget* rowWidget = r.row;
+    connect(r.remove, &QPushButton::clicked, this, [this, rowWidget] {
+        std::erase_if(m_appRuleRows, [rowWidget](const AppRuleRow& other) { return other.row == rowWidget; });
+        m_appRulesLayout->removeWidget(rowWidget);
+        rowWidget->hide();
+        rowWidget->deleteLater();
+        refreshAppRules();
+    });
+    connect(r.app, &QLineEdit::textChanged, this, &SettingsDialog::refreshAppRules);
+    connect(r.action, &QComboBox::currentIndexChanged, this, &SettingsDialog::refreshAppRules);
+    h->addWidget(r.app, 1);
+    h->addWidget(r.action);
+    h->addWidget(r.minutes);
+    h->addWidget(r.remove);
+    m_appRulesLayout->addWidget(r.row);
+    m_appRuleRows.push_back(r);
+}
+
+QList<AppRule> SettingsDialog::appRuleValues() const
+{
+    QList<AppRule> rules;
+    for (const AppRuleRow& r : m_appRuleRows) {
+        AppRule rule;
+        rule.action = AppRule::Action(r.action->currentData().toInt());
+        if (rule.action == AppRule::Action::Forget) {
+            rule.minutes = r.minutes->value();
+        }
+        rule.app = r.app->text().simplified();
+        rules << rule;
+    }
+    return rules;
+}
+
+void SettingsDialog::refreshAppRules()
+{
+    const QList<AppRule> rules = appRuleValues();
+    QStringList errors;
+    for (qsizetype i = 0; i < rules.size(); ++i) {
+        m_appRuleRows[size_t(i)].minutes->setVisible(rules.at(i).action == AppRule::Action::Forget);
+        const QString why = apprules::validate(rules.at(i));
+        if (!why.isEmpty()) {
+            errors << tr("Program rule %1: %2.").arg(i + 1).arg(why);
+        }
+    }
+    setNote(m_appRulesError, errors.join(QLatin1Char(' ')));
+    m_appRulesError->setEnabled(true);
+    showRulesSummary(m_appRulesWindow, tr("%n rule(s)", "", int(rules.size())), !errors.isEmpty());
+    m_addAppRule->setEnabled(rules.size() < apprules::kMaxRules);
+    updateOkButton();
+}
+
 void SettingsDialog::addForgetRow(const AutoForgetRule& rule)
 {
     if (int(m_forgetRows.size()) >= autoforget::kMaxRules) {
@@ -2914,7 +3047,7 @@ void SettingsDialog::updateOkButton()
 {
     // Each editor can hold an error: OK waits for all of them.
     bool fine = true;
-    for (const QLabel* error : {m_ruleError, m_forgetError, m_pasteKeysError, m_ignoreError}) {
+    for (const QLabel* error : {m_ruleError, m_forgetError, m_pasteKeysError, m_ignoreError, m_appRulesError}) {
         // The paste keys rules are not saved while their switch is off: their errors do not count then.
         const bool ignored = error == m_pasteKeysError && m_pasteKeysPerApp && !m_pasteKeysPerApp->isChecked();
         fine = fine && (ignored || !error || error->text().isEmpty());

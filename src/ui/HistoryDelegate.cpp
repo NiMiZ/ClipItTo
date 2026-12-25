@@ -314,6 +314,9 @@ void HistoryDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
     if (index.data(HistoryModel::PasteOnceRole).toBool()) {
         drawTag(QObject::tr("once")); // it is forgotten after it is pasted
     }
+    if (index.data(HistoryModel::ForgetsRole).toBool()) {
+        drawTag(QObject::tr("forgets")); // it removes itself after a while
+    }
     if (index.data(HistoryModel::SnippetRole).toBool()) {
         drawTag(QObject::tr("snippet")); // {date}, {clipboard}… are filled in when it is pasted
     }

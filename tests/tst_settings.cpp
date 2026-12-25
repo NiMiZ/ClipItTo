@@ -1425,7 +1425,8 @@ private slots:
         QVERIFY(d.passwordsInGroupBox()->isChecked()); // on by default
         d.keepPasswordsBox()->setChecked(false);
         d.passwordsInGroupBox()->setChecked(true);
-        d.unlockMinutesBox()->setValue(30);
+        QCOMPARE(d.unlockMinutesBox()->maximum(), 15);
+        d.unlockMinutesBox()->setValue(12);
         QCOMPARE(d.clearSecondsBox()->value(), 2);
         d.clearSecondsBox()->setValue(0);
         QCOMPARE(d.pasteOnceClearSecondsBox()->value(), 2);
@@ -1436,7 +1437,7 @@ private slots:
         QCOMPARE(c.pasteOnceClearSeconds, 0);
         QVERIFY(!c.keepPasswords);
         QVERIFY(c.passwordsInGroup);
-        QCOMPARE(c.passwordUnlockMinutes, 30);
+        QCOMPARE(c.passwordUnlockMinutes, 12);
         QCOMPARE(c.passwordClearSeconds, 0);
         QCOMPARE(c.passwordSearchKeyword, QStringLiteral("pw:"));
         QVERIFY(!c.windowsHello);
@@ -1522,6 +1523,28 @@ private slots:
         QVERIFY(!d.buttons()->button(QDialogButtonBox::Ok)->isEnabled()); // the program is still empty
         d.pasteKeysRemoveButton(0)->click();
         QVERIFY(d.buttons()->button(QDialogButtonBox::Ok)->isEnabled());
+    }
+
+    void programRulesEditorAddsEditsAndRemovesRules()
+    {
+        using clipitto::AppRule;
+        TestDb t;
+        Config start;
+        start.appRules = {{AppRule::Action::Forget, 25, QStringLiteral("Slack")}};
+        SettingsDialog d(start, *t.repo, ShortcutSupport{});
+        QVERIFY(d.config().appRules == start.appRules); // untouched: the same on the way out
+        QVERIFY(!d.appRuleMinutesBox(0)->isHidden());
+        d.addAppRuleButton()->click();
+        QVERIFY(!d.appRulesErrorLabel()->isHidden()); // no name yet
+        QCOMPARE(d.config().appRules.size(), 1); // and not saved
+        d.appRuleNameEdit(1)->setText(QStringLiteral("  My   Vault "));
+        QVERIFY(d.appRulesErrorLabel()->isHidden());
+        QVERIFY(d.appRuleMinutesBox(1)->isHidden());
+        d.appRuleActionBox(1)->setCurrentIndex(d.appRuleActionBox(1)->findData(int(AppRule::Action::Password)));
+        QCOMPARE(clipitto::apprules::format(d.config().appRules.at(1)), QStringLiteral("password \"My Vault\""));
+        d.appRuleRemoveButton(0)->click();
+        QCOMPARE(d.appRuleCount(), 1);
+        QCOMPARE(d.config().appRules.front().app, QStringLiteral("My Vault"));
     }
 
     void autoForgetEditorAddsEditsAndRemovesRules()

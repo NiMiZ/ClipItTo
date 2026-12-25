@@ -8,7 +8,7 @@ namespace clipitto::capture {
 
 // The app in front when the copy happened (⌘C is made in the frontmost app), by its name
 // as the Dock shows it.
-QString clipboardSourceApp()
+QString clipboardSourceApp(bool /*primary*/)
 {
     @autoreleasepool {
         NSRunningApplication* app = [NSWorkspace sharedWorkspace].frontmostApplication;

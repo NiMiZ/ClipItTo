@@ -47,7 +47,8 @@ public:
     QString matchProblem() const { return m_matchProblem; }
     int secondsLeft() const; // until it locks again; 0 when locked
 
-    void setUnlockMinutes(int minutes);
+    static constexpr int kMaxUnlockMinutes = 15;
+    void setUnlockMinutes(int minutes); // 1 to kMaxUnlockMinutes; a shorter time also counts for an unlock that is running
     // Tests use tiny costs (also for the match hash).
     void setKdfCost(VaultKdfCost cost)
     {

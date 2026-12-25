@@ -101,7 +101,8 @@ void QtClipboardBackend::read(QClipboard::Mode mode)
             emit captured(QString(), formats);
         } else {
             const QString text = data->text(); // once: each read can be a round trip to the owner
-            emitText(text, formats, mode == QClipboard::Clipboard ? htmlOf(data, text, /*sameRead=*/true) : QString());
+            emitText(text, formats, mode == QClipboard::Clipboard ? htmlOf(data, text, /*sameRead=*/true) : QString(),
+                     mode == QClipboard::Selection);
         }
     } else if (mode == QClipboard::Clipboard && data->hasImage()) {
         readImage(data->formats()); // text wins when a copy offers both
@@ -193,9 +194,15 @@ QString QtClipboardBackend::htmlOf(const QMimeData* data, const QString& text, b
     return sameRead || lines(data->text()) == lines(text) ? data->html() : QString();
 }
 
-void QtClipboardBackend::emitText(const QString& text, QStringList formats, const QString& html)
+void QtClipboardBackend::emitText(const QString& text, QStringList formats, const QString& html, bool primary)
 {
     if (!ClipFilter::isSensitive(formats)) {
+        if (readSource()) {
+            formats = ClipFilter::withoutSource(formats); // an app can't name itself
+            if (const QString source = ClipFilter::sourceMimeType(clipboardSourceApp(primary)); !source.isEmpty()) {
+                formats << source;
+            }
+        }
         emit captured(text, formats, html);
     } else if (!readMarkedText()) {
         emit captured(QString(), formats); // only the markers: the pipeline drops it

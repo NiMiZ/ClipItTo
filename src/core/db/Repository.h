@@ -62,7 +62,8 @@ public:
     IngestResult ingest(const QString& text);
     // What capture does for a text copy, as one write: the copy, its formatted version (`html`; empty: none, and one
     // kept from an earlier copy of the same text goes), and the history limit when the copy is new.
-    IngestResult ingestCopy(const QString& text, const QString& html, int maxUnsaved);
+    // `marks` are set on a new copy only; one copied again without a time to go is kept from then on.
+    IngestResult ingestCopy(const QString& text, const QString& html, int maxUnsaved, const CopyMarks& marks = {});
     // The same picture (same pixels) again only bumps its last_used, like text.
     IngestResult ingestImage(const ImageClip& image);
     // A password copy, already sealed by PasswordVault. `match` ("secret:<hex>") finds the same
@@ -211,8 +212,14 @@ public:
         QByteArray thumbnail;
         QByteArray sealed; // a password copy
         QString html; // the formatted version
+        QString forgetAt; // its time to go, as stored; empty: none
     };
     std::optional<Removed> snapshot(qint64 id);
+    // The password copies with this note (any letter case), without `except`.
+    std::vector<qint64> passwordsNamed(const QString& note, qint64 except);
+    // Password copy `id` takes over the star, pin and group of `previous` (its own group stays when that had none).
+    // `previous` stays, without its pin; the caller deletes it.
+    void takePlaceOf(qint64 id, qint64 previous);
     // Deletes one copy like Clear history does: pages zeroed (secure_delete), search index merged, write-ahead log
     // folded in, so nothing of it is left in the file. False when there was no such copy.
     bool forgetNow(qint64 id);
@@ -231,6 +238,8 @@ public:
     qint64 pruneImages(int maxUnsaved);
 
     // --- Auto-forget (AutoForget.h). Only unsaved (no pin, star or group), non-password copies are ever touched.
+    // Copies whose own time to go (forget_at, a "forget" rule of app_rules) has come, at most `limit`.
+    std::vector<qint64> dueToForget(const QDateTime& now, int limit);
     enum class ForgetKind { Any, Text, Picture };
     struct ForgetCandidate {
         qint64 id = 0;
@@ -268,6 +277,7 @@ public:
     // Every copy (pictures and passwords as rows without their data), oldest first.
     std::vector<Entry> allEntries();
     // The copy with this content_hash ("secret:<hex>", "image:<hash>", or hashOf(text)).
+    void keepForGood(qint64 id); // it no longer removes itself (forget_at)
     std::optional<qint64> findByHash(const QString& contentHash);
     // Sets the times, note, group (created if new) and star of a copy as saved in a backup.
     // Not limited by the star caps: a backup restores what was there.
@@ -372,7 +382,7 @@ public:
         int alreadyIn = 0; // the same text was in the snapshot
         int skippedPasswords = 0;
         int skippedPictures = 0;
-        int skippedOnce = 0; // Paste once copies
+        int skippedOnce = 0; // Paste once copies, and copies that remove themselves
         int skippedTooLarge = 0; // over kMaxSnapshotItemBytes
         int skippedOverLimit = 0; // beyond kMaxSnapshotItems
         int skippedTotal() const

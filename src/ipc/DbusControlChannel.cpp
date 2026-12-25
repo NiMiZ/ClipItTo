@@ -99,6 +99,13 @@ void DbusControlChannel::IngestImage(const QByteArray& data, const QString& mime
     }
 }
 
+// The program a copy came from decides what the user's rules do with it: only the shell extension may name it.
+QStringList DbusControlChannel::trustedTypes(const QStringList& mimeTypes)
+{
+    const bool named = !ClipFilter::sourceApp(mimeTypes).isEmpty();
+    return named && !calledFromShell("the source app of a copy") ? ClipFilter::withoutSource(mimeTypes) : mimeTypes;
+}
+
 void DbusControlChannel::Ingest(const QString& text, const QStringList& mimeTypes)
 {
     // A marked copy becomes a password copy, named after its source app: only the shell
@@ -122,7 +129,7 @@ void DbusControlChannel::Ingest(const QString& text, const QStringList& mimeType
         emit ingestRequested(paths, preview::withoutFilesMimeType(mimeTypes));
         return;
     }
-    emit ingestRequested(text, mimeTypes);
+    emit ingestRequested(text, trustedTypes(mimeTypes));
 }
 
 void DbusControlChannel::IngestRich(const QString& text, const QString& html, const QStringList& mimeTypes)
@@ -131,7 +138,7 @@ void DbusControlChannel::IngestRich(const QString& text, const QString& html, co
         sendErrorReply(QDBusError::AccessDenied, QStringLiteral("a marked copy never carries a formatted version"));
         return;
     }
-    emit ingestRequested(text, mimeTypes, html);
+    emit ingestRequested(text, trustedTypes(mimeTypes), html);
 }
 
 bool DbusControlChannel::WantsPasswords()

@@ -105,7 +105,7 @@ QString fileDescription(const QString& path)
 
 } // namespace
 
-QString clipboardSourceApp()
+QString clipboardSourceApp(bool /*primary*/)
 {
     // Some apps put data on the clipboard without an owner window: then the foreground window,
     // where the copy was just made.

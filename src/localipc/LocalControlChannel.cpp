@@ -112,8 +112,8 @@ Reply LocalControlChannel::dispatch(const Request& request)
         if (ClipFilter::isSensitive(mimeTypes)) {
             return {false, {}, QStringLiteral("marked copies are not accepted")};
         }
-        // The label for a copied file list is the GNOME extension's alone.
-        emit ingestRequested(firstArg, preview::withoutFilesMimeType(mimeTypes));
+        // The labels for a copied file list and for the source app are the GNOME extension's alone.
+        emit ingestRequested(firstArg, ClipFilter::withoutSource(preview::withoutFilesMimeType(mimeTypes)));
     } else if (m == QLatin1String("ReloadConfig")) {
         emit reloadRequested();
     } else if (m == QLatin1String("SyncNow")) {

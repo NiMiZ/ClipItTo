@@ -158,6 +158,14 @@ test('secrets are read only when the daemon keeps passwords', () => {
     ext.disable();
 });
 
+test('an ordinary copy names the focused app, never the name it claims', () => {
+    const ext = enabled();
+    state.display.focus_window = makeWindow({app: {get_name: () => 'Slack'}});
+    state.selection.setOwner(CLIPBOARD, [...TEXT, 'x-clipitto-source:Bank'], 'hello');
+    assertEq(state.dbusCalls[0].params.deepUnpack(), ['hello', [...TEXT, 'x-clipitto-source:Slack']]);
+    ext.disable();
+});
+
 test('sourceAppName', () => {
     assertEq(sourceAppName(null), '');
     assertEq(sourceAppName(makeWindow({app: {get_name: () => ' Bitwarden '}})), 'Bitwarden');

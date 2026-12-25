@@ -58,6 +58,7 @@ public:
         FilesRole, // QStringList of paths when the copy's text is a list of files; empty otherwise
         AutoFiledRole, // bool: put in its group automatically (auto grouping), shown as an "auto" tag
         PasteOnceRole, // bool: marked "Paste once" (forgotten after its paste), shown as a "once" tag
+        ForgetsRole, // bool: removes itself after a while (app_rules), shown as a "forgets" tag
         SnippetRole, // bool: its placeholders are filled in when pasted, shown as a "snippet" tag
         QuickNumberRole, // int: 1..9 for a copy quick paste reaches, 0 otherwise
         QuickColumnRole, // bool: this row keeps room for the number, so that titles line up

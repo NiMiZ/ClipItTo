@@ -257,10 +257,16 @@ const std::map<QString, std::function<void(SettingsDialog&)>>& controlChanges()
              d.addIgnoreButton()->click();
              d.ignoreRuleEdit(0)->setText(QStringLiteral("%appdata%*"));
          }},
+        {"paste_once_codes", [](SettingsDialog& d) { toggle(d.pasteOnceCodesBox()); }},
+        {"app_rules",
+         [](SettingsDialog& d) {
+             d.addAppRuleButton()->click();
+             d.appRuleNameEdit(0)->setText(QStringLiteral("Slack"));
+         }},
         {"auto_forget", [](SettingsDialog& d) { d.addForgetButton()->click(); }},
         {"passwords_per_note", [](SettingsDialog& d) { toggle(d.passwordsPerNoteBox()); }},
         {"password_ask_note", [](SettingsDialog& d) { toggle(d.askNoteBox()); }},
-        {"password_unlock_minutes", [](SettingsDialog& d) { d.unlockMinutesBox()->setValue(17); }},
+        {"password_unlock_minutes", [](SettingsDialog& d) { d.unlockMinutesBox()->setValue(13); }},
         {"password_clear_seconds", [](SettingsDialog& d) { d.clearSecondsBox()->setValue(12); }},
         {"paste_once_clear_seconds", [](SettingsDialog& d) { d.pasteOnceClearSecondsBox()->setValue(9); }},
         {"password_search_keyword", [](SettingsDialog& d) { d.keywordEdit()->setText(QStringLiteral("pw[]")); }},
@@ -431,6 +437,7 @@ private slots:
             {"debug_log", "false"},       {"update_check_auto", "false"}, {"copy_sound", "false"}, {"ai_access", "false"}, {"translate_timeout", "5"},    {"capture_primary", "false"},
             {"index_pictures", "true"},   {"keep_passwords", "true"},    {"password_unlock_minutes", "5"},
             {"password_clear_seconds", "2"}, {"paste_once_clear_seconds", "2"},
+            {"paste_once_codes", "false"}, {"app_rules", "[]"},
             {"sync_enabled", "false"},    {"sync_folder", "\"\""},     {"sync_max_copies", "2000"}, {"sync_pictures", "true"},
             {"sync_picture_max_kb", "2048"}, {"sync_tombstone_days", "30"}, {"password_search_keyword", "\"p[]\""}, {"backend", "\"auto\""},
             {"lock_on_screen_lock", "true"}, {"ignore_while_gaming", "true"},

@@ -164,7 +164,8 @@ void WlPasteBackend::fetch()
     connect(types, &QProcess::finished, this, [this, types](int exitCode, QProcess::ExitStatus status) {
         types->deleteLater();
         const QStringList mimeTypes = status == QProcess::NormalExit && exitCode == 0
-            ? QString::fromUtf8(types->readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts)
+            ? ClipFilter::withoutSource( // an app can't name itself
+                  QString::fromUtf8(types->readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
             : QStringList();
         // Never read the content of secrets unless password copies are kept (it is sealed
         // right away then; the source app is unknown here). Plain text first, then a

@@ -28,6 +28,9 @@ ConfirmPrompt defaultConfirmPrompt();
 // (Enter and Esc keep the copy). Always asked; nothing deletes a password copy without it.
 ConfirmPrompt defaultDeletePasswordPrompt();
 
+// "Replace the old password for X?" when a new password copy gets a name that is in use: Replace, or Keep both (the default).
+ConfirmPrompt defaultReplacePasswordPrompt();
+
 // Ctrl+E: the note of a copy and, for a plain-text copy, its text. `text` is nullopt for a picture
 // or a password copy (the dialog then has only the Note box). `apply` is called when the user
 // saves; it returns an error to show in the dialog (which then stays open, nothing changed) or an

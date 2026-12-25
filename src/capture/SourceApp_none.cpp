@@ -3,7 +3,7 @@
 namespace clipitto::capture {
 
 // No way to learn the clipboard's owner here (e.g. wl-paste on KDE/wlroots): unknown.
-QString clipboardSourceApp()
+QString clipboardSourceApp(bool /*primary*/)
 {
     return {};
 }
