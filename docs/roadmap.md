@@ -30,10 +30,15 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 - **23. Saved searches:** pin a query such as `group:work since:today` as a button in the popup.
 
 ### Passwords
+- **Create a new password:** ClipItTo makes a strong random one (length and kinds of characters to choose), and keeps it as a
+  password copy under the name you give it, ready to paste. Today a password must be copied from somewhere first.
+- **Import from KeePass:** read a KeePass database (`.kdbx`) on this computer with its own password; each entry becomes a
+  password copy named after its title. To decide: what happens to user names, addresses, notes and groups, to entries that
+  are here already, and whether databases with a key file are supported.
 - **19. Password fields that set no marker** (some browsers): see [password-field-research.md](password-field-research.md);
   no reliable signal has been found. A rule can name the program instead (1.8.0), but not one site in a browser.
 - **Android app** ([design](android-design.md); the first version is done): filling in a password without the clipboard
-  (Android's autofill), pictures, a signed release (its own key) and the Play Store.
+  (Android's autofill), pictures and the Play Store.
 - **iPhone app** ([plan and state](ios-design.md); 0.1.0 is written and tested in the simulator): getting it onto an iPhone needs a paid
   Apple Developer account.
 
