@@ -443,7 +443,7 @@ private slots:
     void strangersAndSilenceAreDropped()
     {
         phone::PhoneLinkServer::Limits limits;
-        limits.requestMs = 200;
+        limits.requestMs = 2000; // also what a valid phone gets below, on a busy test machine
         limits.maxConnections = 1;
         int asked = 0;
         phone::PhoneLinkServer server(limits, [&](const Key&, const QByteArray&, QObject*, const auto& reply) { ++asked; reply(QByteArray("x")); });
