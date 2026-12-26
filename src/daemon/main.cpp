@@ -303,6 +303,7 @@ int main(int argc, char* argv[])
     clipitto::ui::onThemeApplied([&tray] { tray.setIcon(clipitto::ui::appIcon(clipitto::ui::currentThemeIsDark())); });
     QMenu trayMenu;
     trayMenu.addAction(QObject::tr("Open ClipItTo"), daemon.popup(), [&daemon] { daemon.popup()->showPopup(); });
+    trayMenu.addAction(QObject::tr("New password…"), daemon.popup(), &clipitto::ui::PopupWindow::createPassword);
     trayMenu.addAction(QObject::tr("Reload settings"), &daemon, &clipitto::Daemon::reloadConfig);
     if (!clipitto::Daemon::updatesDisabled()) { // the Store build is updated by the Store
         trayMenu.addAction(QObject::tr("Check for updates…"), &daemon, [&daemon] { daemon.checkForUpdates(); }); // only on click
@@ -362,6 +363,7 @@ int main(int argc, char* argv[])
         QSystemTrayIcon* const icon = linuxTray.get();
         clipitto::ui::onThemeApplied([icon] { icon->setIcon(clipitto::ui::appIcon(clipitto::ui::currentThemeIsDark())); });
         linuxTrayMenu.addAction(QObject::tr("Open ClipItTo"), daemon.popup(), [&daemon] { daemon.popup()->showPopup(); });
+        linuxTrayMenu.addAction(QObject::tr("New password…"), daemon.popup(), &clipitto::ui::PopupWindow::createPassword);
         linuxTrayMenu.addAction(QObject::tr("Settings…"), &daemon, [&daemon] { daemon.openSettings(); });
         linuxTrayMenu.addAction(QObject::tr("Reload settings"), &daemon, &clipitto::Daemon::reloadConfig);
         linuxTrayMenu.addAction(QObject::tr("Check for updates…"), &daemon, [&daemon] { daemon.checkForUpdates(); }); // only on click

@@ -46,6 +46,18 @@ QStringList namesOf(HWND window, DWORD process)
     return ids;
 }
 
+// With the scan code, as from a real keyboard: a web page or an Electron program gets the key's place ("KeyV") from it,
+// and on a Hebrew keyboard, where V types another letter, that is all it has to know Ctrl+V by.
+INPUT keyInput(WORD vk, DWORD flags)
+{
+    INPUT in = {};
+    in.type = INPUT_KEYBOARD;
+    in.ki.wVk = vk;
+    in.ki.wScan = WORD(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
+    in.ki.dwFlags = flags;
+    return in;
+}
+
 } // namespace
 
 void rememberPasteTarget()
@@ -87,12 +99,7 @@ bool pasteWithSyntheticKeys(PasteKeys keys)
     // Modifiers down, key down, key up, modifiers up (reverse order).
     INPUT inputs[6] = {};
     UINT n = 0;
-    const auto add = [&](WORD vk, DWORD flags) {
-        inputs[n].type = INPUT_KEYBOARD;
-        inputs[n].ki.wVk = vk;
-        inputs[n].ki.dwFlags = flags;
-        ++n;
-    };
+    const auto add = [&](WORD vk, DWORD flags) { inputs[n++] = keyInput(vk, flags); };
     for (UINT i = 0; i < count; ++i) {
         add(modifiers[i], 0);
     }
@@ -134,11 +141,11 @@ TypeResult typeWithSyntheticKeys(QStringView piece, bool first)
     inputs.reserve(size_t(piece.size()) * 2);
     const auto press = [&inputs](WORD vk, WORD unicode) {
         for (const DWORD up : {DWORD(0), DWORD(KEYEVENTF_KEYUP)}) {
-            INPUT in = {};
-            in.type = INPUT_KEYBOARD;
-            in.ki.wVk = vk;
-            in.ki.wScan = unicode;
-            in.ki.dwFlags = up | (vk == 0 ? KEYEVENTF_UNICODE : 0);
+            INPUT in = keyInput(vk, up);
+            if (vk == 0) {
+                in.ki.wScan = unicode;
+                in.ki.dwFlags |= KEYEVENTF_UNICODE;
+            }
             inputs.push_back(in);
         }
     };
@@ -168,9 +175,7 @@ bool copyWithSyntheticKeys()
     INPUT inputs[4] = {};
     const WORD keys[4] = {VK_CONTROL, 'C', 'C', VK_CONTROL};
     for (int i = 0; i < 4; ++i) {
-        inputs[i].type = INPUT_KEYBOARD;
-        inputs[i].ki.wVk = keys[i];
-        inputs[i].ki.dwFlags = i >= 2 ? KEYEVENTF_KEYUP : 0;
+        inputs[i] = keyInput(keys[i], i >= 2 ? KEYEVENTF_KEYUP : 0);
     }
     return SendInput(4, inputs, sizeof(INPUT)) == 4;
 }

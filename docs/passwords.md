@@ -82,6 +82,8 @@ how to keep them. Once you set a master password in Settings › *Passwords*:
   or the app it came from; locked or not), and inside your passwords while unlocked, or a whole password while locked. Locked searching needs the system keyring, which keeps the key
   for it; the history file alone can't be used to test guesses, and with the keyring each guess
   still costs a memory-hard hash (Argon2id, 16 MiB).
+- *New password* (`Ctrl+N`) makes a random one and keeps it (see [usage](usage.md#make-a-new-password)). It comes from the
+  system's secure random generator.
 - Right-click *Mark as password* turns any copy into one (its text is wiped from the file);
   *Put new password copies in the "Passwords" group* files them there (on by default). With
   that on, *Show passwords entries in Recent* chooses whether they also appear in the Recent list

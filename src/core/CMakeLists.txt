@@ -17,6 +17,7 @@ add_library(clipitto_core STATIC
     Hotkey.cpp Hotkey.h
     KeyStore.h
     PasswordKeeper.cpp PasswordKeeper.h
+    PasswordMaker.cpp PasswordMaker.h
     PasswordPolicy.cpp PasswordPolicy.h
     PasswordIgnore.cpp PasswordIgnore.h
     PasswordRules.cpp PasswordRules.h

@@ -422,6 +422,28 @@ std::optional<qint64> PasswordKeeper::markAsPassword(qint64 id)
     }
 }
 
+std::optional<qint64> PasswordKeeper::keepNew(QByteArray password, const QString& name)
+{
+    if (!isSetUp()) {
+        PasswordVault::wipe(password);
+        return std::nullopt;
+    }
+    const QByteArray sealed = m_vault.seal(password);
+    const QString match = m_vault.match(password);
+    PasswordVault::wipe(password);
+    if (sealed.isEmpty()) {
+        return std::nullopt; // a damaged vault: nothing could ever open it again
+    }
+    try {
+        const qint64 id = m_repo.ingestSecret(sealed, match, name, passwordsGroup()).id;
+        qCDebug(lcPasswords) << "password made: kept, encrypted";
+        return id;
+    } catch (const db::DbError& e) {
+        qCWarning(lcPasswords) << "could not keep a password that was made:" << e.what();
+        return std::nullopt;
+    }
+}
+
 std::vector<qint64> PasswordKeeper::searchFast(const QString& typed, bool* wholeMatchNeeded) const
 {
     std::vector<qint64> found;

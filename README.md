@@ -59,6 +59,7 @@ What's new in each version: [CHANGELOG.md](CHANGELOG.md). Every feature in detai
 - **Password copies** marked by password managers are skipped, or kept only encrypted behind a **master password**
   (Windows Hello, Touch ID or a fingerprint can unlock them). Find them with `pw:`; a pasted password leaves the clipboard; they lock with the
   screen. Generated passwords and your own password rules can be kept the same way; paths, URLs and texts you list are never taken for passwords.
+- **New password**: `Ctrl+N` makes a strong random one and keeps it encrypted, under a name you give it.
 - **Encrypted history** on disk (optional).
 - **Panic key**: one shortcut deletes the whole history, locks the passwords and empties the clipboard, at once. With
   sync on, the other computers delete the same copies.

@@ -30,8 +30,6 @@ still needs a person with the hardware. The numbers are kept (code comments refe
 - **23. Saved searches:** pin a query such as `group:work since:today` as a button in the popup.
 
 ### Passwords
-- **Create a new password:** ClipItTo makes a strong random one (length and kinds of characters to choose), and keeps it as a
-  password copy under the name you give it, ready to paste. Today a password must be copied from somewhere first.
 - **Import from KeePass:** read a KeePass database (`.kdbx`) on this computer with its own password; each entry becomes a
   password copy named after its title. To decide: what happens to user names, addresses, notes and groups, to entries that
   are here already, and whether databases with a key file are supported.
@@ -119,5 +117,6 @@ Reported and not fixed. The list on GitHub is the [open issues](https://github.c
 - **1.8.0:** a new password can replace the one with the same name, rules for programs (paste once, forget, keep as a
   password), *Paste once* for 6-digit codes, passwords stay open 1 to 15 minutes.
 - **1.9.0:** ClipItTo for Android 0.1.0: this computer's text copies and passwords on a paired phone ([design](android-design.md)).
+- **1.10.0:** *New password* (`Ctrl+N`): makes a strong random one and keeps it encrypted under the name you give it.
 - **AI tools and scripts** (1.6.0): a setting, the command line options and a guide file; passwords stay off limits, a tool
   can only ask the user for one.

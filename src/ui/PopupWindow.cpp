@@ -228,6 +228,7 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     , m_viewText(defaultTextViewer)
     , m_passwordPrompt(defaultPasswordPrompt())
     , m_namePrompt(defaultNamePrompt())
+    , m_newPasswordPrompt(defaultNewPasswordPrompt())
 {
     setWindowTitle(QStringLiteral("ClipItTo"));
     // macOS would hide a tool window whenever the app loses focus, "close when focus is lost" off too.
@@ -269,6 +270,9 @@ PopupWindow::PopupWindow(db::Repository& repo, const Config& config, QWidget* pa
     // Ctrl+T: show the selected text translated, without pasting it.
     auto* translateShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_T), this);
     connect(translateShortcut, &QShortcut::activated, this, &PopupWindow::previewTranslation);
+
+    auto* newPasswordShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_N), this);
+    connect(newPasswordShortcut, &QShortcut::activated, this, &PopupWindow::createPassword);
 
     // Clear: the button empties Recent (copies in no group are deleted, filed ones only leave
     // Recent); its menu also offers deleting everything. Both ask first.
@@ -1354,6 +1358,61 @@ void PopupWindow::askPasswordNote(qint64 id, const QString& suggestion)
     });
 }
 
+void PopupWindow::createPassword()
+{
+    if (m_namingPassword || isBusy()) {
+        return;
+    }
+    if (!isVisible()) {
+        showPopup(); // from the tray menu
+    }
+    if (!m_passwords || !m_passwords->isSetUp()) {
+        showMessage(tr("Set a master password in Settings › Passwords first."));
+        return;
+    }
+    m_namingPassword = true; // a password copied meanwhile must not put its name box over this one
+    const quint64 epoch = m_resetEpoch; // the panic key closes the boxes below: nothing may follow them then
+    qint64 id = 0;
+    QString name;
+    bool paste = false;
+    {
+        ModalGuard guard(m_modalDepth);
+        m_newPasswordPrompt(this, m_newPasswordOptions, [&](const NewPassword& made) {
+            if (isBusy()) {
+                return tr("The history is busy. Try again in a moment.");
+            }
+            id = m_passwords->keepNew(made.text.toUtf8(), made.name).value_or(0);
+            name = made.name;
+            paste = made.paste;
+            return id == 0 ? tr("The password could not be kept. Do not use it yet; try again.") : QString();
+        });
+    }
+    if (id != 0 && epoch == m_resetEpoch) {
+        m_search->clear(); // or the list may not show it
+        refreshSelecting(Selection{Kind::Entry, id, {}});
+        offerToReplacePassword(id, name);
+        refreshSelecting(Selection{Kind::Entry, id, {}});
+    }
+    m_namingPassword = false;
+    if (id != 0 && paste && epoch == m_resetEpoch) {
+        withPasswordsUnlocked([this, id, epoch] { // by its id: the list may not show it (Passwords kept out of Recent)
+            if (epoch != m_resetEpoch || isBusy()) {
+                return;
+            }
+            std::optional<Entry> made;
+            try {
+                made = m_repo.get(id);
+            } catch (const db::DbError& err) {
+                qCWarning(lcPopup) << "reading the password that was made failed:" << err.what();
+            }
+            if (made) {
+                emit entryActivated(*made);
+                hidePopup();
+            }
+        });
+    }
+}
+
 void PopupWindow::offerToReplacePassword(qint64 id, const QString& name)
 {
     try {
@@ -2160,6 +2219,7 @@ QMenu* PopupWindow::createContextMenu(const Entry& entry, QWidget* parent, const
         menu->addSeparator();
         menu->addAction(tr("Show password"), this, [this, id] { revealPassword(id); });
         menu->addAction(tr("Not a password (keep as text)"), this, [this, id] { unmarkPassword(id); });
+        menu->addAction(platformKeys(tr("New password…\tCtrl+N")), this, &PopupWindow::createPassword);
         if (m_passwords && m_passwords->isUnlocked()) {
             menu->addAction(tr("Lock passwords"), m_passwords, &PasswordKeeper::lock);
         }
@@ -2839,6 +2899,9 @@ QMenu* PopupWindow::createGroupMenu(const QString& path, QWidget* parent)
         menu->addAction(tr("New group…"), this, [this] { newGroup(QString()); });
         menu->addAction(tr("Snapshots…"), this, [this] { openSnapshots(); });
         return menu;
+    }
+    if (isPasswordsGroup(path)) {
+        menu->addAction(platformKeys(tr("New password…\tCtrl+N")), this, &PopupWindow::createPassword);
     }
     menu->addAction(tr("New sub-group…"), this, [this, path] { newGroup(path); });
     menu->addAction(tr("Rename group…\tF2"), this, [this, path] { renameGroup(path); });
