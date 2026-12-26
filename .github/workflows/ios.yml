@@ -63,7 +63,7 @@ jobs:
           xcrun simctl spawn "$phone" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
           xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit.enrollmentChanged
           serve=$(find build/macos -name tst_phonesync -type f -perm -u+x | head -1)
-          # A code works once and for 5 minutes: one for each test, made now.
+          # A code works once: one for each test.
           for name in link screens; do
             CLIPITTO_SERVE_PHONE="$RUNNER_TEMP/$name" "$serve" serveThePhoneApp > "$RUNNER_TEMP/$name.log" 2>&1 &
           done

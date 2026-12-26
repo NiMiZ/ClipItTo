@@ -45,7 +45,17 @@ final class ScreenTests: XCTestCase {
         openAPassword(face: try XCTUnwrap(ProcessInfo.processInfo.environment["CLIPITTO_FACE"]))
     }
 
-    /// The workflow shows the simulator a matching face every two seconds, once the file `face` is there.
+    /// Face ID asks, nothing opens without a face, and a matching one opens the password. The workflow shows the simulator a
+    /// face every two seconds while the file `face` is there.
+    private func passFaceID(face: String, _ password: XCUIElement) {
+        let faceID = XCUIApplication(bundleIdentifier: "com.apple.springboard").staticTexts["Face ID"]
+        XCTAssertTrue(faceID.waitForExistence(timeout: 30), "the app must ask for Face ID")
+        XCTAssertFalse(password.waitForExistence(timeout: 5), "a password without a face")
+        XCTAssertTrue(FileManager.default.createFile(atPath: face, contents: nil))
+        XCTAssertTrue(password.waitForExistence(timeout: 30))
+        XCTAssertNoThrow(try FileManager.default.removeItem(atPath: face))
+    }
+
     private func openAPassword(face: String) {
         let bank = app.staticTexts["Example Bank"]
         XCTAssertTrue(bank.waitForExistence(timeout: 10))
@@ -62,21 +72,16 @@ final class ScreenTests: XCTestCase {
         master.tap()
         master.typeText("master")
         app.buttons["Unlock"].tap()
-        let faceID = XCUIApplication(bundleIdentifier: "com.apple.springboard").staticTexts["Face ID"]
-        XCTAssertTrue(faceID.waitForExistence(timeout: 30), "the app must ask for Face ID")
         let password = app.staticTexts["password"]
-        XCTAssertFalse(password.waitForExistence(timeout: 5), "a password without a face")
-        XCTAssertTrue(FileManager.default.createFile(atPath: face, contents: nil))
-        let isShown = password.waitForExistence(timeout: 30)
+        passFaceID(face: face, password)
         picture("8 password")
-        XCTAssertTrue(isShown)
         XCTAssertEqual(password.label, "hunter2 é")
         app.buttons["Copy"].tap()
         XCTAssertTrue(app.staticTexts["Copied; leaves the clipboard in a minute"].waitForExistence(timeout: 5))
-        // The second time without the master password.
+        // The second time without the master password, but with Face ID again.
+        sleep(5) // a face that was already on its way
         bank.tap()
-        XCTAssertTrue(faceID.waitForExistence(timeout: 10), "Face ID each time")
-        XCTAssertTrue(password.waitForExistence(timeout: 30))
+        passFaceID(face: face, password)
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(bank.waitForExistence(timeout: 10))

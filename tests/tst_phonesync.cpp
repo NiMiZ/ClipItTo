@@ -443,7 +443,7 @@ private slots:
     void strangersAndSilenceAreDropped()
     {
         phone::PhoneLinkServer::Limits limits;
-        limits.requestMs = 200;
+        limits.requestMs = 2000; // also what a valid phone gets below, on a busy test machine
         limits.maxConnections = 1;
         int asked = 0;
         phone::PhoneLinkServer server(limits, [&](const Key&, const QByteArray&, QObject*, const auto& reply) { ++asked; reply(QByteArray("x")); });
@@ -472,7 +472,9 @@ private slots:
         Rig r;
         db::Repository& repo = *r.t.repo;
         if (qEnvironmentVariableIsSet("CLIPITTO_SERVE_LAN")) { // as ClipItTo itself does: for the iPhone simulator
-            r.sync = std::make_unique<PhoneSync>(repo, r.keys, PhoneSync::Options{});
+            PhoneSync::Options options;
+            options.pairingMs = 60 * 60 * 1000; // a slow Mac needs more than the usual 5 minutes to get to the test
+            r.sync = std::make_unique<PhoneSync>(repo, r.keys, options);
         }
         r.t.clock = QDateTime::currentDateTimeUtc().addSecs(-3600);
         PasswordVault vault;
