@@ -1,5 +1,7 @@
 #pragma once
 
+#include "PasswordMaker.h"
+
 #include <QString>
 #include <QStringList>
 
@@ -56,6 +58,19 @@ using NamePrompt = std::function<std::optional<QString>(QWidget* parent, const Q
 NamePrompt defaultNamePrompt();
 // True when the last default name box closed because nobody answered within 60 seconds.
 bool lastNamePromptTimedOut();
+
+// "New password": makes one (PasswordMaker.h) to look at, with its options and a name. `keep` is called with it when the user
+// chose Keep or Keep and paste; it returns an error to show in the box, which then stays open with the same password, or
+// an empty string once it is kept. The password cannot be selected: a copy of it from here would be a plain one.
+// Object names: "newPassword", "newPasswordName", "newPasswordLength", "newPasswordError", "newPasswordPaste".
+struct NewPassword {
+    QString text;
+    QString name;
+    bool paste = false;
+};
+using KeepNewPassword = std::function<QString(const NewPassword&)>;
+using NewPasswordPrompt = std::function<void(QWidget* parent, passwordmaker::Options& options, const KeepNewPassword& keep)>;
+NewPasswordPrompt defaultNewPasswordPrompt();
 
 // Setting or changing the master password: masked fields only, the new one typed twice.
 struct MasterPasswordAnswer {

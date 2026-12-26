@@ -18,6 +18,7 @@ Back to the [README](../README.md).
 | `Del` | delete the entry (on a group: delete the group, its copies are kept); in the search box too, when the cursor is at the end |
 | right-click or `Menu` | the same actions in a menu, plus new group / sub-group on groups |
 | `Space` (in the list, empty search box) | **Preview:** the whole copy in a large window; nothing is pasted (see below) |
+| `Ctrl+N` | make a **new password** (see [below](#make-a-new-password)) |
 | `Ctrl+,` or ⚙ | settings |
 | `Esc` | close |
 
@@ -539,6 +540,22 @@ finds them by note, group or "image".
   their own sections.
 
 Saving keeps your own comments and layout in `config.toml`.
+
+## Make a new password
+
+Press `Ctrl+N` in the popup, or choose *New password…* in the tray menu or in the right-click menu of a password or of the
+Passwords group. It needs a master password (Settings › Passwords), but the passwords do not have to be unlocked.
+
+- ClipItTo shows a random password: 20 characters with letters, digits and symbols. Choose a length from 8 to 64, leave out
+  digits or symbols if a site refuses them, or press *Make another*. *Look-alikes* adds the characters that are easy to mix up
+  when you type a password by hand (I l 1 O 0). Your choices stay until ClipItTo closes.
+- Give it a **name**, such as the site. If another password has that name, ClipItTo asks whether to replace it.
+- **Keep** (Enter) stores it encrypted, always in the *Passwords* group, so that it is never cleared away with old copies.
+  **Keep and paste** also pastes it into the window you came from, and asks for the master password first if the passwords are
+  locked.
+
+The password in this window cannot be selected or copied on purpose: a copy of it from there would be ordinary text to every
+program. Paste it from ClipItTo instead.
 
 ## Ignore while gaming
 

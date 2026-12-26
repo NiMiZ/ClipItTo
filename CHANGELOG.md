@@ -3,6 +3,16 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.10.0: make a new password
+
+**New (1)**
+- **New password** (`Ctrl+N` in the popup, or *New password…* in the tray menu). ClipItTo makes a strong random password; you
+  choose its length (8 to 64), digits and symbols, and give it a name. *Keep* stores it encrypted in your *Passwords* group;
+  *Keep and paste* also pastes it into the window you came from. If a password with that name is there already, ClipItTo asks
+  whether to replace it.
+
+[How it works](https://github.com/NiMiZ/ClipItTo/blob/v1.10.0/docs/usage.md#make-a-new-password)
+
 ## ClipItTo 1.9.0: your copies and passwords on an Android phone
 
 **New (1)**

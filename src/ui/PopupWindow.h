@@ -148,6 +148,10 @@ public:
     void setTextViewer(TextViewer viewer) { m_viewText = std::move(viewer); }
     void setPasswordPrompt(PasswordPrompt prompt) { m_passwordPrompt = std::move(prompt); }
     void setNamePrompt(NamePrompt prompt) { m_namePrompt = std::move(prompt); }
+    void setNewPasswordPrompt(NewPasswordPrompt prompt) { m_newPasswordPrompt = std::move(prompt); }
+
+    // "New password" (Ctrl+N, the menus): makes a random one and keeps it as a password copy; pastes it when asked to.
+    void createPassword();
 
     // "Ask for a name after copying a password": opens the popup with the new copy selected
     // and a name box on it (`suggestion`, the app it came from, as placeholder). A typed name
@@ -421,6 +425,8 @@ private:
     int m_translateTimeoutMs = 30000;
     PasswordPrompt m_passwordPrompt;
     NamePrompt m_namePrompt;
+    NewPasswordPrompt m_newPasswordPrompt;
+    passwordmaker::Options m_newPasswordOptions; // as last chosen, until ClipItTo closes
     bool m_namingPassword = false; // a name box is open or about to open: one at a time
     PasswordKeeper* m_passwords = nullptr;
     TranslationSupport m_translation;

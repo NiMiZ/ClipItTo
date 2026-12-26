@@ -28,7 +28,10 @@
 #include <QToolButton>
 #include <QScreen>
 #include <QSignalSpy>
+#include <QPushButton>
+#include <QScopeGuard>
 #include <QScrollBar>
+#include <QSpinBox>
 #include <QTest>
 #include <QTextDocument>
 #include <QTimer>
@@ -2644,6 +2647,155 @@ private slots:
         // ... and the next copy can be named again.
         f.popup->askPasswordNote(other, QStringLiteral("B"));
         QTRY_COMPARE(asked, 2);
+    }
+
+    // The real box: Keep waits for a name, the options make another password, an error keeps the same one in the box.
+    void newPasswordBox()
+    {
+        const clipitto::ui::NewPasswordPrompt prompt = clipitto::ui::defaultNewPasswordPrompt();
+        clipitto::passwordmaker::Options options;
+        QList<clipitto::ui::NewPassword> kept;
+        bool looked = false;
+        QTimer::singleShot(50, qApp, [&] {
+            auto* box = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            const auto close = qScopeGuard([box] { box->reject(); }); // a failed check must not leave it open
+            auto* shown = box->findChild<QLabel*>(QStringLiteral("newPassword"));
+            auto* name = box->findChild<QLineEdit*>(QStringLiteral("newPasswordName"));
+            auto* length = box->findChild<QSpinBox*>(QStringLiteral("newPasswordLength"));
+            auto* error = box->findChild<QLabel*>(QStringLiteral("newPasswordError"));
+            auto* paste = box->findChild<QPushButton*>(QStringLiteral("newPasswordPaste"));
+            QVERIFY(shown && name && length && error && paste);
+            QCOMPARE(shown->text().size(), 20);
+            QCOMPARE(shown->textInteractionFlags() & Qt::TextSelectableByMouse, Qt::TextInteractionFlags());
+            QVERIFY(!paste->isEnabled());
+            QTest::keyClick(name, Qt::Key_Return); // no name yet: nothing happens
+            QVERIFY(kept.isEmpty() && box->isVisible());
+
+            const QString first = shown->text();
+            length->setValue(32);
+            QCOMPARE(shown->text().size(), 32);
+            QVERIFY(shown->text() != first);
+            const QString made = shown->text();
+            name->setText(QStringLiteral("  Bank  "));
+            QCOMPARE(shown->text(), made); // typing the name changes nothing
+            QTest::keyClick(name, Qt::Key_Return); // Enter keeps it; this first time that fails
+            QCOMPARE(kept.size(), 1);
+            QCOMPARE(kept.at(0).name, QStringLiteral("Bank"));
+            QVERIFY(!kept.at(0).paste); // and never pastes
+            QVERIFY(box->isVisible() && error->isVisible());
+            QCOMPARE(shown->text(), made);
+            paste->click();
+            QCOMPARE(kept.size(), 2);
+            QCOMPARE(kept.at(1).text, made);
+            QVERIFY(kept.at(1).paste);
+            QVERIFY(!box->isVisible());
+            looked = true;
+        });
+        prompt(nullptr, options, [&kept](const clipitto::ui::NewPassword& made) {
+            kept << made;
+            return kept.size() == 1 ? QStringLiteral("not now") : QString();
+        });
+        QVERIFY(looked);
+        QCOMPARE(options.length, 32); // for the next time
+    }
+
+    void createPasswordKeepsItSealedInThePasswordsGroup()
+    {
+        PasswordFixture f;
+        f.t.repo->setGroupHiddenFromRecent(clipitto::PasswordKeeper::passwordsGroup(), true); // its row is not in the list
+        QVERIFY(f.show());
+        QSignalSpy activated(f.popup.get(), &PopupWindow::entryActivated);
+        bool paste = false;
+        QString problem;
+        f.popup->setNewPasswordPrompt([&](QWidget*, clipitto::passwordmaker::Options&, const clipitto::ui::KeepNewPassword& keep) {
+            problem = keep({QStringLiteral("made-Here1"), QStringLiteral("Bank"), paste});
+        });
+        QTest::keyClick(f.popup.get(), Qt::Key_N, Qt::ControlModifier);
+        QVERIFY(problem.isEmpty());
+        auto named = f.t.repo->passwordsNamed(QStringLiteral("Bank"), 0);
+        QCOMPARE(named.size(), size_t(1)); // kept while locked
+        const auto entry = f.t.repo->get(named.front());
+        QVERIFY(entry && entry->secret);
+        QCOMPARE(entry->group, clipitto::PasswordKeeper::passwordsGroup());
+        QVERIFY(!entry->content.contains(QLatin1String("made")));
+        QCOMPARE(activated.size(), 0);
+        QVERIFY(f.prompts.isEmpty()); // keeping it needs no master password
+        QVERIFY(f.popup->isVisible());
+
+        // Keep and paste: asks for the master password, then pastes this one, not the first of the list. The same name
+        // is offered for replacing.
+        paste = true;
+        int offered = 0;
+        f.popup->setReplacePasswordPrompt([&](QWidget*, const QString&) {
+            ++offered;
+            return true;
+        });
+        f.popup->createPassword(); // the same password again: the copy that is there is used
+        QCOMPARE(offered, 0);
+        QTRY_COMPARE(activated.size(), 1);
+        QCOMPARE(activated.at(0).at(0).value<Entry>().id, named.front());
+        QCOMPARE(f.prompts.size(), 1);
+        QVERIFY(!f.popup->isVisible());
+        QCOMPARE(f.keeper.reveal(named.front()).value_or(QByteArray()), QByteArray("made-Here1"));
+
+        f.popup->setNewPasswordPrompt([](QWidget*, clipitto::passwordmaker::Options&, const clipitto::ui::KeepNewPassword& keep) {
+            keep({QStringLiteral("another-One2"), QStringLiteral("bank"), false});
+        });
+        f.popup->createPassword(); // closed, as from the tray menu: it opens
+        QVERIFY(f.popup->isVisible());
+        QCOMPARE(offered, 1);
+        named = f.t.repo->passwordsNamed(QStringLiteral("Bank"), 0);
+        QCOMPARE(named.size(), size_t(1));
+        QCOMPARE(f.keeper.reveal(named.front()).value_or(QByteArray()), QByteArray("another-One2"));
+    }
+
+    void panicWhileANewPasswordIsKeptLeavesNothingOnScreen()
+    {
+        PasswordFixture f; // locked, and "KeePassXC" is a name in use
+        QVERIFY(f.show());
+        QSignalSpy activated(f.popup.get(), &PopupWindow::entryActivated);
+        f.popup->setNewPasswordPrompt([](QWidget*, clipitto::passwordmaker::Options&, const clipitto::ui::KeepNewPassword& keep) {
+            keep({QStringLiteral("made-Here1"), QStringLiteral("KeePassXC"), true});
+        });
+        bool offered = false;
+        f.popup->setReplacePasswordPrompt([&](QWidget*, const QString&) {
+            offered = true;
+            f.t.repo->clearHistory(true);
+            f.popup->panicReset();
+            return false;
+        });
+        f.popup->createPassword();
+        QVERIFY(offered);
+        QVERIFY(f.prompts.isEmpty()); // no master password prompt after the panic
+        QCOMPARE(activated.size(), 0);
+        QVERIFY(!f.popup->isVisible());
+    }
+
+    void createPasswordCancelledOrWithoutAMasterPassword()
+    {
+        PasswordFixture f;
+        int asked = 0;
+        f.popup->setNewPasswordPrompt([&](QWidget*, clipitto::passwordmaker::Options&, const clipitto::ui::KeepNewPassword&) { ++asked; });
+        const size_t before = f.t.repo->secretNotes().size();
+        f.popup->createPassword();
+        QCOMPARE(asked, 1);
+        QCOMPARE(f.t.repo->secretNotes().size(), before);
+
+        // The history became busy (being encrypted) while the box was open: nothing is written, the box can try again.
+        QString problem;
+        f.popup->setNewPasswordPrompt([&](QWidget*, clipitto::passwordmaker::Options&, const clipitto::ui::KeepNewPassword& keep) {
+            f.popup->setBusy(QStringLiteral("Encrypting"));
+            problem = keep({QStringLiteral("made-Here1"), QStringLiteral("Bank"), false});
+            f.popup->setBusy(QString());
+        });
+        f.popup->createPassword();
+        QVERIFY(!problem.isEmpty());
+        QCOMPARE(f.t.repo->secretNotes().size(), before);
+
+        f.keeper.reset();
+        f.popup->createPassword();
+        QCOMPARE(f.messages.size(), 1); // says to set a master password; no box
     }
 
     void passwordsInThePasswordsGroupCanStayOutOfRecent()

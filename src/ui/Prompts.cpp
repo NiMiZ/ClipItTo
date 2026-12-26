@@ -3,6 +3,7 @@
 #include "MacApp.h"
 
 #include "PasswordPolicy.h"
+#include "PasswordVault.h"
 #include "QrImage.h"
 #include "TextDiff.h"
 
@@ -13,6 +14,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEventLoop>
+#include <QFontDatabase>
 #include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -27,6 +29,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSpinBox>
 #include <QTextCursor>
 #include <QLoggingCategory>
 #include <QTimer>
@@ -500,6 +503,107 @@ QString popupTr(const char* s)
 {
     return QCoreApplication::translate("clipitto::ui::PopupWindow", s);
 }
+
+} // namespace
+
+NewPasswordPrompt defaultNewPasswordPrompt()
+{
+    return [](QWidget* parent, passwordmaker::Options& options, const KeepNewPassword& keep) {
+        QDialog dialog(parent);
+        dialog.setWindowTitle(popupTr("New password"));
+        QString password;
+
+        auto* shown = new QLabel(&dialog);
+        shown->setObjectName(QStringLiteral("newPassword"));
+        shown->setTextFormat(Qt::PlainText);
+        shown->setAlignment(Qt::AlignCenter);
+        QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        fixed.setPointSizeF(fixed.pointSizeF() * 1.2);
+        shown->setFont(fixed);
+        shown->setMinimumSize(QFontMetrics(fixed).horizontalAdvance(QLatin1Char('W')) * (passwordmaker::kMaxLength + 1),
+                              QFontMetrics(fixed).height() * 2); // the longest fits: the window does not jump
+        auto* length = new QSpinBox(&dialog);
+        length->setObjectName(QStringLiteral("newPasswordLength"));
+        length->setRange(passwordmaker::kMinLength, passwordmaker::kMaxLength);
+        length->setValue(options.length);
+        const auto box = [&dialog](const QString& text, bool on) {
+            auto* check = new QCheckBox(text, &dialog);
+            check->setChecked(on);
+            return check;
+        };
+        QCheckBox* digits = box(popupTr("&Digits"), options.digits);
+        QCheckBox* symbols = box(popupTr("&Symbols"), options.symbols);
+        QCheckBox* lookAlikes = box(popupTr("L&ook-alikes (I l 1 O 0)"), options.lookAlikes);
+        auto* another = new QPushButton(popupTr("&Make another"), &dialog);
+        another->setAutoDefault(false);
+        auto* name = new QLineEdit(&dialog);
+        name->setObjectName(QStringLiteral("newPasswordName"));
+        name->setInputMethodHints(Qt::ImhNoPredictiveText);
+        auto* error = new QLabel(&dialog);
+        error->setObjectName(QStringLiteral("newPasswordError"));
+        error->setWordWrap(true);
+        error->hide();
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
+        QPushButton* paste = buttons->addButton(popupTr("Keep and &paste"), QDialogButtonBox::AcceptRole);
+        paste->setObjectName(QStringLiteral("newPasswordPaste"));
+        QPushButton* only = buttons->addButton(popupTr("&Keep"), QDialogButtonBox::AcceptRole);
+        only->setDefault(true); // Enter never types into another window
+
+        auto* choices = new QHBoxLayout;
+        for (QWidget* w : std::initializer_list<QWidget*>{length, digits, symbols, lookAlikes, another}) {
+            choices->addWidget(w);
+        }
+        choices->addStretch();
+        auto* form = new QFormLayout;
+        auto* lengthLabel = new QLabel(popupTr("&Length:"), &dialog);
+        lengthLabel->setBuddy(length); // the form does this only for a row of one field
+        form->addRow(lengthLabel, choices);
+        form->addRow(popupTr("&Name:"), name);
+        auto* layout = new QVBoxLayout(&dialog);
+        layout->addWidget(shown);
+        layout->addLayout(form);
+        layout->addWidget(error);
+        layout->addWidget(buttons);
+
+        const auto makeOne = [&] {
+            options = {length->value(), digits->isChecked(), symbols->isChecked(), lookAlikes->isChecked()};
+            PasswordVault::wipe(password);
+            password = passwordmaker::make(options);
+            shown->setText(password);
+        };
+        const auto update = [=] {
+            const bool named = !name->text().trimmed().isEmpty(); // without a name it could not be found again
+            paste->setEnabled(named);
+            only->setEnabled(named);
+        };
+        const auto finish = [&](bool pasteIt) {
+            const QString problem = keep({password, name->text().trimmed(), pasteIt});
+            if (problem.isEmpty()) {
+                dialog.accept();
+                return;
+            }
+            error->setText(problem);
+            error->show();
+        };
+        QObject::connect(length, &QSpinBox::valueChanged, &dialog, makeOne);
+        for (const QCheckBox* check : {digits, symbols, lookAlikes}) {
+            QObject::connect(check, &QCheckBox::toggled, &dialog, makeOne);
+        }
+        QObject::connect(another, &QPushButton::clicked, &dialog, makeOne);
+        QObject::connect(name, &QLineEdit::textChanged, &dialog, update);
+        QObject::connect(paste, &QPushButton::clicked, &dialog, [&finish] { finish(true); });
+        QObject::connect(only, &QPushButton::clicked, &dialog, [&finish] { finish(false); });
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        makeOne();
+        update();
+        name->setFocus();
+        dialog.exec();
+        shown->clear();
+        PasswordVault::wipe(password);
+    };
+}
+
+namespace {
 
 // Closes its dialog on Space too (Esc does already): the key that opened the preview also puts it away.
 class SpaceCloses : public QObject {

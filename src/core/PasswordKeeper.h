@@ -86,6 +86,9 @@ public:
     std::optional<qint64> unmark(qint64 id); // the copy becomes plain text again
     // Works locked: the text is sealed to the public key. nullopt without a master password.
     std::optional<qint64> markAsPassword(qint64 id);
+    // Keeps a password that was made here, under `name`; works locked too. Always in the Passwords group: it exists nowhere
+    // else, so it must not be pruned with the history. nullopt when it was not kept. Wipes `password`.
+    std::optional<qint64> keepNew(QByteArray password, const QString& name);
 
     // Password copies matching `typed`: by their note (part of it, ignoring case, locked or not), or by the password:
     // part of it while unlocked (ignoring case), else only the whole password (keyed hash). Newest first.

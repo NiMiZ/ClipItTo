@@ -39,6 +39,13 @@ how to enable). Never log clipboard contents. Master password never stored.
 `PopupWindow::offerToReplacePassword` after a TYPED name (never the suggested one) when exactly one other password copy has it:
 `Repository::takePlaceOf` (group, star, pin), then `forgetNow` of the old one, with the Paste once Undo. Default button: Keep both.
 
+## New password (1.10.0)
+`PopupWindow::createPassword` (Ctrl+N, tray, password and Passwords-group menus) -> `NewPasswordPrompt` (Prompts.cpp) ->
+`PasswordKeeper::keepNew`. `passwordmaker::make` (src/core/PasswordMaker) draws the whole password again until every chosen kind
+is in it. Rules: always filed in the Passwords group whatever `passwords_in_group` says (it exists nowhere else, so pruning must
+not reach it); the box shows it in a QLabel that cannot be selected (a copy from there would be captured as plain text); Enter is
+Keep, never paste; an error keeps the box open with the same password; pasting goes by the copy's id, never by the selected row.
+
 ## Master password rules (decided with the user, 2026-10-27; `src/core/PasswordPolicy.cpp`, `tst_passwordpolicy`)
 Shown as a live checklist (green tick / red cross) under the fields in the Set/Change dialog; OK stays
 disabled until every line is met. Rules:
