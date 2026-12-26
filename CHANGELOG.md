@@ -3,13 +3,18 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
-## ClipItTo 1.10.0: make a new password
+## ClipItTo 1.10.0: make a new password, paste with any keyboard language
 
 **New (1)**
 - **New password** (`Ctrl+N` in the popup, or *New password…* in the tray menu). ClipItTo makes a strong random password; you
   choose its length (8 to 64), digits and symbols, and give it a name. *Keep* stores it encrypted in your *Passwords* group;
   *Keep and paste* also pastes it into the window you came from. If a password with that name is there already, ClipItTo asks
   whether to replace it.
+
+**Fixed (1)**
+- **Pasting with a Hebrew (or Russian, Greek…) keyboard** (Windows): some programs, such as the terminal in the Claude app, did not
+  recognise the paste keys ClipItTo sends while the keyboard was in another alphabet, so the password or text did not arrive as
+  it is. ClipItTo now sends the keys the way a real keyboard does.
 
 [How it works](https://github.com/NiMiZ/ClipItTo/blob/v1.10.0/docs/usage.md#make-a-new-password)
 
