@@ -642,7 +642,7 @@ unless you allow the program; temporarily allowing the local network is enough.
 away from home. It is a list to look things up and copy from: Android does not let an app record what you copy on the phone.
 
 **Pair the phone (once).**
-1. Install the app on the phone. On the computer open Settings › Sync › **Android phones…** › **Pair a phone…**
+1. Install the app on the phone. On the computer open Settings › Sync › **Phones…** › **Pair a phone…**
    (it asks for your master password, if you set one).
 2. In the app's menu choose **Pair with a PC** › **Scan the code** and point the phone at the screen (Android asks once whether the app
    may use the camera), or type the address and the code shown under the picture. Scan it only in ClipItTo: whoever has the code
@@ -664,7 +664,7 @@ Not: pictures, *Paste once* copies, copies that will be forgotten, and copies ov
 is involved. While a phone is paired, the computer listens for it (port 48211 or one of the next); if the firewall asks, allow it for
 **private networks only**. On the phone the copies are encrypted and kept out of Android's backup.
 
-**A lost phone:** remove it in *Android phones…*. It gets nothing more, but it keeps what it has, so change your important passwords.
+**A lost phone:** remove it in *Phones…*. It gets nothing more, but it keeps what it has, so change your important passwords.
 Text copies on it are protected by the phone's screen lock only. After the panic key, the phone
 keeps its copies until its next sync. *Forget the PC* in the app's menu deletes everything it fetched.
 

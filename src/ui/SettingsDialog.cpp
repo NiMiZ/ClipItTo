@@ -1528,11 +1528,11 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     nowRow->addStretch(1);
     syncLayout->addLayout(nowRow);
     syncLayout->addWidget(m_syncStatus);
-    auto* phoneBox = new QGroupBox(tr("Android phone"), syncPage);
+    auto* phoneBox = new QGroupBox(tr("Phone"), syncPage);
     auto* phoneLayout = new QHBoxLayout(phoneBox);
-    auto* phoneText = new QLabel(tr("See the text copies and passwords of this computer in ClipItTo for Android."), phoneBox);
+    auto* phoneText = new QLabel(tr("See the text copies and passwords of this computer on your phone, in the ClipItTo app."), phoneBox);
     phoneText->setWordWrap(true);
-    m_pairedPhonesButton = new QPushButton(tr("Android phones…"), phoneBox);
+    m_pairedPhonesButton = new QPushButton(tr("Phones…"), phoneBox);
     m_pairedPhonesButton->setEnabled(false); // until setPairedPhones()
     connect(m_pairedPhonesButton, &QPushButton::clicked, this, [this] { PairedPhonesDialog(m_pairedPhones, this).exec(); });
     phoneLayout->addWidget(phoneText, 1);

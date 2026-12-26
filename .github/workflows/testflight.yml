@@ -1,0 +1,56 @@
+name: iPhone app to TestFlight
+
+# Only by hand (Actions > this workflow > Run workflow). What it needs first: docs/ios-testflight.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Build, sign and upload
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the secrets are there
+        env:
+          KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          for name in TEAM KEY_ID ISSUER KEY; do
+            [ -n "${!name}" ] || { echo "::error::A secret is missing ($name): see docs/ios-testflight.md"; exit 1; }
+          done
+          mkdir -p ~/.appstoreconnect/private_keys
+          (umask 077; printf '%s\n' "$KEY" > ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8)
+      # Not signed yet: signing here would need a registered iPhone. The export signs it for TestFlight.
+      - name: Build
+        run: sh ios/archive.sh build/ClipItTo.xcarchive ${{ github.run_number }}
+      - name: Sign
+        run: |
+          cat > build/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/ClipItTo.xcarchive -exportPath build/export -exportOptionsPlist build/export.plist \
+            -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8 \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          unzip -q build/export/ClipItTo.ipa -d build/ipa
+          # Without it the app could not use the Keychain.
+          codesign -d --entitlements - --xml build/ipa/Payload/ClipItTo.app | grep -q application-identifier
+      - name: Upload
+        run: xcrun altool --upload-app -f build/export/ClipItTo.ipa -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+      - name: Remove the key
+        if: always()
+        run: rm -rf ~/.appstoreconnect/private_keys

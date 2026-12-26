@@ -1,4 +1,7 @@
-# ClipItTo for iPhone: plan (nothing is built yet)
+# ClipItTo for iPhone
+
+Version 0.1.0 is written (`ios/`) and tested in the iPhone simulator against the PC's own code. It has not been on a real iPhone:
+that needs the owner's Apple account ([how](ios-testflight.md)). Steps 1 to 4 and the PC's texts of step 6 below are done.
 
 Goal: the same as [ClipItTo for Android](android-design.md). The PC's text copies and passwords can be looked up on an iPhone, also away
 from home; a password opens with Face ID, Touch ID or the iPhone's passcode, each time. No server; the PC's history is never changed.
@@ -39,9 +42,10 @@ ClipItTo for macOS cannot run on an iPhone, so this is an app of its own.
 - **Pairing code.** iOS reads QR codes itself, so no library is needed. As on Android, the app does not register for `clipitto://` links.
 - **Local network.** iOS asks once whether the app may use it. If the user refuses, the app has to say where to turn it on.
 - **A PC whose address changed.** Android asks by broadcast. On an iPhone that needs a permission Apple grants on request, and
-  requests have been refused. Instead the app sends the same small question to each address of the home network (254 of them, only when the
+  requests have been refused. Instead the app sends the same small question to each address of the home network (at most 254, only when the
   known addresses do not answer). The PC already answers it.
 - **Screenshots.** iOS does not let an app forbid them. The app hides a password while the screen is recorded or shared, and in the app switcher.
+- **Selecting a part of a text** is not possible: iOS's own Copy would hand it to the user's Mac and iPad, too. The Copy button takes all of it.
 - **Stored copies.** One encrypted file (iOS data protection, readable only while the iPhone is unlocked), left out of iCloud and backups.
 
 ## Steps

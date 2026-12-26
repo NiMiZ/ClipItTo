@@ -43,7 +43,7 @@ PairedPhonesDialog::PairedPhonesDialog(PairedPhonesSupport support, QWidget* par
     : QDialog(parent)
     , m_support(std::move(support))
     , m_confirm([](QWidget* owner, const QString& question) {
-        return QMessageBox::question(owner, tr("Android phones"), question) == QMessageBox::Yes;
+        return QMessageBox::question(owner, tr("Phones"), question) == QMessageBox::Yes;
     })
     , m_list(new QListWidget(this))
     , m_qr(new QLabel(this))
@@ -52,10 +52,10 @@ PairedPhonesDialog::PairedPhonesDialog(PairedPhonesSupport support, QWidget* par
     , m_pair(new QPushButton(tr("Pair a phone…"), this))
     , m_remove(new QPushButton(tr("Remove…"), this))
 {
-    setWindowTitle(tr("Android phones"));
+    setWindowTitle(tr("Phones"));
     setObjectName(QStringLiteral("pairedPhones"));
     auto* intro = new QLabel(
-        tr("The ClipItTo app for Android shows this computer's text copies and passwords. It fetches them over your home "
+        tr("The ClipItTo app on your phone shows this computer's text copies and passwords. It fetches them over your home "
            "network, encrypted, straight from this computer; nothing goes to a server, and nothing on the phone changes this "
            "history.\n\nPasswords stay locked on the phone until you unlock them there. While a phone is paired, this computer "
            "listens for it on your network; if the system's firewall asks, allow it for private networks."),

@@ -800,7 +800,7 @@ void Daemon::announceKeyring(const QString& purpose)
         ? tr("ClipItTo asks your keyring for the key of your sync files; it is made from your sync passphrase, which is "
              "not stored. If the keyring asks you to unlock it, that is why. (Turn off sync in Settings to stop this.)")
         : purpose == QLatin1String("phones")
-        ? tr("ClipItTo asks your keyring for the keys of your paired Android phones. If the keyring asks you to unlock it, "
+        ? tr("ClipItTo asks your keyring for the keys of your paired phones. If the keyring asks you to unlock it, "
              "that is why. (Remove the phones in Settings to stop this.)")
         : tr("ClipItTo asks your keyring for the key that finds a copied password again; it is not your master "
              "password. If the keyring asks you to unlock it, that is why.");

@@ -18,7 +18,7 @@ namespace db {
 class Repository;
 }
 
-// The Android app's PC side (docs/android-design.md): pairing by a code that works once, and answering a paired phone
+// The phone apps' PC side (docs/android-design.md, docs/ios-design.md): pairing by a code that works once, and answering a paired phone
 // with the copies. One way only: nothing a phone sends changes the history. Password copies go out as they are stored,
 // sealed; the vault's key goes out as it is stored, wrapped with the master password.
 //
