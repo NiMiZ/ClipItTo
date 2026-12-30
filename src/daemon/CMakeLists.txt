@@ -44,7 +44,7 @@ clipitto_add_build_id(clipitto-daemon) # the commit, read at build time (cmake/B
 # Windows Hello for password copies (see WindowsHello.h): C++/WinRT on Windows.
 target_sources(clipitto_daemon_lib PRIVATE WindowsHello.h)
 if(WIN32)
-    target_sources(clipitto_daemon_lib PRIVATE WindowsHello_win.cpp)
+    target_sources(clipitto_daemon_lib PRIVATE WindowsHello_win.cpp SignInStart_win.cpp SignInStart.h)
     target_link_libraries(clipitto_daemon_lib PRIVATE WindowsApp)
 elseif(APPLE)
     target_sources(clipitto_daemon_lib PRIVATE WindowsHello_mac.mm)

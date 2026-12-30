@@ -83,7 +83,8 @@ Uninstalling the package also deletes its private data folder (see below).
   wrong. Because of this the manifest has **no `internetClient` capability**: the packaged app makes no internet connection at
   all. (`update_check_auto` stays in the config file, ignored.)
 - **Start at sign-in** is the manifest's `startupTask` (task id `ClipItToStartup`), the replacement for the installer's Startup-folder
-  shortcut. It is on by default (`MSIX_STARTUP_ENABLED`). The user turns it off in *Settings > Apps > Startup* or Task Manager.
+  shortcut. Both stay silent at sign-in when a ClipItTo already runs (both versions installed): the shortcut has `--background`,
+  and the Store version asks Windows how it was started (`startedBySignInTask()`). It is on by default (`MSIX_STARTUP_ENABLED`). The user turns it off in *Settings > Apps > Startup* or Task Manager.
   ClipItTo itself writes neither a shortcut nor a `Run` registry value (on Windows only the installer ever created the startup
   entry), so there was nothing in the code to redirect. There is no checkbox for it inside ClipItTo on Windows (installer or
   Store); switching it from inside the app would need the WinRT `StartupTask` API (not done).

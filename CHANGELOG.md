@@ -3,6 +3,13 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.10.1: stays hidden when Windows starts
+
+**Fixed (1)**
+- **The window no longer opens when you sign in to Windows.** It did when both the installer version and the Microsoft Store
+  version were installed: each started at sign-in, and the second one opened the window of the first. Starting ClipItTo yourself
+  while it runs still opens its window.
+
 ## ClipItTo 1.10.0: make a new password, paste with any keyboard language
 
 **New (1)**

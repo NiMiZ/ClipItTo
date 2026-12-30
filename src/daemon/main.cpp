@@ -44,6 +44,7 @@
 #include "PackagedApp.h"
 #include "PanicHotkey.h"
 #ifdef Q_OS_WIN
+#include "SignInStart.h"
 #include "WindowsClipboardKey.h"
 #endif
 
@@ -101,6 +102,9 @@ int main(int argc, char* argv[])
     parser.addVersionOption();
     const QCommandLineOption verbose(QStringLiteral("verbose"), QStringLiteral("Enable debug logging."));
     parser.addOption(verbose);
+    const QCommandLineOption background(QStringLiteral("background"),
+                                        QStringLiteral("Do not open the window of a ClipItTo that already runs (for starting at sign-in)."));
+    parser.addOption(background);
     // Hidden: the translation quality check (scripts/translate-check.sh, docs/translation.md). Needs no running daemon.
     QCommandLineOption checkList(QStringLiteral("translate-check"), QStringLiteral("Translate a word list with the installed packs."),
                                  QStringLiteral("file"));
@@ -165,7 +169,16 @@ int main(int argc, char* argv[])
 #ifdef CLIPITTO_USE_DBUS
         qInfo().noquote() << "clipitto-daemon is already running:" << error;
 #else
-        // Launching the app again (Start menu, desktop shortcut) opens the running one's popup.
+        // Launching the app again (Start menu, desktop shortcut) opens the running one's popup. Not at sign-in, where a
+        // second one starts when both the installer and the Store version are installed.
+        if (parser.isSet(background)) {
+            return 0;
+        }
+#ifdef Q_OS_WIN
+        if (clipitto::startedBySignInTask()) {
+            return 0;
+        }
+#endif
         clipitto::localipc::call(clipitto::localipc::defaultServerName(), {QStringLiteral("Show"), {}});
 #endif
         return 0;
