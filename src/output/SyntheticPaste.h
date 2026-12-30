@@ -2,6 +2,7 @@
 
 #include "Config.h"
 
+#include <QStringList>
 #include <QStringView>
 
 #include <optional>
@@ -11,14 +12,25 @@ namespace clipitto {
 // Types the paste shortcut into the focused window with synthetic key events:
 // SendInput on Windows, the XTest extension on X11, ⌘V through Quartz events on macOS (which
 // needs the Accessibility permission). Returns false where none is available (Wayland,
-// offscreen, builds without XTest, no permission).
+// offscreen, builds without XTest, no permission), and on Windows and macOS when the window the user came from is gone
+// (on Windows also when it does not come back to the front): the keys would go to another program.
 bool pasteWithSyntheticKeys(PasteKeys keys);
 
 // Remembers the window that has focus now, so that pasteWithSyntheticKeys() first brings it
 // back: on Windows, hiding the popup activates whichever window is next in line, not
 // necessarily the one the user came from. Elsewhere a no-op (X11 window managers and the
-// GNOME extension return focus themselves). Call right before the popup takes focus.
+// GNOME extension return focus themselves). Call right before the popup takes focus. When a window of ours has the focus
+// (or the taskbar: a click on the tray icon), it is the last window of another program that had it (watchPasteTarget).
 void rememberPasteTarget();
+// Windows, macOS: from now on, notes which other program's window comes to the front. Called once, at start-up.
+void watchPasteTarget();
+// The window in front, one of our own too: for the self-test, which pastes into the Settings window.
+void rememberFrontAsPasteTarget();
+#ifdef Q_OS_WIN
+// Whether these names (as PasteTarget has them) are a part of Windows that is in front only in passing: the taskbar, the
+// window switcher, the Start menu, a Windows Hello prompt. Nobody pastes there.
+bool isPassingWindow(const QStringList& names);
+#endif
 
 // What rememberPasteTarget() saw, as names that identify the program (never a window title); see
 // PasteKeys.h for the three answers. The question is what receives the paste, so each platform says

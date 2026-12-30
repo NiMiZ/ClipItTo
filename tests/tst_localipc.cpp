@@ -10,6 +10,7 @@
 #include <QTest>
 #include <QTimer>
 
+#include <barrier>
 #include <future>
 
 using clipitto::ControlChannel;
@@ -60,6 +61,27 @@ private slots:
         QVERIFY(second.start(&error) == ControlChannel::StartResult::AlreadyRunning);
         QVERIFY(error.contains(m_name));
     }
+
+#ifdef Q_OS_WIN
+    // Two versions starting at sign-in: Windows lets two servers listen on one name, so only one may get that far.
+    void onlyOneOfTwoStartsAtTheSameMomentWins()
+    {
+        for (int round = 0; round < 50; ++round) {
+            std::barrier together(2);
+            std::barrier finished(2); // both servers live until both answers are in
+            const auto start = [&] {
+                LocalControlChannel channel(m_name);
+                together.arrive_and_wait();
+                const auto result = channel.start();
+                finished.arrive_and_wait();
+                return result == ControlChannel::StartResult::Ok ? 1 : 0;
+            };
+            auto other = std::async(std::launch::async, start);
+            const int here = start();
+            QCOMPARE(here + other.get(), 1);
+        }
+    }
+#endif
 
     void requestsBecomeSignals()
     {

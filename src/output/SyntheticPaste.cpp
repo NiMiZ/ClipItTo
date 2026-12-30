@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 
+#include <algorithm>
 #include <vector>
 
 // Platform headers define macros (None, Bool, KeyPress, ...) that clash with Qt: include last.
@@ -25,11 +26,14 @@ namespace clipitto {
 namespace {
 
 HWND g_pasteTarget = nullptr;
+HWND g_lastOther = nullptr; // the window of another program that was in front last (watchPasteTarget)
 PasteTarget g_target = PasteTarget::unsupported(); // what to call it: executable name and window class, no title
 
-QStringList namesOf(HWND window, DWORD process)
+QStringList namesOf(HWND window)
 {
     QStringList ids;
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
     if (HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process)) {
         wchar_t path[MAX_PATH * 2] = {};
         DWORD size = DWORD(sizeof(path) / sizeof(path[0]));
@@ -46,6 +50,51 @@ QStringList namesOf(HWND window, DWORD process)
     return ids;
 }
 
+bool isOwn(HWND window)
+{
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    return process == GetCurrentProcessId();
+}
+
+void CALLBACK noteForeground(HWINEVENTHOOK, DWORD, HWND window, LONG, LONG, DWORD, DWORD)
+{
+    if (window && !isOwn(window) && !isPassingWindow(namesOf(window))) {
+        g_lastOther = window;
+    }
+}
+
+void setTarget(HWND window)
+{
+    g_pasteTarget = window;
+    const QStringList ids = namesOf(window);
+    g_target = ids.isEmpty() ? PasteTarget::unknown() : PasteTarget::known(ids);
+}
+
+// In front: the remembered window itself, or a dialog of it.
+bool targetIsInFront()
+{
+    const HWND front = GetForegroundWindow();
+    return front && (front == g_pasteTarget || GetAncestor(front, GA_ROOTOWNER) == GetAncestor(g_pasteTarget, GA_ROOTOWNER));
+}
+
+// False when the window the user came from is gone, was never seen, or does not come to the front: Windows has put some
+// other window there, and neither a password nor a text with Enter in it must go to that one.
+bool bringTargetToFront()
+{
+    if (!g_pasteTarget || !IsWindow(g_pasteTarget)) {
+        return false;
+    }
+    if (targetIsInFront()) {
+        return true;
+    }
+    SetForegroundWindow(g_pasteTarget); // allowed: our process had the foreground until the popup hid a moment ago
+    for (int tries = 0; tries < 10 && !targetIsInFront(); ++tries) {
+        Sleep(10); // rarely needed: the switch between two programs may take a moment
+    }
+    return targetIsInFront();
+}
+
 // With the scan code, as from a real keyboard: a web page or an Electron program gets the key's place ("KeyV") from it,
 // and on a Hebrew keyboard, where V types another letter, that is all it has to know Ctrl+V by.
 INPUT keyInput(WORD vk, DWORD flags)
@@ -60,19 +109,43 @@ INPUT keyInput(WORD vk, DWORD flags)
 
 } // namespace
 
+bool isPassingWindow(const QStringList& names)
+{
+    static const QStringList passing = {
+        QStringLiteral("Shell_TrayWnd"), QStringLiteral("Shell_SecondaryTrayWnd"), // the taskbar
+        QStringLiteral("NotifyIconOverflowWindow"), QStringLiteral("TopLevelWindowForOverflowXamlIsland"), // hidden tray icons
+        QStringLiteral("ForegroundStaging"), QStringLiteral("MultitaskingViewFrame"), QStringLiteral("TaskSwitcherWnd"),
+        QStringLiteral("XamlExplorerHostIslandWindow"), // Alt+Tab, Win+Tab
+        QStringLiteral("StartMenuExperienceHost"), QStringLiteral("ShellExperienceHost"),
+        QStringLiteral("CredentialUIBroker"), QStringLiteral("LockApp"), QStringLiteral("LogonUI"),
+    };
+    return std::ranges::any_of(names, [](const QString& name) { return passing.contains(name, Qt::CaseInsensitive); });
+}
+
+void watchPasteTarget()
+{
+    noteForeground(nullptr, 0, GetForegroundWindow(), 0, 0, 0, 0);
+    // Called from our event loop, for as long as the process runs.
+    SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, noteForeground, 0, 0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+}
+
 void rememberPasteTarget()
 {
     HWND window = GetForegroundWindow();
-    DWORD process = 0;
-    GetWindowThreadProcessId(window, &process);
-    // Our own popup (already open) is no target: keep the previous one.
-    if (window && process != GetCurrentProcessId()) {
-        g_pasteTarget = window;
-        const QStringList ids = namesOf(window, process);
-        g_target = ids.isEmpty() ? PasteTarget::unknown() : PasteTarget::known(ids);
-    } else if (g_target.state == PasteTarget::State::Unsupported) {
-        g_target = PasteTarget::unknown();
+    if (!window || isOwn(window) || isPassingWindow(namesOf(window))) {
+        window = g_lastOther;
     }
+    if (window) {
+        setTarget(window);
+    } else if (g_target.state == PasteTarget::State::Unsupported) {
+        g_target = PasteTarget::unknown(); // nothing seen yet; else the previous one is kept
+    }
+}
+
+void rememberFrontAsPasteTarget()
+{
+    setTarget(GetForegroundWindow());
 }
 
 PasteTarget rememberedPasteTarget()
@@ -82,15 +155,14 @@ PasteTarget rememberedPasteTarget()
 
 bool pasteWithSyntheticKeys(PasteKeys keys)
 {
-    if (g_pasteTarget && IsWindow(g_pasteTarget) && GetForegroundWindow() != g_pasteTarget) {
-        // Allowed: our process had the foreground until the popup hid a moment ago.
-        SetForegroundWindow(g_pasteTarget);
+    if (!bringTargetToFront()) {
+        return false;
     }
 
     const bool shiftInsert = keys == PasteKeys::ShiftInsert;
     const WORD key = shiftInsert ? VK_INSERT : 'V';
     const DWORD keyFlags = shiftInsert ? KEYEVENTF_EXTENDEDKEY : 0; // Insert is an extended key
-    WORD modifiers[2] = {shiftInsert ? VK_SHIFT : VK_CONTROL, 0};
+    WORD modifiers[2] = {WORD(shiftInsert ? VK_SHIFT : VK_CONTROL), 0};
     if (keys == PasteKeys::CtrlShiftV) {
         modifiers[1] = VK_SHIFT;
     }
@@ -121,18 +193,10 @@ TypeResult typeWithSyntheticKeys(QStringView piece, bool first)
     static HWND typeTarget = nullptr;
     if (first) {
         typeTarget = nullptr;
-        // Only into the window the user came from. If it is gone (or none was seen), Windows has put some other window
-        // in front, and a text with Enter in it must not go there.
-        if (!g_pasteTarget || !IsWindow(g_pasteTarget)) {
+        if (!bringTargetToFront()) {
             return TypeResult::TargetLost;
         }
-        if (GetForegroundWindow() != g_pasteTarget) {
-            SetForegroundWindow(g_pasteTarget); // allowed: our process had the foreground until the popup hid
-        }
-        if (GetForegroundWindow() != g_pasteTarget) {
-            return TypeResult::TargetLost; // it did not come back to the front
-        }
-        typeTarget = g_pasteTarget;
+        typeTarget = GetForegroundWindow();
     }
     if (!typeTarget || GetForegroundWindow() != typeTarget) {
         return TypeResult::TargetLost;
@@ -215,6 +279,16 @@ bool foregroundIsTerminal()
 void rememberPasteTarget()
 {
     macRememberPasteTarget();
+}
+
+void watchPasteTarget()
+{
+    macWatchPasteTarget();
+}
+
+void rememberFrontAsPasteTarget()
+{
+    macRememberFrontAsPasteTarget();
 }
 
 PasteTarget rememberedPasteTarget()
@@ -338,6 +412,13 @@ void rememberPasteTarget()
     g_target = ids.isEmpty() ? PasteTarget::unknown() : PasteTarget::known(ids);
 }
 
+void watchPasteTarget() {}
+
+void rememberFrontAsPasteTarget()
+{
+    rememberPasteTarget();
+}
+
 PasteTarget rememberedPasteTarget()
 {
     return g_target;
@@ -419,6 +500,8 @@ bool foregroundIsTerminal()
 #else
 
 void rememberPasteTarget() {}
+void watchPasteTarget() {}
+void rememberFrontAsPasteTarget() {}
 
 PasteTarget rememberedPasteTarget()
 {

@@ -21,10 +21,6 @@
 #include <QJsonObject>
 #endif
 
-#ifdef Q_OS_WIN
-#include <windows.h>
-#endif
-
 namespace {
 
 constexpr int kCallTimeoutMs = 5000; // generous: the first call may start the daemon
@@ -79,13 +75,6 @@ Result send(const QString& method, const QVariantList& args)
 #else
 Result send(const QString& method, const QVariantList& args)
 {
-#ifdef Q_OS_WIN
-    // We were just started by the user (shortcut, Start menu): pass on our right to bring
-    // a window to the foreground, so the daemon's popup can take focus.
-    if (method == QLatin1String("Toggle") || method == QLatin1String("Show")) {
-        AllowSetForegroundWindow(ASFW_ANY);
-    }
-#endif
     const auto reply = clipitto::localipc::call(clipitto::localipc::defaultServerName(),
                                                 {method, QJsonArray::fromVariantList(args)}, timeoutFor(method));
     if (!reply.ok) {

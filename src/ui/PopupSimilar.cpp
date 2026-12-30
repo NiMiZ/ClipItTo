@@ -273,7 +273,7 @@ void PopupWindow::keepOnlyThis(qint64 keepId)
     ++m_modalDepth;
     confirmed = m_confirm(this, question);
     --m_modalDepth;
-    if (!confirmed) {
+    if (!confirmed || !m_similar) { // the popup was hidden while the question was open: the view is gone
         return;
     }
     endUndo(); // an earlier Undo is over once something else is deleted

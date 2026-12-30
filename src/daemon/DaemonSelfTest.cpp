@@ -320,7 +320,7 @@ void Daemon::probePaste(const selftest::PasteBox& box, std::function<void(selfte
             done(PasteOutcome::NoFocus);
             return;
         }
-        rememberPasteTarget(); // Windows brings the remembered window back first: that must be the Settings window
+        rememberFrontAsPasteTarget(); // Windows brings the remembered window back first: that must be the Settings window
         bool sent = true;
         if (integrationAvailable()) {
             m_integration->paste(m_config.pasteKeys);

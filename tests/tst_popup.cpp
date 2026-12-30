@@ -2249,8 +2249,68 @@ private slots:
         QTest::keyClick(f.popup->view(), Qt::Key_Up);
         QTest::keyClicks(f.popup->searchBar(), QStringLiteral("ab"));
         QTest::keyClick(f.popup->searchBar(), Qt::Key_Left);
+        QCOMPARE(f.popup->searchBar()->cursorPosition(), 1);
         QTest::keyClick(f.popup->searchBar(), Qt::Key_Right);
+        QCOMPARE(f.popup->searchBar()->cursorPosition(), 2);
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_Home);
+        QTest::keyClick(f.popup->searchBar(), Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(f.popup->searchBar()->selectedText(), QStringLiteral("a"));
         QCOMPARE(QApplication::focusWidget(), f.popup->searchBar());
+    }
+
+    // The user closed the popup and types somewhere else: a late result must not be pasted there, nor a box shown.
+    void slowResultsAreDroppedOnceThePopupIsClosed()
+    {
+        GroupFixture f;
+        std::function<void(const QString&, const QString&)> read;
+        std::function<void(const QString&, const QString&)> translated;
+        auto support = fakeTranslation();
+        support.translate = [&](const QString&, const QString&, std::function<void(const QString&, const QString&)> done) { translated = done; };
+        f.popup->setTranslation(support);
+        f.popup->setTextFromPicture([&](qint64, std::function<void(const QString&, const QString&)> done) { read = done; }, true, QString());
+        int boxes = 0;
+        f.popup->setNotify([&](QWidget*, const QString&) { ++boxes; });
+        QSignalSpy pasted(f.popup.get(), &PopupWindow::textActivated);
+        const QString en = QStringLiteral("en-zh");
+        const QString text = QStringLiteral("hello");
+
+        QVERIFY(f.show());
+        f.popup->translateAndPaste(en, text);
+        f.popup->hidePopup();
+        translated(QStringLiteral("late"), QString());
+        QVERIFY(!f.popup->isBusy());
+
+        f.popup->showPopup();
+        f.popup->translateAndPaste(en, text);
+        f.popup->hidePopup();
+        translated(QString(), QStringLiteral("late error"));
+
+        f.popup->showPopup();
+        f.popup->pasteTextFromPicture(1);
+        f.popup->hidePopup();
+        read(text, QString());
+        QVERIFY(!f.popup->isBusy());
+
+        f.popup->showPopup();
+        translated = nullptr;
+        f.popup->translatePictureAndPaste(1, en);
+        f.popup->hidePopup();
+        read(text, QString());
+        QVERIFY(!translated); // not even begun
+        QVERIFY(!f.popup->isBusy());
+
+        f.popup->showPopup();
+        f.popup->translatePictureAndPaste(1, en);
+        read(text, QString());
+        f.popup->hidePopup();
+        translated(QStringLiteral("late"), QString());
+        QCOMPARE(pasted.size(), 0);
+        QCOMPARE(boxes, 0);
+
+        f.popup->showPopup(); // still open: pasted as before
+        f.popup->translateAndPaste(en, text);
+        translated(QStringLiteral("in time"), QString());
+        QCOMPARE(pasted.size(), 1);
     }
 
     void enterInSearchCopiesEvenWhenGroupsRowWasSelected()

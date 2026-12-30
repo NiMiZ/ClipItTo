@@ -10,7 +10,45 @@
 #include <QPointer>
 #include <QTimer>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 namespace clipitto::localipc {
+
+#ifdef Q_OS_WIN
+namespace {
+
+// One start at a time for this server name, in the whole Windows session: a second process waits here until the first
+// listens. Without it, two versions starting at sign-in could both find nobody and both listen.
+class StartLock {
+public:
+    explicit StartLock(const QString& serverName)
+        : m_mutex(CreateMutexW(nullptr, FALSE, reinterpret_cast<LPCWSTR>((QStringLiteral("Local\\") + serverName + QStringLiteral("-start")).utf16())))
+    {
+        if (m_mutex) {
+            const DWORD got = WaitForSingleObject(m_mutex, 5000);
+            m_held = got == WAIT_OBJECT_0 || got == WAIT_ABANDONED; // abandoned: the other one ended while it had it
+        }
+    }
+    ~StartLock()
+    {
+        if (m_held) {
+            ReleaseMutex(m_mutex);
+        }
+        if (m_mutex) {
+            CloseHandle(m_mutex);
+        }
+    }
+    Q_DISABLE_COPY_MOVE(StartLock)
+
+private:
+    HANDLE m_mutex;
+    bool m_held = false;
+};
+
+} // namespace
+#endif
 
 LocalControlChannel::LocalControlChannel(QString serverName, QObject* parent)
     : ControlChannel(parent)
@@ -25,6 +63,9 @@ LocalControlChannel::~LocalControlChannel() = default;
 
 ControlChannel::StartResult LocalControlChannel::start(QString* error)
 {
+#ifdef Q_OS_WIN
+    const StartLock lock(m_serverName);
+#endif
     // Ask first: on Windows two servers may listen on one pipe name, so listen() alone
     // cannot tell us that another instance is running.
     {

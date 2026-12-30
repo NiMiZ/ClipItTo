@@ -104,7 +104,10 @@ shift+insert), then `paste_keys`. `PasteTarget` is Unsupported / Unknown / Known
 window class on Windows `SyntheticPaste.cpp`; WM_CLASS instance+class on X11, unsupported on a Wayland session; GNOME
 extension `FocusedApp` D-Bus method -> `GnomeShellIntegration::pasteTarget`; macOS unsupported, always Cmd+V; KDE/wlroots
 unsupported). Remembered at popup `aboutToShow` (`rememberPasteTarget()` + `DesktopIntegration::rememberPasteTarget`), used in
-`Daemon::pasteIfWanted` (`DaemonOptions::pasteTarget` is the test hook next to `syntheticPaste`). Debug log: the matched rule only.
+`Daemon::pasteIfWanted` (`DaemonOptions::pasteTarget` is the test hook next to `syntheticPaste`).
+Windows and macOS also follow which other program was in front last (`watchPasteTarget()`, from main.cpp only), so a popup that
+stayed open, or was opened from the tray, pastes into the right one; `isPassingWindow()` lists the Windows parts that never
+count (taskbar, Alt+Tab, Windows Hello). Windows sends the keys only when that window is really in front, else a notice. Debug log: the matched rule only.
 `paste_keys` is the global fallback: ctrl+v | shift+insert | ctrl+shift+v (for desktops that cannot tell the program, KDE/wlroots); rules and built-in terminals win where the program is known. Settings: Popup & pasting page "Paste keys:" combo and the editor; `updateOkButton()` is
 shared by the three rule editors (password, auto-forget, paste keys). Tests: `tst_pastekeys`, plus config/settings/daemon/dbus.
 

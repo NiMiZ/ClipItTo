@@ -3,10 +3,21 @@
 #include <QElapsedTimer>
 #include <QLocalSocket>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 namespace clipitto::localipc {
 
 Reply call(const QString& serverName, const Request& request, int timeoutMs)
 {
+#ifdef Q_OS_WIN
+    // We were just started by the user (shortcut, Start menu): pass on our right to bring
+    // a window to the foreground, so the daemon's popup can take focus.
+    if (request.method == QLatin1String("Toggle") || request.method == QLatin1String("Show")) {
+        AllowSetForegroundWindow(ASFW_ANY);
+    }
+#endif
     QLocalSocket socket;
     socket.connectToServer(serverName);
     if (!socket.waitForConnected(timeoutMs)) {

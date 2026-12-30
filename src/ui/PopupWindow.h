@@ -422,6 +422,7 @@ private:
     Notify m_notify;
     TextViewer m_viewText;
     quint64 m_resetEpoch = 0; // counts panicReset() calls: answers of work started before one are dropped
+    quint64 m_closings = 0; // counts the times the popup closed: slow work to be pasted is dropped if it did meanwhile
     int m_translateTimeoutMs = 30000;
     PasswordPrompt m_passwordPrompt;
     NamePrompt m_namePrompt;
@@ -453,6 +454,9 @@ private:
     // The same notice for the popup's own work (reading or translating a text). Kept apart from setBusy(): its late end
     // must not open the list again while the history is being converted.
     void setWorking(const QString& message);
+    // The end of slow work whose result is pasted, begun when m_closings was `closings`. False: the popup was closed since,
+    // so nothing may be pasted or said any more (the user is typing somewhere else).
+    bool endWorking(quint64 closings);
     void applyBusy();
     QString m_busyMessage;
     QString m_workingMessage;

@@ -42,7 +42,8 @@ are numbered instead. Settings › Popup & pasting:
   the **starred** ones (Favorites first, then the starred copies in your groups; the popup then opens those groups).
 
 A password copy asks for the master password as always, a copy marked *Paste once* is forgotten after it, and with *Paste it
-into the window I came from* off the copy only goes to the clipboard.
+into the window I came from* off the copy only goes to the clipboard. If that window is gone (Windows, macOS), nothing is
+pasted into another one: the copy is on the clipboard, to paste with `Ctrl+V`.
 
 **Snippets.** A text copy can be a template that is filled in each time you paste it. Write it (copy any text, then Ctrl+E),
 right-click it and choose *Snippet*; it wears a small **snippet** tag. A copy that was in no group goes into the group

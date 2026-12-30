@@ -748,6 +748,12 @@ void PopupWindow::setWorking(const QString& message)
     applyBusy();
 }
 
+bool PopupWindow::endWorking(quint64 closings)
+{
+    setWorking(QString());
+    return closings == m_closings;
+}
+
 void PopupWindow::applyBusy()
 {
     endSimilar(false);
@@ -1166,15 +1172,18 @@ void PopupWindow::showUndoNotice()
     }
 }
 
+// Gone for good, or back in the history: its bytes are overwritten before they are freed.
+static void wipe(db::Repository::Removed& gone)
+{
+    gone.entry.content.fill(QLatin1Char('\0'));
+    gone.png.fill('\0');
+    gone.thumbnail.fill('\0');
+    gone.html.fill(QLatin1Char('\0'));
+}
+
 void PopupWindow::endUndo()
 {
     m_undoTimer->stop();
-    const auto wipe = [](db::Repository::Removed& gone) { // gone for good: its bytes are overwritten before they are freed
-        gone.entry.content.fill(QLatin1Char('\0'));
-        gone.png.fill('\0');
-        gone.thumbnail.fill('\0');
-        gone.html.fill(QLatin1Char('\0'));
-    };
     std::for_each(m_undoMore.begin(), m_undoMore.end(), wipe);
     m_undoMore.clear();
     m_undoNotice.clear();
@@ -1191,24 +1200,42 @@ bool PopupWindow::undoPasteOnce()
     if (!m_undo) {
         return false;
     }
-    const db::Repository::Removed removed = *m_undo; // a copy: endUndo wipes the original
-    const std::vector<db::Repository::Removed> more = m_undoMore;
-    endUndo();
+    m_undoTimer->stop(); // what is waiting here exists nowhere else: it is let go only once it is back in the history
     endSimilar(false); // the list is read again below
-    qint64 id = 0;
-    try {
-        id = m_repo.restore(removed); // without the once mark
-    } catch (const db::DbError& err) {
-        qCWarning(lcPopup) << "paste once: undo failed:" << err.what();
-        return false;
-    }
-    for (const db::Repository::Removed& other : more) { // each on its own: one failure does not lose the rest
+    const auto putBack = [this](const db::Repository::Removed& removed) { // the id it has now; 0: failed, nothing written
+        qint64 id = 0;
         try {
-            m_repo.restore(other);
+            m_repo.inOneWrite([&] { id = m_repo.restore(removed); }); // without the once mark
         } catch (const db::DbError& err) {
             qCWarning(lcPopup) << "undo: restoring one copy failed:" << err.what();
+            return qint64(0);
         }
+        return id;
+    };
+    const qint64 id = putBack(*m_undo);
+    std::erase_if(m_undoMore, [&](db::Repository::Removed& other) { // each on its own: one failure does not hold up the rest
+        if (putBack(other) == 0) {
+            return false;
+        }
+        wipe(other);
+        return true;
+    });
+    if (id == 0 || !m_undoMore.empty()) {
+        if (id != 0) {
+            wipe(*m_undo);
+            m_undo = std::move(m_undoMore.back());
+            m_undoMore.pop_back();
+        }
+        refreshSelecting(std::nullopt, /*focusList=*/false);
+        showMessage(tr("Not everything could be put back: the history could not be written. Undo stays on offer for a while: "
+                       "try again in a moment."));
+        if (m_undo) { // not if a panic came meanwhile
+            m_undoTimer->start(kReplaceUndoMs);
+            showUndoNotice();
+        }
+        return false;
     }
+    endUndo();
     flash(tr("Put back."));
     refreshSelecting(Selection{Kind::Entry, id, {}}, /*focusList=*/false);
     return true;
@@ -2683,11 +2710,10 @@ void PopupWindow::translateAndPaste(const QString& packId, const QString& text)
         return;
     }
     setWorking(tr("Translating…"));
-    translateWithTimeout(packId, text, [this, self = QPointer<PopupWindow>(this)](const QString& out, const QString& error) {
-        if (!self) {
+    translateWithTimeout(packId, text, [this, closings = m_closings, self = QPointer<PopupWindow>(this)](const QString& out, const QString& error) {
+        if (!self || !endWorking(closings)) {
             return;
         }
-        setWorking(QString());
         if (!error.isEmpty()) {
             showMessage(error);
         } else if (out.trimmed().isEmpty()) {
@@ -2706,12 +2732,14 @@ void PopupWindow::translatePictureAndPaste(qint64 id, const QString& packId)
         return;
     }
     setWorking(tr("Reading and translating the text in the picture…"));
-    m_textFromPicture(id, [this, packId, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
+    m_textFromPicture(id, [this, packId, closings = m_closings, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
         if (!self) {
             return;
         }
-        if (!error.isEmpty() || text.trimmed().isEmpty()) {
-            setWorking(QString());
+        if (closings != m_closings || !error.isEmpty() || text.trimmed().isEmpty()) {
+            if (!endWorking(closings)) {
+                return;
+            }
             if (error.isEmpty()) {
                 showQuiet(tr("No text found in the picture."));
             } else {
@@ -2724,11 +2752,10 @@ void PopupWindow::translatePictureAndPaste(qint64 id, const QString& packId)
             showQuiet(tr("The text in the picture does not look like the language this pack translates from."));
             return;
         }
-        translateWithTimeout(packId, text, [this, self](const QString& out, const QString& err) {
-            if (!self) {
+        translateWithTimeout(packId, text, [this, closings, self](const QString& out, const QString& err) {
+            if (!self || !endWorking(closings)) {
                 return;
             }
-            setWorking(QString());
             if (!err.isEmpty()) {
                 showMessage(err);
             } else if (out.trimmed().isEmpty()) {
@@ -2830,11 +2857,10 @@ void PopupWindow::pasteTextFromPicture(qint64 id, std::optional<texttransform::K
         return;
     }
     setWorking(tr("Reading the text in the picture…")); // not a message box: that would wait for a click
-    m_textFromPicture(id, [this, kind, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
-        if (!self) {
+    m_textFromPicture(id, [this, kind, closings = m_closings, self = QPointer<PopupWindow>(this)](const QString& text, const QString& error) {
+        if (!self || !endWorking(closings)) {
             return;
         }
-        setWorking(QString());
         if (!error.isEmpty()) {
             showMessage(error);
         } else if (text.trimmed().isEmpty()) {
@@ -3029,6 +3055,7 @@ void PopupWindow::showEvent(QShowEvent* event)
 void PopupWindow::hideEvent(QHideEvent* event)
 {
     QWidget::hideEvent(event);
+    ++m_closings;
     returnFocusIfNoWindow(); // macOS: typing goes back to the app the user came from
     m_fileThumbnails->clear(); // nothing of the files stays in memory while the popup is closed
     QPixmapCache::clear(); // nor of pictures: one pruned while closed must not live on as a thumbnail

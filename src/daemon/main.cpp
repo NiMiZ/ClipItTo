@@ -187,6 +187,7 @@ int main(int argc, char* argv[])
         return 1;
     }
     QObject::connect(daemon.control(), &clipitto::ControlChannel::quitRequested, &app, &QCoreApplication::quit);
+    clipitto::watchPasteTarget();
 
     // Clean shutdown (history optimize, socket cleanup): SIGTERM/SIGINT on Linux (systemd,
     // Ctrl+C); on Windows, Qt quits on session end, and the tray menu / `clipitto --quit`.
