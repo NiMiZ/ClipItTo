@@ -53,6 +53,13 @@ struct Entry {
     QString displayTitle() const { return note.isEmpty() ? content : note; }
 };
 
+// A place in a list that is newest first: right behind this copy. It stays where it is when the copy itself is deleted or
+// used again. The default is the top of the list.
+struct ListPlace {
+    QDateTime lastUsed;
+    qint64 id = 0;
+};
+
 // How a new copy leaves the history again, decided when it arrives.
 struct CopyMarks {
     bool once = false; // Paste once

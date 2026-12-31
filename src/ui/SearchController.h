@@ -3,7 +3,6 @@
 #include "Entry.h"
 
 #include <QObject>
-#include <QSet>
 #include <QTimer>
 
 #include <algorithm>
@@ -86,8 +85,9 @@ private:
     int listLimit() const { return std::max(m_recentCount, m_scrollCount); }
     std::vector<qint64> listedIds(int recentLimit);
     static constexpr int kMaxResults = 2000; // so far a search can be scrolled
-    std::vector<Entry> searchPage(int limit, qint64 after);
-    std::vector<Entry> moreRecent();
+    std::vector<Entry> searchPage(int limit, const ListPlace& after);
+    std::vector<Entry> recentPage(int limit, const ListPlace& after);
+    void setEnd(const std::vector<Entry>& list); // `list` was listed last: m_end is behind it
     void loadMore(); // the user reached the end of the list
     void showNothing();
     void run(bool synchronous = false);
@@ -104,9 +104,8 @@ private:
     int m_scrollCount = 200;
     int m_searchLimit = 100;
     int m_shown = 50; // how many of Recent are listed now: recent_count, and more once scrolled
-    QSet<qint64> m_listed; // the copies in the list, pinned ones too
     int m_results = 100; // how many matches are listed at most now: search_results, and more once scrolled
-    qint64 m_lastResult = 0; // the last match listed; 0: not a search that goes on
+    ListPlace m_end; // where the list goes on when it is scrolled to its end
     int m_savedCap = 15;
     bool m_showSavedOnTop = true;
     bool m_searchAll = true;

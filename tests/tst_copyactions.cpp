@@ -591,6 +591,64 @@ private slots:
         QCOMPARE(model->rowCount(), 60);
     }
 
+    // The last match listed may be copied again (it moves to the top) or deleted by a sync before the user scrolls on: the
+    // search goes on from the place it had, with none twice and none left out.
+    void aSearchGoesOnFromItsPlace_data()
+    {
+        QTest::addColumn<bool>("deleted");
+        QTest::newRow("copied again") << false;
+        QTest::newRow("deleted") << true;
+    }
+    void aSearchGoesOnFromItsPlace()
+    {
+        QFETCH(bool, deleted);
+        Fixture f;
+        for (int i = 0; i < 170; ++i) {
+            f.add(QStringLiteral("copy %1").arg(i));
+        }
+        f.popup->showPopup();
+        f.popup->searchBar()->setText(QStringLiteral("copy"));
+        f.popup->refresh();
+        auto* model = f.popup->model();
+        QCOMPARE(model->rowCount(), 100);
+        const auto last = *model->entryAt(model->index(99, 0));
+        if (deleted) {
+            f.t.repo->remove(last.id);
+        } else {
+            f.add(last.content);
+        }
+        model->loadMore();
+        model->loadMore();
+        QCOMPARE(model->rowCount(), 170);
+        QSet<qint64> ids;
+        for (int row = 0; row < model->rowCount(); ++row) {
+            ids.insert(model->entryAt(model->index(row, 0))->id);
+        }
+        QCOMPARE(ids.size(), 170);
+    }
+
+    // Reading more matches of a pattern fails: nothing else may be added below them.
+    void aPatternThatCannotGoOnAddsNothing()
+    {
+        Fixture f;
+        for (int i = 0; i < 170; ++i) {
+            f.add(QStringLiteral("copy %1").arg(i));
+            f.add(QStringLiteral("other %1").arg(i));
+        }
+        f.popup->showPopup();
+        f.popup->searchBar()->setText(QStringLiteral("re:cop."));
+        f.popup->refresh();
+        auto* model = f.popup->model();
+        QCOMPARE(model->rowCount(), 100);
+        f.t.db.exec("ALTER TABLE clips RENAME TO away");
+        model->loadMore();
+        QTRY_VERIFY(!f.popup->controller()->isRegexRunning());
+        f.t.db.exec("ALTER TABLE away RENAME TO clips");
+        model->loadMore();
+        QTest::qWait(30);
+        QCOMPARE(model->rowCount(), 100);
+    }
+
     void closeMatchesNeedEveryWordAndSkipFilters()
     {
         TestDb t;

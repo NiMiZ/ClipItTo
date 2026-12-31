@@ -23,7 +23,6 @@ struct SearchFilter {
     std::optional<QString> note; // empty: has a note
     std::optional<QDateTime> since; // last copied or used at or after this (UTC)
     std::optional<std::vector<qint64>> among; // only these copies: set by the caller (search_all = false), never typed
-    qint64 after = 0; // only what comes after this copy in the list (older): the next part of a result, never typed
 
     bool hasFilters() const { return images || textOnly || pinned || starred || group || note || since; }
 
