@@ -66,6 +66,11 @@ public:
     // Works for at most one slice. True when finished (outcome() is not Running).
     bool step();
 
+    // After it finished: whether copies are left to try, and going on with them for `resultLimit` more results (results()
+    // starts empty again) and a budget of its own.
+    bool hasMore() const { return m_next < m_ids.size(); }
+    void resume(int resultLimit);
+
     Outcome outcome() const { return m_outcome; }
     // Stopped, and a match call ran into the work limit: a pattern that backtracks too much, as opposed to a long list.
     bool patternTooHeavy() const { return m_heavy; }

@@ -26,7 +26,9 @@ or (no group) it is starred and meta `favorites_hide_from_recent = 1`.
 - `latest_after_paste`: choosing a copy bumps it, except saved ones (`Daemon::onEntryActivated`).
 
 - Scrolling (1.11.0): the list starts with `recent_count` (50) and grows by 50 up to `scroll_count` (200) when
-  the user reaches its end (`HistoryModel::loadMoreRecent`, `SearchController::moreRecent`). Not Qt's `canFetchMore`: the view
+  the user reaches its end (`HistoryModel::loadMore`, `SearchController::loadMore`).
+  Search results do the same up to 2,000: `Repository::search(…, after)` reads what follows the last match (keyset, no
+  OFFSET), `re:` resumes its scan (`RegexScan::resume`). Not for close matches and passwords. Not Qt's `canFetchMore`: the view
   then also loads while it is laid out. Rows are added, the
   model is not reset; a refresh keeps the count reached, `showPopup` goes back (`resetScroll`).
 

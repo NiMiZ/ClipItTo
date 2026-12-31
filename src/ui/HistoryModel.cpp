@@ -154,7 +154,7 @@ void HistoryModel::setContent(std::vector<Section> sections, const std::vector<G
     m_quick.clear();
     m_root = std::make_unique<Node>();
     m_readGroup = std::move(readGroup);
-    m_moreRecent = {};
+    m_more = {};
 
     if (!groupList.empty() || !favorites.empty()) {
         auto rootNode = std::make_unique<Node>();
@@ -207,16 +207,16 @@ void HistoryModel::setContent(std::vector<Section> sections, const std::vector<G
     endResetModel();
 }
 
-void HistoryModel::loadMoreRecent()
+void HistoryModel::loadMore()
 {
-    if (!m_moreRecent) {
-        return;
+    if (const auto more = m_more) { // a copy: it may set another one
+        more();
     }
-    const std::vector<Entry> entries = m_moreRecent();
-    if (entries.empty()) {
-        m_moreRecent = {};
-    }
-    appendEntries(m_root.get(), entries, /*recent=*/true);
+}
+
+void HistoryModel::addEntries(const std::vector<Entry>& entries)
+{
+    appendEntries(m_root.get(), entries, !m_root->children.empty() && m_root->children.back()->recent);
 }
 
 void HistoryModel::appendEntries(Node* node, const std::vector<Entry>& entries, bool recent)

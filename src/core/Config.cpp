@@ -613,7 +613,7 @@ std::vector<Line> lines(const Config& c)
         {"max_history", std::to_string(c.maxHistory), "unsaved copies kept; pinned, starred and grouped ones are kept"},
         {"recent_count", std::to_string(c.recentCount), "copies listed when the search box is empty"},
         {"scroll_count", std::to_string(c.scrollCount), "scrolling down the list loads older copies, up to this many"},
-        {"search_results", std::to_string(c.searchResults), "a search lists at most this many matches, the newest"},
+        {"search_results", std::to_string(c.searchResults), "a search first lists this many matches, the newest; scrolling loads older ones"},
         {"preview_lines", std::to_string(c.previewLines), "text lines shown per copy"},
         {"show_saved_on_top", tomlBool(c.showSavedOnTop), "list pinned copies above recent ones"},
         {"saved_cap", std::to_string(c.savedCap), ""},

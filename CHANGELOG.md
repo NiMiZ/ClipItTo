@@ -12,7 +12,8 @@ This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those fi
 - **Settings › Search** lists everything the search box understands: the filters (`img:`, `pin:`, `group:`, `since:`…), `re:`
   patterns, the password search and the keys. *Search shortcuts…* under the popup's shortcut opens it.
 - **Search the whole history** (on, as before) can be turned off on that page: a search then looks only through the copies the
-  list shows (*Pinned* and *Recent*, as far as it scrolls). *Matches listed* sets how many results a search shows (100).
+  list shows (*Pinned* and *Recent*, as far as it scrolls). *Matches listed* sets how many results a search
+  shows at first (100); scrolling adds older ones, up to 2,000.
 
 **Changed (1)**
 - *Faster close matches* moved from History & storage to the Search page.

@@ -824,20 +824,28 @@ QString idList(const std::vector<qint64>& ids)
     return list.join(QLatin1Char(','));
 }
 
+// Behind the copy whose id is ?param in a list that is newest first.
+QString olderThan(qsizetype param)
+{
+    return QStringLiteral(" AND (c.last_used, c.id) < (SELECT last_used, id FROM clips WHERE id = ?%1)").arg(param);
+}
+
 } // namespace
 
-std::vector<Entry> Repository::searchAmong(const std::vector<qint64>& ids, const QString& query, int limit)
+std::vector<Entry> Repository::searchAmong(const std::vector<qint64>& ids, const QString& query, int limit, qint64 after)
 {
     SearchFilter filter = SearchFilter::parse(query);
     filter.among = ids;
+    filter.after = after;
     return searchFiltered(filter, limit);
 }
 
-std::vector<Entry> Repository::search(const QString& query, int limit, SearchMode mode)
+std::vector<Entry> Repository::search(const QString& query, int limit, SearchMode mode, qint64 after)
 {
     if (query.contains(QLatin1Char(':'))) {
-        const SearchFilter filter = SearchFilter::parse(query);
+        SearchFilter filter = SearchFilter::parse(query);
         if (filter.hasFilters()) {
+            filter.after = after;
             return searchFiltered(filter, limit);
         }
     }
@@ -852,9 +860,9 @@ std::vector<Entry> Repository::search(const QString& query, int limit, SearchMod
     for (const QString& token : tokens) {
         (fts::canUseTrigram({token}) ? longTokens : shortTokens) << token;
     }
-    auto found = mode == SearchMode::ForceLike || longTokens.isEmpty() ? searchLike(tokens, limit)
-                                                                       : searchIndexed(longTokens, shortTokens, limit);
-    return mergeNewest(std::move(found), searchPictureText(tokens, limit), limit); // pictures: by the text read from them
+    auto found = mode == SearchMode::ForceLike || longTokens.isEmpty() ? searchLike(tokens, limit, after)
+                                                                       : searchIndexed(longTokens, shortTokens, limit, after);
+    return mergeNewest(std::move(found), searchPictureText(tokens, limit, after), limit); // pictures: by the text read from them
 }
 
 std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool newestOnly, const std::vector<qint64>* among)
@@ -937,21 +945,25 @@ std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool 
     return found;
 }
 
-std::vector<Entry> Repository::searchPictureText(const QStringList& tokens, int limit)
+std::vector<Entry> Repository::searchPictureText(const QStringList& tokens, int limit, qint64 after)
 {
     QStringList where;
     for (int i = 1; i <= tokens.size(); ++i) {
         where << QStringLiteral(R"(t.text LIKE ?%1 ESCAPE '\')").arg(i);
     }
     const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c JOIN clip_text t ON t.clip_id = c.id "
-                                       "WHERE %1 ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
+                                       "WHERE %1%3 ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
                             .arg(where.join(QLatin1String(" AND ")))
-                            .arg(tokens.size() + 1);
+                            .arg(tokens.size() + 1)
+                            .arg(after ? olderThan(tokens.size() + 2) : QString());
     Stmt s(m_db, sql.toUtf8());
     for (int i = 0; i < tokens.size(); ++i) {
         s.bindText(i + 1, fts::likePattern(tokens[i]));
     }
     s.bindInt(int(tokens.size()) + 1, limit);
+    if (after) {
+        s.bindInt(int(tokens.size()) + 2, after);
+    }
     return collect(s);
 }
 
@@ -991,50 +1003,55 @@ QString likeConditions(int first, int count)
 
 } // namespace
 
-Stmt& Repository::indexedStatement(int shortCount)
+Stmt& Repository::indexedStatement(int shortCount, bool after)
 {
-    std::unique_ptr<Stmt>& stmt = m_indexedByShortCount[shortCount];
+    std::unique_ptr<Stmt>& stmt = m_indexedByShortCount[2 * shortCount + (after ? 1 : 0)];
     if (!stmt) {
         // Walks the copies newest first in the last_used index and stops at the limit: sorting the matches instead would
         // read the text of every one of them (last_used is stored after it). The + keeps SQLite from doing that.
         const QString shortWords = shortCount == 0 ? QString() : QLatin1String(" AND ") + likeConditions(3, shortCount);
         const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN ("
                                            "SELECT c.id FROM clips c INDEXED BY idx_clips_lastused "
-                                           "WHERE +c.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?1)%1 ORDER BY c.last_used DESC, c.id DESC LIMIT ?2) "
+                                           "WHERE +c.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?1)%1%2 ORDER BY c.last_used DESC, c.id DESC LIMIT ?2) "
                                            "ORDER BY c.last_used DESC, c.id DESC")
-                                .arg(shortWords);
+                                .arg(shortWords, after ? olderThan(shortCount + 3) : QString());
         stmt = std::make_unique<Stmt>(m_db, sql.toUtf8());
     }
     return *stmt;
 }
 
-std::vector<Entry> Repository::searchIndexed(const QStringList& longTokens, const QStringList& shortTokens, int limit)
+std::vector<Entry> Repository::searchIndexed(const QStringList& longTokens, const QStringList& shortTokens, int limit, qint64 after)
 {
-    Stmt& s = indexedStatement(int(shortTokens.size()));
+    Stmt& s = indexedStatement(int(shortTokens.size()), after != 0);
     s.reset();
     s.bindText(1, fts::matchExpression(longTokens)).bindInt(2, limit);
     for (int i = 0; i < shortTokens.size(); ++i) {
         s.bindText(i + 3, fts::likePattern(shortTokens[i]));
     }
+    if (after) {
+        s.bindInt(int(shortTokens.size()) + 3, after);
+    }
     return collect(s);
 }
 
-Stmt& Repository::likeStatement(int tokenCount)
+Stmt& Repository::likeStatement(int tokenCount, bool after)
 {
-    auto it = m_likeByTokenCount.find(tokenCount);
+    const int key = after ? -tokenCount : tokenCount;
+    auto it = m_likeByTokenCount.find(key);
     if (it != m_likeByTokenCount.end()) {
         return *it->second;
     }
 
-    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN (SELECT c.id FROM clips c WHERE %1 "
+    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN (SELECT c.id FROM clips c WHERE %1%3 "
                                        "ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2) "
                                        "ORDER BY c.last_used DESC, c.id DESC")
                             .arg(likeConditions(1, tokenCount))
-                            .arg(tokenCount + 1);
+                            .arg(tokenCount + 1)
+                            .arg(after ? olderThan(tokenCount + 2) : QString());
 
     auto stmt = std::make_unique<Stmt>(m_db, sql.toUtf8());
     Stmt& ref = *stmt;
-    m_likeByTokenCount.emplace(tokenCount, std::move(stmt));
+    m_likeByTokenCount.emplace(key, std::move(stmt));
     return ref;
 }
 
@@ -1085,14 +1102,18 @@ std::vector<Entry> Repository::searchFiltered(const SearchFilter& filter, int li
     QStringList binds; // text values, bound in order as ?1, ?2, ...
     filterWhere(filter, where, binds);
     const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE %1 "
-                                       "ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
+                                       "%3 ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
                             .arg(where.join(QLatin1String(" AND ")))
-                            .arg(binds.size() + 1);
+                            .arg(binds.size() + 1)
+                            .arg(filter.after ? olderThan(binds.size() + 2) : QString());
     Stmt s(m_db, sql.toUtf8());
     for (int i = 0; i < binds.size(); ++i) {
         s.bindText(i + 1, binds[i]);
     }
     s.bindInt(int(binds.size()) + 1, limit);
+    if (filter.after) {
+        s.bindInt(int(binds.size()) + 2, filter.after);
+    }
     return collect(s);
 }
 
@@ -1117,14 +1138,17 @@ std::vector<qint64> Repository::regexCandidateIds(const SearchFilter& filter)
     return ids;
 }
 
-std::vector<Entry> Repository::searchLike(const QStringList& tokens, int limit)
+std::vector<Entry> Repository::searchLike(const QStringList& tokens, int limit, qint64 after)
 {
-    Stmt& s = likeStatement(int(tokens.size()));
+    Stmt& s = likeStatement(int(tokens.size()), after != 0);
     s.reset();
     for (int i = 0; i < tokens.size(); ++i) {
         s.bindText(i + 1, fts::likePattern(tokens[i]));
     }
     s.bindInt(int(tokens.size()) + 1, limit);
+    if (after) {
+        s.bindInt(int(tokens.size()) + 2, after);
+    }
     return collect(s);
 }
 

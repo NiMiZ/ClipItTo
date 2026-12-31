@@ -57,6 +57,9 @@ void SearchController::applyConfig(const Config& config)
 
 void SearchController::setQuery(const QString& query)
 {
+    if (query != m_query) {
+        m_results = m_searchLimit;
+    }
     m_query = query;
     cancelRegex(); // the next keystroke ends a scan that is still going
     if (m_query.trimmed().isEmpty() || (searchhelp::isHelpQuery(m_query) && !m_passwordSearch)) {
@@ -135,6 +138,49 @@ std::vector<Entry> SearchController::moreRecent()
     return more;
 }
 
+std::vector<Entry> SearchController::searchPage(int limit, qint64 after)
+{
+    return m_searchAll ? m_repo.search(m_query, limit, db::Repository::SearchMode::Auto, after)
+                       : m_repo.searchAmong(listedIds(listLimit()), m_query, limit, after);
+}
+
+void SearchController::loadMore()
+{
+    if (m_scan || m_debounce.isActive()) {
+        return; // already on its way, or the list is about to change
+    }
+    if (m_pausedScan) {
+        m_scan = std::move(m_pausedScan);
+        m_scan->resume(std::min(kScrollStep, kMaxResults - m_results));
+        m_scanAppends = true;
+        m_regexTimer.start();
+        return;
+    }
+    std::vector<Entry> more;
+    bool complete = true;
+    if (m_lastResult == 0) {
+        more = moreRecent();
+        complete = more.empty();
+    } else {
+        const int step = std::min(kScrollStep, kMaxResults - m_results);
+        try {
+            more = searchPage(step, m_lastResult);
+        } catch (const db::DbError& e) {
+            qCWarning(lcSearch) << "reading older matches failed:" << e.what();
+            return; // scrolling again tries again
+        }
+        m_results += int(more.size());
+        complete = int(more.size()) < step || m_results >= kMaxResults;
+        if (!more.empty()) {
+            m_lastResult = more.back().id;
+        }
+    }
+    if (complete) {
+        m_model.setMore({});
+    }
+    m_model.addEntries(more);
+}
+
 // An empty list (one section without a title), and the word that it changed.
 void SearchController::showNothing()
 {
@@ -163,6 +209,8 @@ void SearchController::cancelRegex()
 {
     m_regexTimer.stop();
     m_scan.reset();
+    m_pausedScan.reset();
+    m_scanAppends = false;
 }
 
 void SearchController::startRegex(const QString& query, bool synchronous)
@@ -179,7 +227,7 @@ void SearchController::startRegex(const QString& query, bool synchronous)
     }
     m_regexState = RegexState::Ok;
     RegexScan::Options options;
-    options.resultLimit = m_searchLimit;
+    options.resultLimit = m_results;
     options.budgetMs = m_regexBudgetMs;
     SearchFilter filter = rq.rest.isEmpty() ? SearchFilter() : SearchFilter::parse(rq.rest);
     if (!m_searchAll) {
@@ -208,14 +256,27 @@ void SearchController::stepRegex()
         }
     } catch (const db::DbError& e) {
         qCWarning(lcSearch) << "query failed:" << e.what();
-        m_scan.reset();
-        showNothing();
+        const bool appends = m_scanAppends;
+        cancelRegex();
+        if (!appends) {
+            showNothing();
+        }
     }
 }
 
 void SearchController::finishRegex()
 {
     std::unique_ptr<RegexScan> scan = std::move(m_scan);
+    if (std::exchange(m_scanAppends, false)) {
+        m_results += int(scan->results().size());
+        m_model.addEntries(scan->results());
+        if (scan->hasMore() && m_results < kMaxResults) {
+            m_pausedScan = std::move(scan);
+        } else {
+            m_model.setMore({});
+        }
+        return;
+    }
     const bool stopped = scan->outcome() == RegexScan::Outcome::Stopped;
     m_regexState = stopped ? RegexState::Stopped : RegexState::Ok;
     if (stopped) {
@@ -228,6 +289,10 @@ void SearchController::finishRegex()
     std::vector<HistoryModel::Section> sections;
     sections.push_back({QString(), std::move(scan->results())});
     m_model.setContent(std::move(sections));
+    if (!stopped && scan->hasMore() && m_results < kMaxResults) {
+        m_pausedScan = std::move(scan);
+        m_model.setMore([this] { loadMore(); });
+    }
     emit updated();
 }
 
@@ -262,6 +327,7 @@ void SearchController::run(bool synchronous)
     std::vector<HistoryModel::GroupData> groups;
     std::vector<Entry> favorites;
     bool more = false; // the list goes on when it is scrolled down
+    m_lastResult = 0;
     m_needsUnlock = false;
     try {
         if (m_passwordSearch) {
@@ -332,13 +398,15 @@ void SearchController::run(bool synchronous)
                 sections.push_back({QString(), std::move(recent), /*recent=*/true});
             }
         } else {
-            const std::vector<qint64> listed = m_searchAll ? std::vector<qint64>() : listedIds(listLimit());
-            auto found = m_searchAll ? m_repo.search(m_query, m_searchLimit) : m_repo.searchAmong(listed, m_query, m_searchLimit);
+            auto found = searchPage(m_results, 0);
             if (found.empty()) {
                 // Nothing holds these words as typed: the copies that hold them with a typing mistake, said to be that.
+                const std::vector<qint64> listed = m_searchAll ? std::vector<qint64>() : listedIds(listLimit());
                 found = m_repo.searchNear(m_query, m_searchLimit, m_closeNewestOnly, m_searchAll ? nullptr : &listed);
                 sections.push_back({found.empty() ? QString() : tr("Nothing matches exactly. Close matches:"), std::move(found)});
             } else {
+                more = int(found.size()) == m_results && m_results < kMaxResults;
+                m_lastResult = found.back().id;
                 sections.push_back({QString(), std::move(found)});
             }
         }
@@ -354,7 +422,7 @@ void SearchController::run(bool synchronous)
         }
     });
     if (more) {
-        m_model.setMoreRecent([this] { return moreRecent(); });
+        m_model.setMore([this] { loadMore(); });
     }
     emit updated();
 }

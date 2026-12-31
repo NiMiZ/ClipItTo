@@ -201,7 +201,8 @@ the list, with the wheel or the arrow keys, and older ones are added, up to 200 
 Both are in Settings › Popup & pasting. Older copies than that are found by searching.
 
 **What is searched.** The whole history: also the copies too old to be in the list. The 100 newest matches are listed
-(*Matches listed*, `search_results`, 10-1,000: Settings › Search). To search only what the list shows (*Pinned* and *Recent*, as
+(*Matches listed*, `search_results`, 10-1,000: Settings › Search); scroll to the end and older ones are added, up to 2,000 (not
+for close matches and password searches). To search only what the list shows (*Pinned* and *Recent*, as
 far as it scrolls), untick *Settings › Search › Search the whole history* (`search_all = false`). Password
 searches and `clipitto --search` always look through everything. The Search page also lists every filter and key below;
 *Search shortcuts…* under the popup's shortcut opens it.

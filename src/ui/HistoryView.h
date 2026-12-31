@@ -77,6 +77,7 @@ private:
     QModelIndex lastSelectable() const;
 
     HistoryModel* m_model = nullptr;
+    bool m_barPulledBack = false; // the next change of the scroll bar is Qt fitting it to a shorter list
     std::function<bool()> m_spacePreviews;
     QString m_emptyText;
     bool m_emptyAsList = false;

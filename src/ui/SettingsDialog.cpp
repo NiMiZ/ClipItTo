@@ -1813,7 +1813,8 @@ QWidget* SettingsDialog::createSearchPage(const Config& config)
     m_searchResults->setObjectName(QStringLiteral("searchResultsBox"));
     m_searchResults->setRange(10, 1000);
     m_searchResults->setValue(config.searchResults);
-    m_searchResults->setToolTip(tr("A search lists at most this many matches, the newest ones (10-1,000)."));
+    m_searchResults->setToolTip(tr("A search first lists this many matches, the newest ones (10-1,000). Scrolling down to "
+                                   "the end loads older ones, up to 2,000."));
     scope->addRow(tr("Matches listed:"), m_searchResults);
     m_closeNewestOnly = new QCheckBox(tr("Faster close matches: look only at the newest copies"), page);
     m_closeNewestOnly->setObjectName(QStringLiteral("closeMatchesNewestOnlyBox"));

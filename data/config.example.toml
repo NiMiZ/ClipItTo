@@ -4,7 +4,7 @@
 max_history = 1000          # unsaved items kept; pinned, starred and grouped items are never pruned
 recent_count = 50           # recent copies shown when the search box is empty
 scroll_count = 200          # scrolling down to the end of the list loads older copies, up to this many in all
-search_results = 100        # a search lists at most this many matches, the newest
+search_results = 100        # a search first lists this many matches, the newest; scrolling down loads older ones
 preview_lines = 1           # text lines shown per copy (1 = the whole text squeezed on one line)
 show_saved_on_top = true    # list pinned copies (Ctrl+P, up to 10) above recent copies
 saved_cap = 15              # at most this many pinned copies in that list

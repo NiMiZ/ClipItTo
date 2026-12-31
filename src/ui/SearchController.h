@@ -48,7 +48,7 @@ public:
     // The last password search found nothing while locked: an unlock may find more.
     bool passwordSearchNeedsUnlock() const { return m_needsUnlock; }
     void refresh(); // re-run the current query now
-    bool isPending() const { return m_debounce.isActive() || m_scan != nullptr || m_hashRunning; } // a locked password search waits for its hash
+    bool isPending() const { return m_debounce.isActive() || (m_scan && !m_scanAppends) || m_hashRunning; } // a locked password search waits for its hash
     // Suspended: no queries at all (pending ones are dropped) until resumed.
     void setSuspended(bool suspended);
 
@@ -72,7 +72,11 @@ public:
     int queriesRun() const { return m_queriesRun; } // for tests and diagnostics
 
     // Back to the first recent_count copies: the popup opens. Until then a refresh keeps what scrolling has loaded.
-    void resetScroll() { m_shown = m_recentCount; }
+    void resetScroll()
+    {
+        m_shown = m_recentCount;
+        m_results = m_searchLimit;
+    }
 
 signals:
     void updated(); // the model was repopulated
@@ -81,7 +85,10 @@ private:
     static constexpr int kScrollStep = 50; // copies loaded each time the end of the list is reached
     int listLimit() const { return std::max(m_recentCount, m_scrollCount); }
     std::vector<qint64> listedIds(int recentLimit);
+    static constexpr int kMaxResults = 2000; // so far a search can be scrolled
+    std::vector<Entry> searchPage(int limit, qint64 after);
     std::vector<Entry> moreRecent();
+    void loadMore(); // the user reached the end of the list
     void showNothing();
     void run(bool synchronous = false);
     void startRegex(const QString& query, bool synchronous);
@@ -98,6 +105,8 @@ private:
     int m_searchLimit = 100;
     int m_shown = 50; // how many of Recent are listed now: recent_count, and more once scrolled
     QSet<qint64> m_listed; // the copies in the list, pinned ones too
+    int m_results = 100; // how many matches are listed at most now: search_results, and more once scrolled
+    qint64 m_lastResult = 0; // the last match listed; 0: not a search that goes on
     int m_savedCap = 15;
     bool m_showSavedOnTop = true;
     bool m_searchAll = true;
@@ -116,6 +125,8 @@ private:
     bool m_hashRunning = false;
     bool m_hashAgain = false; // the text changed while hashing: hash the new one when done
     std::unique_ptr<RegexScan> m_scan;
+    std::unique_ptr<RegexScan> m_pausedScan; // it filled the list: goes on when that is scrolled to its end
+    bool m_scanAppends = false; // m_scan is such a one
     QTimer m_regexTimer;
     RegexState m_regexState = RegexState::None;
     QString m_regexNote;

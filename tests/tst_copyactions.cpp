@@ -8,6 +8,7 @@
 #include "PopupWindow.h"
 #include "Prompts.h"
 #include "SearchBar.h"
+#include "SearchController.h"
 #include "TestDb.h"
 
 #include <QAction>
@@ -508,10 +509,86 @@ private slots:
 
         f.popup->searchBar()->setText(QStringLiteral("copy"));
         f.popup->refresh();
+        QTest::qWait(30); // the shorter list pulls the scroll bar back to its end: not the user, so nothing is added
         QCOMPARE(model->rowCount(), 100); // search_results
         f.popup->hidePopup();
         f.popup->showPopup();
         QCOMPARE(model->rowCount(), around + 50);
+    }
+
+    // The same for a search: every kind goes on where it stopped, in order, with none twice and none left out.
+    void scrollingDownASearchLoadsOlderMatches_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<bool>("all");
+        for (const bool all : {true, false}) {
+            for (const char* query : {"copy", "copy co", "co", "text: copy", "re:cop.", "group:g"}) {
+                QTest::addRow("%s, %s", query, all ? "whole history" : "listed copies") << QString::fromLatin1(query) << all;
+            }
+        }
+    }
+    void scrollingDownASearchLoadsOlderMatches()
+    {
+        QFETCH(QString, query);
+        QFETCH(bool, all);
+        Fixture f;
+        QStringList expected; // newest first
+        {
+            clipitto::db::Transaction tx(f.t.db);
+            for (int i = 0; i < 230; ++i) {
+                const QString text = QStringLiteral("copy %1").arg(i);
+                f.t.repo->setGroup(f.add(text), QStringLiteral("g"));
+                f.add(QStringLiteral("other %1").arg(i));
+                expected.prepend(text);
+            }
+            f.t.db.exec("UPDATE clips SET last_used = '2026-01-01T00:00:00.000Z' WHERE id % 7 = 0"); // many of the same age
+            tx.commit();
+        }
+        Config config;
+        config.hideOnFocusLoss = false;
+        config.searchAll = all;
+        config.scrollCount = 2000;
+        config.searchResults = 60;
+        f.popup->applyConfig(config);
+        f.popup->showPopup();
+        f.popup->searchBar()->setText(query);
+        f.popup->refresh();
+        const auto* model = f.popup->model();
+        QCOMPARE(model->rowCount(), 60);
+        QVERIFY(!model->isRecent(model->index(59, 0)));
+        QScrollBar* bar = f.popup->view()->verticalScrollBar();
+        const auto toTheEnd = [&](int rows) {
+            QTest::qWait(10); // laid out
+            bar->setValue(bar->maximum());
+            const bool loaded = QTest::qWaitFor([&] { return model->rowCount() >= rows; }, 3000);
+            QTest::qWait(10);
+            return loaded && model->rowCount() == rows; // one step, not two
+        };
+        QVERIFY(toTheEnd(110));
+        QVERIFY(!f.popup->controller()->isPending()); // Enter or Delete now must not start the search again
+        QVERIFY(!model->isRecent(model->index(109, 0))); // Delete there deletes, as in any search result
+        f.popup->refresh(); // a star, a new copy: what was loaded stays
+        QCOMPARE(model->rowCount(), 110);
+        QVERIFY(toTheEnd(160));
+        QVERIFY(toTheEnd(210));
+        QVERIFY(toTheEnd(230));
+        bar->setValue(bar->maximum());
+        QTest::qWait(30);
+        QCOMPARE(model->rowCount(), 230);
+        QStringList shown;
+        for (int row = 0; row < model->rowCount(); ++row) {
+            shown << model->entryAt(model->index(row, 0))->content;
+            if (row > 0) {
+                QVERIFY(model->entryAt(model->index(row - 1, 0))->lastUsed >= model->entryAt(model->index(row, 0))->lastUsed);
+            }
+        }
+        shown.sort();
+        expected.sort();
+        QCOMPARE(shown, expected);
+
+        f.popup->searchBar()->setText(query + QLatin1Char(' ')); // another search starts at the top again
+        f.popup->refresh();
+        QCOMPARE(model->rowCount(), 60);
     }
 
     void closeMatchesNeedEveryWordAndSkipFilters()

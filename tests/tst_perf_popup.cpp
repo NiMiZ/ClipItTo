@@ -417,6 +417,33 @@ private slots:
         QVERIFY_NO_STALL(wd, "popup scrolling to 200 copies");
     }
 
+    // A search in 50,000 copies, scrolled down: each step reads only the matches that follow.
+    void scrollingASearchInFiftyThousandCopies_data()
+    {
+        QTest::addColumn<QString>("query");
+        for (const char* query : {"docker", "do", "text: docker", "re:docker"}) {
+            QTest::addRow("%s", query) << QString::fromLatin1(query);
+        }
+    }
+    void scrollingASearchInFiftyThousandCopies()
+    {
+        QFETCH(QString, query);
+        PopupWindow popup(*big().repo, quietConfig());
+        popup.showPopup();
+        QVERIFY(QTest::qWaitForWindowExposed(&popup));
+        popup.searchBar()->setText(query);
+        QTRY_VERIFY_WITH_TIMEOUT(!popup.controller()->isPending(), 5000);
+        QCOMPARE(popup.model()->rowCount(), 100);
+        QScrollBar* bar = popup.view()->verticalScrollBar();
+        StallWatchdog wd;
+        for (int i = 1; i <= 10; ++i) {
+            bar->setValue(bar->maximum());
+            QTRY_COMPARE_WITH_TIMEOUT(popup.model()->rowCount(), 100 + 50 * i, 3000);
+            QTest::qWait(10); // laid out
+        }
+        QVERIFY_NO_STALL(wd, qPrintable(QStringLiteral("search scrolled: %1 over 50k").arg(query)));
+    }
+
     void hoverPreviewOfABigPicture()
     {
         TestDb t;

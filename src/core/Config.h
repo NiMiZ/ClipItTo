@@ -35,7 +35,7 @@ struct Config {
     int maxHistory = 1000; // unsaved items kept; pinned, starred and grouped ones don't count
     int recentCount = 50; // copies listed when the search box is empty
     int scrollCount = 200; // scrolling down the list loads older ones, up to this many (recentCount or less: none)
-    int searchResults = 100; // a search lists at most this many matches, the newest
+    int searchResults = 100; // a search first lists this many matches, the newest; scrolling loads older ones
     int previewLines = 1; // text lines shown per copy
     bool showSavedOnTop = true; // the Pinned list above recent copies
     int savedCap = 15; // at most this many pinned copies listed (pins themselves are capped at 10)
