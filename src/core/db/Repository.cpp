@@ -1068,7 +1068,9 @@ void Repository::filterWhere(const SearchFilter& filter, QStringList& where, QSt
         where << QStringLiteral("c.kind = 'image'");
     }
     if (filter.textOnly) {
-        where << QStringLiteral("c.kind = 'text' AND c.secret = 0");
+        // Nearly every copy is text. The + keeps SQLite off the kind index: it would test and sort all of them, while the
+        // last_used index brings them newest first and stops at the limit.
+        where << QStringLiteral("+c.kind = 'text' AND c.secret = 0");
     }
     if (filter.pinned) {
         where << QStringLiteral("c.pin_position IS NOT NULL");
