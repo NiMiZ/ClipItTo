@@ -98,6 +98,14 @@ RegexScan::RegexScan(db::Repository& repo, const SearchFilter& filter, const QRe
 {
 }
 
+void RegexScan::resume(int resultLimit)
+{
+    m_options.resultLimit = resultLimit;
+    m_results.clear();
+    m_outcome = Outcome::Running;
+    m_clock.start();
+}
+
 bool RegexScan::matches(const Entry& entry)
 {
     return matches(entry.note, entry.group, entry.content, entry.secret);

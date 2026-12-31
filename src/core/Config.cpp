@@ -440,6 +440,8 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     Reader r(table, warnings);
     r.integer("max_history", config.maxHistory, 10, 1'000'000);
     r.integer("recent_count", config.recentCount, 1, 500);
+    r.integer("scroll_count", config.scrollCount, 1, 2000);
+    r.integer("search_results", config.searchResults, 10, 1000);
     r.integer("preview_lines", config.previewLines, 1, 10);
     r.boolean("show_saved_on_top", config.showSavedOnTop);
     r.integer("saved_cap", config.savedCap, 0, 500);
@@ -450,6 +452,7 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     r.boolean("index_pictures", config.indexPictures);
     r.boolean("copy_sound", config.copySound);
     r.boolean("ai_access", config.aiAccess);
+    r.boolean("search_all", config.searchAll);
     r.boolean("close_matches_newest_only", config.closeMatchesNewestOnly);
     r.boolean("restore_clipboard", config.restoreClipboard);
     r.boolean("auto_group", config.autoGroup);
@@ -609,6 +612,8 @@ std::vector<Line> lines(const Config& c)
     return {
         {"max_history", std::to_string(c.maxHistory), "unsaved copies kept; pinned, starred and grouped ones are kept"},
         {"recent_count", std::to_string(c.recentCount), "copies listed when the search box is empty"},
+        {"scroll_count", std::to_string(c.scrollCount), "scrolling down the list loads older copies, up to this many"},
+        {"search_results", std::to_string(c.searchResults), "a search first lists this many matches, the newest; scrolling loads older ones"},
         {"preview_lines", std::to_string(c.previewLines), "text lines shown per copy"},
         {"show_saved_on_top", tomlBool(c.showSavedOnTop), "list pinned copies above recent ones"},
         {"saved_cap", std::to_string(c.savedCap), ""},
@@ -621,6 +626,8 @@ std::vector<Line> lines(const Config& c)
         {"update_check_auto", tomlBool(c.updateCheckAuto), "true = at start-up, at most once a day, ask cohenzco.com whether a newer version exists (sends only the version and platform); false = only when you click Check for updates"},
         {"ai_access", tomlBool(c.aiAccess),
          "true = AI tools and scripts may list, search, read and copy the history with the clipitto command (never passwords)"},
+        {"search_all", tomlBool(c.searchAll),
+         "true = a search looks through the whole history; false = only through the copies listed while the search box is empty"},
         {"close_matches_newest_only", tomlBool(c.closeMatchesNewestOnly),
          "true = close matches (when a search finds nothing as typed) look only at the 5,000 newest copies: faster in a very large history"},
         {"restore_clipboard", tomlBool(c.restoreClipboard),

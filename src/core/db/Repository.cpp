@@ -13,6 +13,7 @@
 #include <QHash>
 
 #include <algorithm>
+#include <limits>
 #include <map>
 
 namespace clipitto::db {
@@ -21,8 +22,9 @@ namespace {
 
 void setMeta(Db& db, const char* key, const QString& value);
 
-// Column order read by readEntry().
-// The condition for a copy (alias c) to be listed in Recent.
+// The condition for a copy (alias c) to be listed in Recent: every unfiled copy, and a filed one unless it was taken off
+// Recent or its group (Favorites, for a starred copy in none) is kept out of it. A copy in a group is hidden by that group
+// or any group above it.
 #define IN_RECENT                                                                                      \
     "(c.is_saved = 0 OR (c.off_recent = 0 AND NOT CASE "                                                \
     "WHEN c.group_name IS NOT NULL AND c.group_name <> '' THEN EXISTS (SELECT 1 FROM groups g "         \
@@ -31,6 +33,22 @@ void setMeta(Db& db, const char* key, const QString& value);
     "ELSE c.is_favorite = 1 AND EXISTS (SELECT 1 FROM meta "                                            \
     "WHERE key = 'favorites_hide_from_recent' AND value = '1') END))"
 
+// Recent (?1: how many; ?2, ?3: after which place, see bindPlace), narrowed by WHICH.
+// Written as two index-friendly parts: the newest unfiled copies (the (is_saved, last_used) index reads just
+// those), and the filed ones (few) that Recent keeps. A single "is_saved = 0 OR ..." condition could not use an
+// index and read and sorted the whole history on every refresh (50k copies: ~190 ms, on the GUI thread).
+#define FROM_RECENT(WHICH)                                                                             \
+    " FROM clips c WHERE c.id IN ("                                                                    \
+    "SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 0" WHICH                              \
+    " AND (c.last_used, c.id) < (?2, ?3) ORDER BY c.last_used DESC, c.id DESC LIMIT ?1) "              \
+    "UNION ALL SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 1" WHICH " AND " IN_RECENT  \
+    " AND (c.last_used, c.id) < (?2, ?3) ORDER BY c.last_used DESC, c.id DESC LIMIT ?1))"              \
+    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1"
+#define FROM_RECENT_ALL FROM_RECENT("")
+#define FROM_RECENT_UNPINNED FROM_RECENT(" AND c.pin_position IS NULL")
+#define FROM_PINNED " FROM clips c WHERE c.pin_position IS NOT NULL ORDER BY c.pin_position, c.id LIMIT ?1"
+
+// Column order read by readEntry().
 #define CLIP_COLUMNS                                                                                   \
     "c.id, c.content, c.tag_or_note, c.group_name, c.is_favorite, c.created_at, c.last_used, c.pin_position, " \
     "c.kind, c.content_hash, c.secret, EXISTS (SELECT 1 FROM clip_rich r WHERE r.clip_id = c.id), " \
@@ -56,6 +74,19 @@ Entry readEntry(const Stmt& s)
     e.snippet = s.colInt(14) != 0;
     e.forgets = s.colInt(15) != 0;
     return e;
+}
+
+// The condition for a copy (alias c) to come after a place in a list that is newest first; bindPlace() fills it in.
+QString olderThan(qsizetype param)
+{
+    return QStringLiteral("(c.last_used, c.id) < (?%1, ?%2)").arg(param).arg(param + 1);
+}
+
+void bindPlace(Stmt& s, int param, const ListPlace& after)
+{
+    const bool top = after.id == 0; // sorts before every copy: no time starts with a ~
+    s.bindText(param, top ? QStringLiteral("~") : after.lastUsed.toUTC().toString(Qt::ISODateWithMs));
+    s.bindInt(param + 1, top ? std::numeric_limits<qint64>::max() : after.id);
 }
 
 bool looksSecret(const QString& text)
@@ -120,33 +151,14 @@ Repository::Repository(Db& db, Clock clock)
         RETURNING id, created_at = last_used)");
     m_imageDetails = std::make_unique<Stmt>(m_db, "SELECT width, height, thumbnail FROM clip_images WHERE clip_id = ?1");
 
-    // Recent shows every unfiled copy, and a filed one unless it was taken off Recent or its
-    // group (Favorites, for a starred copy in none) is kept out of it. A copy in a group is
-    // hidden by that group or any group above it.
-    // Written as two index-friendly parts: the newest unfiled copies (the (is_saved, last_used) index reads just
-    // those), and the filed ones (few) that Recent keeps. A single "is_saved = 0 OR ..." condition could not use an
-    // index and read and sorted the whole history on every refresh (50k copies: ~190 ms, on the GUI thread).
-    m_recentAll = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN ("
-                                               "SELECT id FROM (SELECT id FROM clips WHERE is_saved = 0 ORDER BY last_used DESC, id DESC LIMIT ?1) "
-                                               "UNION ALL SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 1 AND " IN_RECENT
-                                               " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1))"
-                                               " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1");
+    m_recentAll = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS FROM_RECENT_ALL);
 
     m_recentUnsaved = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS R"( FROM clips c
-        WHERE c.is_saved = 0
+        WHERE c.is_saved = 0 AND (c.last_used, c.id) < (?2, ?3)
         ORDER BY c.last_used DESC, c.id DESC LIMIT ?1)");
 
-    m_recentUnpinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN ("
-                                                    "SELECT id FROM (SELECT id FROM clips WHERE is_saved = 0 AND pin_position IS NULL "
-                                                    "ORDER BY last_used DESC, id DESC LIMIT ?1) "
-                                                    "UNION ALL SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 1 "
-                                                    "AND c.pin_position IS NULL AND " IN_RECENT
-                                                    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1))"
-                                                    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1");
-
-    m_pinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS R"( FROM clips c
-        WHERE c.pin_position IS NOT NULL
-        ORDER BY c.pin_position, c.id LIMIT ?1)");
+    m_recentUnpinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS FROM_RECENT_UNPINNED);
+    m_pinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS FROM_PINNED);
 
     m_get = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id = ?1");
     m_touch = std::make_unique<Stmt>(m_db, "UPDATE clips SET last_used = ?2 WHERE id = ?1");
@@ -694,18 +706,20 @@ std::vector<Entry> Repository::collect(Stmt& stmt)
     return result;
 }
 
-std::vector<Entry> Repository::recent(int limit, bool unsavedOnly)
+std::vector<Entry> Repository::recent(int limit, bool unsavedOnly, const ListPlace& after)
 {
     Stmt& s = unsavedOnly ? *m_recentUnsaved : *m_recentAll;
     s.reset();
     s.bindInt(1, limit);
+    bindPlace(s, 2, after);
     return collect(s);
 }
 
-std::vector<Entry> Repository::recentUnpinned(int limit)
+std::vector<Entry> Repository::recentUnpinned(int limit, const ListPlace& after)
 {
     m_recentUnpinned->reset();
     m_recentUnpinned->bindInt(1, limit);
+    bindPlace(*m_recentUnpinned, 2, after);
     return collect(*m_recentUnpinned);
 }
 
@@ -784,6 +798,25 @@ std::vector<Entry> Repository::pinned(int limit)
     return collect(*m_pinned);
 }
 
+std::vector<qint64> Repository::listedIds(int recentLimit, std::optional<int> pinnedLimit)
+{
+    std::vector<qint64> ids;
+    const auto add = [&ids](Stmt& s, int limit) {
+        s.bindInt(1, limit);
+        while (s.step()) {
+            ids.push_back(s.colInt(0));
+        }
+    };
+    if (pinnedLimit) {
+        Stmt pinned(m_db, "SELECT c.id" FROM_PINNED);
+        add(pinned, *pinnedLimit);
+    }
+    Stmt recent(m_db, pinnedLimit ? "SELECT c.id" FROM_RECENT_UNPINNED : "SELECT c.id" FROM_RECENT_ALL);
+    bindPlace(recent, 2, {});
+    add(recent, recentLimit);
+    return ids;
+}
+
 std::vector<Entry> Repository::favorites()
 {
     Stmt s(m_db, "SELECT " CLIP_COLUMNS R"( FROM clips c INDEXED BY idx_clips_filed
@@ -792,12 +825,32 @@ std::vector<Entry> Repository::favorites()
     return collect(s);
 }
 
-std::vector<Entry> Repository::search(const QString& query, int limit, SearchMode mode)
+namespace {
+
+QString idList(const std::vector<qint64>& ids)
+{
+    QStringList list;
+    for (const qint64 id : ids) {
+        list << QString::number(id);
+    }
+    return list.join(QLatin1Char(','));
+}
+
+} // namespace
+
+std::vector<Entry> Repository::searchAmong(const std::vector<qint64>& ids, const QString& query, int limit, const ListPlace& after)
+{
+    SearchFilter filter = SearchFilter::parse(query);
+    filter.among = ids;
+    return searchFiltered(filter, limit, after);
+}
+
+std::vector<Entry> Repository::search(const QString& query, int limit, SearchMode mode, const ListPlace& after)
 {
     if (query.contains(QLatin1Char(':'))) {
         const SearchFilter filter = SearchFilter::parse(query);
         if (filter.hasFilters()) {
-            return searchFiltered(filter, limit);
+            return searchFiltered(filter, limit, after);
         }
     }
     const QStringList tokens = fts::tokenize(query);
@@ -811,12 +864,12 @@ std::vector<Entry> Repository::search(const QString& query, int limit, SearchMod
     for (const QString& token : tokens) {
         (fts::canUseTrigram({token}) ? longTokens : shortTokens) << token;
     }
-    auto found = mode == SearchMode::ForceLike || longTokens.isEmpty() ? searchLike(tokens, limit)
-                                                                       : searchIndexed(longTokens, shortTokens, limit);
-    return mergeNewest(std::move(found), searchPictureText(tokens, limit), limit); // pictures: by the text read from them
+    auto found = mode == SearchMode::ForceLike || longTokens.isEmpty() ? searchLike(tokens, limit, after)
+                                                                       : searchIndexed(longTokens, shortTokens, limit, after);
+    return mergeNewest(std::move(found), searchPictureText(tokens, limit, after), limit); // pictures: by the text read from them
 }
 
-std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool newestOnly)
+std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool newestOnly, const std::vector<qint64>* among)
 {
     if (query.contains(QLatin1Char(':')) && SearchFilter::parse(query).hasFilters()) {
         return {};
@@ -853,8 +906,11 @@ std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool 
     if (newest.step()) {
         fromId = newest.colInt(0) - (newestOnly ? kNearNewest : kNearWindow);
     }
-    Stmt s(m_db, "SELECT " CLIP_COLUMNS " FROM clips c JOIN (SELECT rowid AS rid FROM clips_fts WHERE clips_fts MATCH ?1 "
-                 "AND rowid > ?3 ORDER BY rank LIMIT ?2) f ON f.rid = c.id");
+    const QString only = among ? QStringLiteral("AND +rowid IN (%1) ").arg(idList(*among)) : QString();
+    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c JOIN (SELECT rowid AS rid FROM clips_fts WHERE clips_fts MATCH ?1 "
+                                       "AND rowid > ?3 %1ORDER BY rank LIMIT ?2) f ON f.rid = c.id")
+                            .arg(only);
+    Stmt s(m_db, sql.toUtf8());
     s.bindText(1, phrases.join(QLatin1String(" OR "))).bindInt(2, kNearCandidates).bindInt(3, fromId);
     std::vector<Entry> found;
     // Read one by one, and no further once the budget is spent: a candidate can be a megabyte of text. Each mistyped
@@ -893,21 +949,23 @@ std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool 
     return found;
 }
 
-std::vector<Entry> Repository::searchPictureText(const QStringList& tokens, int limit)
+std::vector<Entry> Repository::searchPictureText(const QStringList& tokens, int limit, const ListPlace& after)
 {
     QStringList where;
     for (int i = 1; i <= tokens.size(); ++i) {
         where << QStringLiteral(R"(t.text LIKE ?%1 ESCAPE '\')").arg(i);
     }
     const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c JOIN clip_text t ON t.clip_id = c.id "
-                                       "WHERE %1 ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
+                                       "WHERE %1 AND %3 ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
                             .arg(where.join(QLatin1String(" AND ")))
-                            .arg(tokens.size() + 1);
+                            .arg(tokens.size() + 1)
+                            .arg(olderThan(tokens.size() + 2));
     Stmt s(m_db, sql.toUtf8());
     for (int i = 0; i < tokens.size(); ++i) {
         s.bindText(i + 1, fts::likePattern(tokens[i]));
     }
     s.bindInt(int(tokens.size()) + 1, limit);
+    bindPlace(s, int(tokens.size()) + 2, after);
     return collect(s);
 }
 
@@ -956,15 +1014,15 @@ Stmt& Repository::indexedStatement(int shortCount)
         const QString shortWords = shortCount == 0 ? QString() : QLatin1String(" AND ") + likeConditions(3, shortCount);
         const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN ("
                                            "SELECT c.id FROM clips c INDEXED BY idx_clips_lastused "
-                                           "WHERE +c.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?1)%1 ORDER BY c.last_used DESC, c.id DESC LIMIT ?2) "
+                                           "WHERE +c.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?1)%1 AND %2 ORDER BY c.last_used DESC, c.id DESC LIMIT ?2) "
                                            "ORDER BY c.last_used DESC, c.id DESC")
-                                .arg(shortWords);
+                                .arg(shortWords, olderThan(shortCount + 3));
         stmt = std::make_unique<Stmt>(m_db, sql.toUtf8());
     }
     return *stmt;
 }
 
-std::vector<Entry> Repository::searchIndexed(const QStringList& longTokens, const QStringList& shortTokens, int limit)
+std::vector<Entry> Repository::searchIndexed(const QStringList& longTokens, const QStringList& shortTokens, int limit, const ListPlace& after)
 {
     Stmt& s = indexedStatement(int(shortTokens.size()));
     s.reset();
@@ -972,6 +1030,7 @@ std::vector<Entry> Repository::searchIndexed(const QStringList& longTokens, cons
     for (int i = 0; i < shortTokens.size(); ++i) {
         s.bindText(i + 3, fts::likePattern(shortTokens[i]));
     }
+    bindPlace(s, int(shortTokens.size()) + 3, after);
     return collect(s);
 }
 
@@ -982,11 +1041,12 @@ Stmt& Repository::likeStatement(int tokenCount)
         return *it->second;
     }
 
-    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN (SELECT c.id FROM clips c WHERE %1 "
+    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN (SELECT c.id FROM clips c WHERE %1 AND %3 "
                                        "ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2) "
                                        "ORDER BY c.last_used DESC, c.id DESC")
                             .arg(likeConditions(1, tokenCount))
-                            .arg(tokenCount + 1);
+                            .arg(tokenCount + 1)
+                            .arg(olderThan(tokenCount + 2));
 
     auto stmt = std::make_unique<Stmt>(m_db, sql.toUtf8());
     Stmt& ref = *stmt;
@@ -1000,11 +1060,17 @@ void Repository::filterWhere(const SearchFilter& filter, QStringList& where, QSt
         binds << value;
         return QStringLiteral("?%1").arg(binds.size());
     };
+    if (filter.among) {
+        where << QStringLiteral("c.id IN (%1)").arg(idList(*filter.among));
+    }
     if (filter.images) {
         where << QStringLiteral("c.kind = 'image'");
     }
     if (filter.textOnly) {
-        where << QStringLiteral("c.kind = 'text' AND c.secret = 0");
+        // Nearly every copy is text. Asked for by kind, SQLite would test and sort all of them, while the last_used index
+        // brings them newest first and stops at the limit. The pictures come from the kind index alone: a row's own kind is
+        // stored after its text, which would be read past for each copy.
+        where << QStringLiteral("c.id NOT IN (SELECT id FROM clips WHERE kind = 'image') AND c.secret = 0");
     }
     if (filter.pinned) {
         where << QStringLiteral("c.pin_position IS NOT NULL");
@@ -1032,20 +1098,24 @@ void Repository::filterWhere(const SearchFilter& filter, QStringList& where, QSt
     }
 }
 
-std::vector<Entry> Repository::searchFiltered(const SearchFilter& filter, int limit)
+std::vector<Entry> Repository::searchFiltered(const SearchFilter& filter, int limit, const ListPlace& after)
 {
     QStringList where;
     QStringList binds; // text values, bound in order as ?1, ?2, ...
     filterWhere(filter, where, binds);
-    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c WHERE %1 "
-                                       "ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
+    // Pictures are few: with statistics, which know only the average per kind, SQLite would walk the whole history for them.
+    const QString index = filter.images && !filter.among ? QStringLiteral(" INDEXED BY idx_clips_kind_saved_lastused") : QString();
+    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c%4 WHERE %1 "
+                                       "AND %3 ORDER BY c.last_used DESC, c.id DESC LIMIT ?%2")
                             .arg(where.join(QLatin1String(" AND ")))
-                            .arg(binds.size() + 1);
+                            .arg(binds.size() + 1)
+                            .arg(olderThan(binds.size() + 2), index);
     Stmt s(m_db, sql.toUtf8());
     for (int i = 0; i < binds.size(); ++i) {
         s.bindText(i + 1, binds[i]);
     }
     s.bindInt(int(binds.size()) + 1, limit);
+    bindPlace(s, int(binds.size()) + 2, after);
     return collect(s);
 }
 
@@ -1070,7 +1140,7 @@ std::vector<qint64> Repository::regexCandidateIds(const SearchFilter& filter)
     return ids;
 }
 
-std::vector<Entry> Repository::searchLike(const QStringList& tokens, int limit)
+std::vector<Entry> Repository::searchLike(const QStringList& tokens, int limit, const ListPlace& after)
 {
     Stmt& s = likeStatement(int(tokens.size()));
     s.reset();
@@ -1078,6 +1148,7 @@ std::vector<Entry> Repository::searchLike(const QStringList& tokens, int limit)
         s.bindText(i + 1, fts::likePattern(tokens[i]));
     }
     s.bindInt(int(tokens.size()) + 1, limit);
+    bindPlace(s, int(tokens.size()) + 2, after);
     return collect(s);
 }
 

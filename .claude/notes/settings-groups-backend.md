@@ -115,7 +115,7 @@ shared by the three rule editors (password, auto-forget, paste keys). Tests: `ts
 `SettingsDialog`: a `QListWidget` sidebar (`sidebar()`) drives a `QTabWidget` whose tab bar is hidden (`tabs()`; tests and code
 still use tab indexes/`tabText`, `pageIndex(title)` finds one), inside a `QStackedLayout` that swaps the pages for the search
 results. Pages: General (look/start, help and support, updates), History & storage (what is kept, pictures, privacy), Popup &
-pasting (the popup, pasting), then Groups, Passwords, Backup, Sync, Paste as, Translation (only when language packs are
+pasting (the popup, pasting), Search (`createSearchPage`: scope, and the rows of `searchhelp::rows`), then Groups, Passwords, Backup, Sync, Paste as, Translation (only when language packs are
 offered). A page is added with `addPage` in the constructor; add its widget to `m_pages` via `addPage` so search sees it.
 Search (`updateSearch`, `searchEntries`) walks each page: group titles, a label + its buddy (name = label, text also holds the
 buddy's tooltip), buttons/boxes with text, notes. Hidden widgets are skipped (the update section is hidden by `setUpdates` in the

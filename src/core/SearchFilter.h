@@ -5,6 +5,7 @@
 #include <QStringList>
 
 #include <optional>
+#include <vector>
 
 namespace clipitto {
 
@@ -21,6 +22,7 @@ struct SearchFilter {
     std::optional<QString> group; // empty: any group
     std::optional<QString> note; // empty: has a note
     std::optional<QDateTime> since; // last copied or used at or after this (UTC)
+    std::optional<std::vector<qint64>> among; // only these copies: set by the caller (search_all = false), never typed
 
     bool hasFilters() const { return images || textOnly || pinned || starred || group || note || since; }
 

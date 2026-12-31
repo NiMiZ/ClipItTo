@@ -3,6 +3,21 @@
 Every release, newest first. Each one is also on its [GitHub release page](https://github.com/NiMiZ/ClipItTo/releases).
 This file is made from `docs/releases/` by `scripts/changelog.sh`: edit those files, not this one.
 
+## ClipItTo 1.11.0: scroll to older copies, a Search page in Settings
+
+**New (3)**
+- **Scroll to older copies.** The list starts with the 50 newest copies (it was 20). Scroll to its end and older ones are added, up
+  to 200. Both numbers are in Settings › Popup & pasting (*Copies listed*, *Scrolling loads up to*). If you have saved your
+  settings before, *Copies listed* keeps the number you have, often 20: set it to 50 there.
+- **Settings › Search** lists everything the search box understands: the filters (`img:`, `pin:`, `group:`, `since:`…), `re:`
+  patterns, the password search and the keys. *Search shortcuts…* under the popup's shortcut opens it.
+- **Search the whole history** (on, as before) can be turned off on that page: a search then looks only through the copies the
+  list shows (*Pinned* and *Recent*, as far as it scrolls). *Matches listed* sets how many results a search
+  shows at first (100); scrolling adds older ones, up to 2,000.
+
+**Changed (1)**
+- *Faster close matches* moved from History & storage to the Search page.
+
 ## ClipItTo 1.10.1: stays hidden when Windows starts, pastes only where you came from
 
 **Fixed (10)**

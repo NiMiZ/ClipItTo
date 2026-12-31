@@ -33,7 +33,9 @@ enum class QuickPasteFrom { Latest, Pinned, Starred };
 // User settings from ~/.config/clipitto/config.toml. Missing or invalid keys fall back to defaults.
 struct Config {
     int maxHistory = 1000; // unsaved items kept; pinned, starred and grouped ones don't count
-    int recentCount = 20; // copies listed when the search box is empty
+    int recentCount = 50; // copies listed when the search box is empty
+    int scrollCount = 200; // scrolling down the list loads older ones, up to this many (recentCount or less: none)
+    int searchResults = 100; // a search first lists this many matches, the newest; scrolling loads older ones
     int previewLines = 1; // text lines shown per copy
     bool showSavedOnTop = true; // the Pinned list above recent copies
     int savedCap = 15; // at most this many pinned copies listed (pins themselves are capped at 10)
@@ -46,6 +48,7 @@ struct Config {
     // AI tools and scripts may list, search, read and copy the history through the command line (AiAccess.h). Off by
     // default: nothing can read the history from outside until the user says so. Passwords stay off limits either way.
     bool aiAccess = false;
+    bool searchAll = true; // search the whole history; off: only the copies listed while the search box is empty
     // Close matches (a search that found nothing as typed) look only at the newest copies: for a very large history.
     bool closeMatchesNewestOnly = false;
     // At start-up, when the clipboard is empty (after a restart of the computer), the latest copy is put back on it.

@@ -120,10 +120,11 @@ public:
 
     // Newest first. With unsavedOnly, pinned, starred and grouped items are excluded; else the
     // filed copies that are on Recent (see takeOffRecent and the hidden-from-Recent groups).
-    std::vector<Entry> recent(int limit, bool unsavedOnly);
+    // With `after`: the copies that follow that place.
+    std::vector<Entry> recent(int limit, bool unsavedOnly, const ListPlace& after = {});
     // The copy history: newest (last copied) first, each text once, leaving out pinned copies
     // (the popup lists those above). Filed copies that are on Recent are included.
-    std::vector<Entry> recentUnpinned(int limit);
+    std::vector<Entry> recentUnpinned(int limit, const ListPlace& after = {});
     // Takes a filed (starred, pinned or grouped) copy off Recent without unfiling it; copying
     // it again brings it back. Does nothing for an unfiled copy.
     void takeOffRecent(qint64 id);
@@ -145,7 +146,13 @@ public:
     std::vector<Entry> favorites();
     // Saved matches first, then by relevance (note > group > content), then recency.
     // Returns nothing for a blank query.
-    std::vector<Entry> search(const QString& query, int limit = 100, SearchMode mode = SearchMode::Auto);
+    // With `after`: the matches that follow that place.
+    std::vector<Entry> search(const QString& query, int limit = 100, SearchMode mode = SearchMode::Auto, const ListPlace& after = {});
+    // The copies the popup lists while the search box is empty: the newest `recentLimit` of Recent, and with `pinnedLimit`
+    // the pinned ones above them (Recent leaves those out then).
+    std::vector<qint64> listedIds(int recentLimit, std::optional<int> pinnedLimit);
+    // search(), filters included, in these copies only.
+    std::vector<Entry> searchAmong(const std::vector<qint64>& ids, const QString& query, int limit = 100, const ListPlace& after = {});
     // For when search() found nothing: the copies that hold every word of `query`, where a word of 5 characters or more
     // may be mistyped (NearMatch.h), newest first. Nothing for a query with filters (`is:`, `group:`…) or without such
     // a word. Looks at the kNearCandidates copies that share the most letter groups with the words, and at no more than
@@ -156,7 +163,9 @@ public:
     // of a very large history is what takes time (50,000 copies: over 100 ms on the GUI thread on a busy machine).
     static constexpr qint64 kNearWindow = 20000;
     static constexpr qint64 kNearNewest = 5000;
-    std::vector<Entry> searchNear(const QString& query, int limit = 100, bool newestOnly = false);
+    // With `among`, only these copies.
+    std::vector<Entry> searchNear(const QString& query, int limit = 100, bool newestOnly = false,
+                                  const std::vector<qint64>* among = nullptr);
 
     // Regex search (RegexSearch.h): the ids of the copies that pass the ordinary filters and words of `filter`, newest
     // first (one sort, no row data); the caller reads them one by one with get(). Every kind comes back, passwords too:
@@ -450,11 +459,11 @@ private:
     bool checkpoint(); // WAL folded in and truncated; false if a reader kept it busy
     void scrub(); // after removing text: search index merged, WAL folded in
     void loadImageDetails(Entry& entry);
-    std::vector<Entry> searchLike(const QStringList& tokens, int limit);
-    std::vector<Entry> searchIndexed(const QStringList& longTokens, const QStringList& shortTokens, int limit);
-    std::vector<Entry> searchPictureText(const QStringList& tokens, int limit);
+    std::vector<Entry> searchLike(const QStringList& tokens, int limit, const ListPlace& after);
+    std::vector<Entry> searchIndexed(const QStringList& longTokens, const QStringList& shortTokens, int limit, const ListPlace& after);
+    std::vector<Entry> searchPictureText(const QStringList& tokens, int limit, const ListPlace& after);
     static std::vector<Entry> mergeNewest(std::vector<Entry> a, std::vector<Entry> b, int limit);
-    std::vector<Entry> searchFiltered(const SearchFilter& filter, int limit);
+    std::vector<Entry> searchFiltered(const SearchFilter& filter, int limit, const ListPlace& after);
     static void filterWhere(const SearchFilter& filter, QStringList& where, QStringList& binds);
     Stmt& likeStatement(int tokenCount);
     Stmt& indexedStatement(int shortCount);

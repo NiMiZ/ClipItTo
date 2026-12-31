@@ -66,6 +66,8 @@ private slots:
     {
         QVERIFY(!Config().restoreClipboard); // off by default: nothing is put on the clipboard unasked
         QVERIFY(Config::fromToml("restore_clipboard = true\n").restoreClipboard);
+        QVERIFY(Config().searchAll);
+        QVERIFY(!Config::fromToml("search_all = false\n").searchAll);
         QVERIFY(!Config().closeMatchesNewestOnly);
         QVERIFY(Config::fromToml("close_matches_newest_only = true\n").closeMatchesNewestOnly);
         Config on;
@@ -524,7 +526,9 @@ private slots:
     {
         const Config c;
         QCOMPARE(c.maxHistory, 1000);
-        QCOMPARE(c.recentCount, 20);
+        QCOMPARE(c.recentCount, 50);
+        QCOMPARE(c.scrollCount, 200);
+        QCOMPARE(c.searchResults, 100);
         QVERIFY(c.showSavedOnTop);
         QVERIFY(c.pasteOnEnter); // paste after choosing is the default
         QVERIFY(c.clickToCopy == ClickMode::Single);
@@ -694,7 +698,7 @@ private slots:
         QVERIFY(Config::load(path).save(path));
         QFile fixed(path);
         QVERIFY(fixed.open(QIODevice::ReadOnly));
-        QVERIFY(fixed.readAll().contains("recent_count = 20"));
+        QVERIFY(fixed.readAll().contains("recent_count = 50"));
         fixed.close();
     }
 
@@ -760,7 +764,7 @@ private slots:
     void newFileHasAlignedComments()
     {
         const std::string text = Config{}.toToml();
-        QVERIFY(text.find("recent_count = 20               # copies listed") != std::string::npos);
+        QVERIFY(text.find("recent_count = 50               # copies listed") != std::string::npos);
         QVERIFY(text.find("theme = \"system\"                # system | light | dark") != std::string::npos);
     }
 

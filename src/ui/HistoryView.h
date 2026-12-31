@@ -68,6 +68,7 @@ protected:
     bool viewportEvent(QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
     QModelIndex moveCursor(CursorAction action, Qt::KeyboardModifiers modifiers) override;
     void paintEvent(QPaintEvent* event) override;
     void drawBranches(QPainter*, const QRect&, const QModelIndex&) const override {}
@@ -76,6 +77,7 @@ private:
     QModelIndex lastSelectable() const;
 
     HistoryModel* m_model = nullptr;
+    bool m_barPulledBack = false; // the next change of the scroll bar is Qt fitting it to a shorter list
     std::function<bool()> m_spacePreviews;
     QString m_emptyText;
     bool m_emptyAsList = false;

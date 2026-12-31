@@ -100,6 +100,13 @@ public:
     void setContent(std::vector<Section> sections, const std::vector<GroupData>& groups = {},
                     const std::vector<Entry>& favorites = {}, GroupReader readGroup = {});
 
+    // After setContent: `more` is called when the user reaches the end of the list, and brings the copies that follow with
+    // addEntries(), at once or later. Empty: the list is complete. Not through canFetchMore: Qt's views would also ask by
+    // themselves, while they are laid out and until the window is full.
+    void setMore(std::function<void()> more) { m_more = std::move(more); }
+    void loadMore();
+    void addEntries(const std::vector<Entry>& entries); // to the last section
+
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -138,6 +145,7 @@ public:
 
 private:
     struct Node;
+    void appendEntries(Node* node, const std::vector<Entry>& entries, bool recent);
     Node* nodeFor(const QModelIndex& index) const;
     QModelIndex indexFor(const Node* node) const;
     std::unique_ptr<Node> makeEntryNode(const Entry& entry, Node* parent) const;
@@ -148,6 +156,7 @@ private:
 
     std::unique_ptr<Node> m_root;
     GroupReader m_readGroup;
+    std::function<void()> m_more;
     std::vector<Node*> m_quick; // the numbered copies, number 1 first
     bool m_quickInTree = false; // they are in the group tree (starred), not in the sections
     int m_previewLines = 1;

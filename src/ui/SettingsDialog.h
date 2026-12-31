@@ -249,6 +249,9 @@ public:
     QSpinBox* imagesBox() const { return m_images; }
     QLineEdit* ocrLanguagesEdit() const { return m_ocrLanguages; }
     QCheckBox* indexPicturesBox() const { return m_indexPictures; }
+    QSpinBox* scrollBox() const { return m_scroll; }
+    QSpinBox* searchResultsBox() const { return m_searchResults; }
+    QCheckBox* searchAllBox() const { return m_searchAll; }
     QCheckBox* closeMatchesNewestOnlyBox() const { return m_closeNewestOnly; }
     QCheckBox* keepFormattingBox() const { return m_keepFormatting; }
     QCheckBox* debugLogBox() const { return m_debugLog; }
@@ -347,6 +350,7 @@ public:
     };
     const QList<SearchHit>& searchHits() const { return m_hits; }
     void goToHit(int index); // shows its page, outlines the matches there and focuses the setting
+    QWidget* createSearchPage(const Config& config);
     int pageIndex(const QString& title) const; // -1 when there is no such page
     QKeySequenceEdit* shortcutEdit() const { return m_shortcut; }
     QLabel* shortcutStatus() const { return m_shortcutStatus; }
@@ -479,6 +483,9 @@ private:
     QSpinBox* m_images;
     QLineEdit* m_ocrLanguages;
     QCheckBox* m_indexPictures;
+    QSpinBox* m_scroll = nullptr;
+    QSpinBox* m_searchResults = nullptr;
+    QCheckBox* m_searchAll = nullptr;
     QCheckBox* m_closeNewestOnly = nullptr;
     QCheckBox* m_keepFormatting;
     QCheckBox* m_ignoreWhileGaming;

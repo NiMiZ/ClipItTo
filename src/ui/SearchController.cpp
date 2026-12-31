@@ -45,14 +45,21 @@ SearchController::~SearchController() = default;
 void SearchController::applyConfig(const Config& config)
 {
     m_recentCount = config.recentCount;
+    m_scrollCount = config.scrollCount;
+    m_searchLimit = config.searchResults;
+    resetScroll();
     m_savedCap = config.savedCap;
     m_showSavedOnTop = config.showSavedOnTop;
+    m_searchAll = config.searchAll;
     m_debounce.setInterval(config.searchDebounceMs);
     m_model.setPreviewLines(config.previewLines);
 }
 
 void SearchController::setQuery(const QString& query)
 {
+    if (query != m_query) {
+        m_results = m_searchLimit;
+    }
     m_query = query;
     cancelRegex(); // the next keystroke ends a scan that is still going
     if (m_query.trimmed().isEmpty() || (searchhelp::isHelpQuery(m_query) && !m_passwordSearch)) {
@@ -104,6 +111,62 @@ void SearchController::startWholeMatch()
     });
 }
 
+std::vector<qint64> SearchController::listedIds(int recentLimit)
+{
+    return m_repo.listedIds(recentLimit, m_showSavedOnTop ? std::optional(m_savedCap) : std::nullopt);
+}
+
+// Recent is the copy history (starred and grouped copies too, also found in the group tree); pinned copies are listed above
+// it, so it leaves those out.
+std::vector<Entry> SearchController::recentPage(int limit, const ListPlace& after)
+{
+    return m_showSavedOnTop ? m_repo.recentUnpinned(limit, after) : m_repo.recent(limit, /*unsavedOnly=*/false, after);
+}
+
+std::vector<Entry> SearchController::searchPage(int limit, const ListPlace& after)
+{
+    return m_searchAll ? m_repo.search(m_query, limit, db::Repository::SearchMode::Auto, after)
+                       : m_repo.searchAmong(listedIds(listLimit()), m_query, limit, after);
+}
+
+void SearchController::loadMore()
+{
+    if (m_scan || m_debounce.isActive()) {
+        return; // already on its way, or the list is about to change
+    }
+    if (m_pausedScan) {
+        m_scan = std::move(m_pausedScan);
+        m_scan->resume(std::min(kScrollStep, kMaxResults - m_results));
+        m_scanAppends = true;
+        m_regexTimer.start();
+        return;
+    }
+    const bool searching = !m_query.trimmed().isEmpty();
+    int& listed = searching ? m_results : m_shown;
+    const int limit = searching ? kMaxResults : listLimit();
+    const int step = std::min(kScrollStep, limit - listed);
+    std::vector<Entry> more;
+    try {
+        more = searching ? searchPage(step, m_end) : recentPage(step, m_end);
+    } catch (const db::DbError& e) {
+        qCWarning(lcSearch) << "reading older copies failed:" << e.what();
+        return; // scrolling again tries again
+    }
+    listed += int(more.size());
+    if (int(more.size()) < step || listed >= limit) {
+        m_model.setMore({});
+    }
+    setEnd(more);
+    m_model.addEntries(more);
+}
+
+void SearchController::setEnd(const std::vector<Entry>& list)
+{
+    if (!list.empty()) {
+        m_end = {list.back().lastUsed, list.back().id};
+    }
+}
+
 // An empty list (one section without a title), and the word that it changed.
 void SearchController::showNothing()
 {
@@ -131,7 +194,12 @@ void SearchController::setSuspended(bool suspended)
 void SearchController::cancelRegex()
 {
     m_regexTimer.stop();
+    if (m_pausedScan || m_scanAppends) {
+        m_model.setMore({}); // what would bring more matches ends here
+    }
     m_scan.reset();
+    m_pausedScan.reset();
+    m_scanAppends = false;
 }
 
 void SearchController::startRegex(const QString& query, bool synchronous)
@@ -148,10 +216,13 @@ void SearchController::startRegex(const QString& query, bool synchronous)
     }
     m_regexState = RegexState::Ok;
     RegexScan::Options options;
-    options.resultLimit = searchLimit;
+    options.resultLimit = m_results;
     options.budgetMs = m_regexBudgetMs;
-    m_scan = std::make_unique<RegexScan>(m_repo, rq.rest.isEmpty() ? SearchFilter() : SearchFilter::parse(rq.rest),
-                                         rq.regex, options);
+    SearchFilter filter = rq.rest.isEmpty() ? SearchFilter() : SearchFilter::parse(rq.rest);
+    if (!m_searchAll) {
+        filter.among = listedIds(listLimit());
+    }
+    m_scan = std::make_unique<RegexScan>(m_repo, filter, rq.regex, options);
     if (synchronous) {
         while (!m_scan->step()) {
         }
@@ -174,14 +245,27 @@ void SearchController::stepRegex()
         }
     } catch (const db::DbError& e) {
         qCWarning(lcSearch) << "query failed:" << e.what();
-        m_scan.reset();
-        showNothing();
+        const bool appends = m_scanAppends;
+        cancelRegex();
+        if (!appends) {
+            showNothing();
+        }
     }
 }
 
 void SearchController::finishRegex()
 {
     std::unique_ptr<RegexScan> scan = std::move(m_scan);
+    if (std::exchange(m_scanAppends, false)) {
+        m_results += int(scan->results().size());
+        m_model.addEntries(scan->results());
+        if (scan->hasMore() && m_results < kMaxResults) {
+            m_pausedScan = std::move(scan);
+        } else {
+            m_model.setMore({});
+        }
+        return;
+    }
     const bool stopped = scan->outcome() == RegexScan::Outcome::Stopped;
     m_regexState = stopped ? RegexState::Stopped : RegexState::Ok;
     if (stopped) {
@@ -194,6 +278,10 @@ void SearchController::finishRegex()
     std::vector<HistoryModel::Section> sections;
     sections.push_back({QString(), std::move(scan->results())});
     m_model.setContent(std::move(sections));
+    if (!stopped && scan->hasMore() && m_results < kMaxResults) {
+        m_pausedScan = std::move(scan);
+        m_model.setMore([this] { loadMore(); });
+    }
     emit updated();
 }
 
@@ -227,6 +315,7 @@ void SearchController::run(bool synchronous)
     std::vector<HistoryModel::Section> sections;
     std::vector<HistoryModel::GroupData> groups;
     std::vector<Entry> favorites;
+    bool more = false; // the list goes on when it is scrolled down
     m_needsUnlock = false;
     try {
         if (m_passwordSearch) {
@@ -256,7 +345,7 @@ void SearchController::run(bool synchronous)
                 }
                 m_needsUnlock = ids.empty() && !hashPending && !m_passwords->isUnlocked();
             } else if (m_passwords) {
-                ids = m_repo.secretIds(searchLimit); // the newest ones are all that is shown
+                ids = m_repo.secretIds(m_searchLimit); // the newest ones are all that is shown
             }
             std::vector<Entry> found;
             for (const qint64 id : ids) {
@@ -268,8 +357,8 @@ void SearchController::run(bool synchronous)
             std::stable_sort(found.begin(), found.end(), [](const Entry& a, const Entry& b) {
                 return a.lastUsed != b.lastUsed ? a.lastUsed > b.lastUsed : a.id > b.id;
             });
-            if (found.size() > std::size_t(searchLimit)) {
-                found.resize(std::size_t(searchLimit));
+            if (found.size() > std::size_t(m_searchLimit)) {
+                found.resize(std::size_t(m_searchLimit));
             }
             sections.push_back({QString(), std::move(found)});
         } else if (m_query.trimmed().isEmpty()) {
@@ -278,10 +367,9 @@ void SearchController::run(bool synchronous)
             }
             favorites = m_repo.favorites();
             auto pinned = m_showSavedOnTop ? m_repo.pinned(m_savedCap) : std::vector<Entry>{};
-            // Recent is the copy history (starred and grouped copies too, also found in the
-            // group tree); pinned copies are listed above it, so it leaves those out.
-            auto recent = m_showSavedOnTop ? m_repo.recentUnpinned(m_recentCount)
-                                           : m_repo.recent(m_recentCount, /*unsavedOnly=*/false);
+            auto recent = recentPage(m_shown, {});
+            more = int(recent.size()) == m_shown && m_shown < listLimit();
+            setEnd(recent);
             if (!pinned.empty()) {
                 sections.push_back({tr("Pinned"), std::move(pinned)});
                 // A header only separates something: with nothing pinned, recent stands alone.
@@ -290,12 +378,15 @@ void SearchController::run(bool synchronous)
                 sections.push_back({QString(), std::move(recent), /*recent=*/true});
             }
         } else {
-            auto found = m_repo.search(m_query, searchLimit);
+            auto found = searchPage(m_results, {});
             if (found.empty()) {
                 // Nothing holds these words as typed: the copies that hold them with a typing mistake, said to be that.
-                found = m_repo.searchNear(m_query, searchLimit, m_closeNewestOnly);
+                const std::vector<qint64> listed = m_searchAll ? std::vector<qint64>() : listedIds(listLimit());
+                found = m_repo.searchNear(m_query, m_searchLimit, m_closeNewestOnly, m_searchAll ? nullptr : &listed);
                 sections.push_back({found.empty() ? QString() : tr("Nothing matches exactly. Close matches:"), std::move(found)});
             } else {
+                more = int(found.size()) == m_results && m_results < kMaxResults;
+                setEnd(found);
                 sections.push_back({QString(), std::move(found)});
             }
         }
@@ -310,6 +401,9 @@ void SearchController::run(bool synchronous)
             return std::nullopt;
         }
     });
+    if (more) {
+        m_model.setMore([this] { loadMore(); });
+    }
     emit updated();
 }
 

@@ -213,14 +213,14 @@ private slots:
     void recentCountLimitsDefaultView()
     {
         TestDb t;
-        for (int i = 0; i < 30; ++i) {
+        for (int i = 0; i < 60; ++i) {
             t.repo->ingest(QStringLiteral("clip %1").arg(i));
         }
         HistoryModel m;
         SearchController c(*t.repo, m);
         c.refresh();
-        QCOMPARE(m.rowCount(), 20);
-        QCOMPARE(m.entryAt(m.index(0, 0))->content, QStringLiteral("clip 29"));
+        QCOMPARE(m.rowCount(), 50);
+        QCOMPARE(m.entryAt(m.index(0, 0))->content, QStringLiteral("clip 59"));
     }
 
     void groupTreeComesFirstWithSubGroupsThenCopies()
