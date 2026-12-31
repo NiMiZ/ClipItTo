@@ -444,6 +444,41 @@ private slots:
         QVERIFY_NO_STALL(wd, qPrintable(QStringLiteral("search scrolled: %1 over 50k").arg(query)));
     }
 
+    // Long copies, and the statistics SQLite gathers when ClipItTo closes: a plan that reads past every text shows only here.
+    void filtersDoNotReadPastLongTexts()
+    {
+        TestDb t;
+        {
+            clipitto::db::Transaction tx(t.db);
+            for (int i = 0; i < 3000; ++i) {
+                t.repo->ingest(QString(50000, QChar('a' + i % 26)) + QString::number(i));
+            }
+            tx.commit();
+        }
+        for (int i = 0; i < 30; ++i) {
+            t.repo->ingestImage(perf::fakePicture(i));
+        }
+        t.db.exec("ANALYZE");
+        const auto best = [](const char* what, const auto& work) { // of five: a busy machine only makes some of them slower
+            double ms = 1e9;
+            for (int i = 0; i < 5; ++i) {
+                QElapsedTimer timer;
+                timer.start();
+                work();
+                ms = std::min(ms, double(timer.nsecsElapsed()) / 1e6);
+            }
+            perf::note(what, QString::number(ms, 'f', 2));
+            return ms;
+        };
+        clipitto::SearchFilter text;
+        text.textOnly = true;
+        QCOMPARE(t.repo->search(QStringLiteral("img:")).size(), size_t(30));
+        QCOMPARE(t.repo->regexCandidateIds(text).size(), size_t(3000));
+        const double limit = double(StallWatchdog::scaled(4)); // reading past the texts takes twice that
+        QVERIFY(best("img: among 3,000 long copies (ms)", [&] { t.repo->search(QStringLiteral("img:")); }) < limit);
+        QVERIFY(best("text: re: ids of 3,000 long copies (ms)", [&] { t.repo->regexCandidateIds(text); }) < limit);
+    }
+
     void hoverPreviewOfABigPicture()
     {
         TestDb t;
