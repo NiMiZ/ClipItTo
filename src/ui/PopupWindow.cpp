@@ -670,6 +670,7 @@ void PopupWindow::showPopup(const QString& activationToken)
         emit aboutToShow();
         m_restore.reset();
         m_expanded.clear(); // the group tree starts collapsed
+        m_controller->resetScroll();
         m_openQuickGroups = true;
         if (isBusy()) {
             // keep the busy message; no queries

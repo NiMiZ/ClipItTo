@@ -1,8 +1,12 @@
 #pragma once
 
+#include "Entry.h"
+
 #include <QObject>
+#include <QSet>
 #include <QTimer>
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -67,13 +71,17 @@ public:
 
     int queriesRun() const { return m_queriesRun; } // for tests and diagnostics
 
-    static constexpr int searchLimit = 100;
+    // Back to the first recent_count copies: the popup opens. Until then a refresh keeps what scrolling has loaded.
+    void resetScroll() { m_shown = m_recentCount; }
 
 signals:
     void updated(); // the model was repopulated
 
 private:
-    std::vector<qint64> listedIds();
+    static constexpr int kScrollStep = 50; // copies loaded each time the end of the list is reached
+    int listLimit() const { return std::max(m_recentCount, m_scrollCount); }
+    std::vector<qint64> listedIds(int recentLimit);
+    std::vector<Entry> moreRecent();
     void showNothing();
     void run(bool synchronous = false);
     void startRegex(const QString& query, bool synchronous);
@@ -85,7 +93,11 @@ private:
     HistoryModel& m_model;
     QTimer m_debounce;
     QString m_query;
-    int m_recentCount = 20;
+    int m_recentCount = 50;
+    int m_scrollCount = 200;
+    int m_searchLimit = 100;
+    int m_shown = 50; // how many of Recent are listed now: recent_count, and more once scrolled
+    QSet<qint64> m_listed; // the copies in the list, pinned ones too
     int m_savedCap = 15;
     bool m_showSavedOnTop = true;
     bool m_searchAll = true;

@@ -440,6 +440,8 @@ Config Config::fromToml(std::string_view text, QStringList* warnings)
     Reader r(table, warnings);
     r.integer("max_history", config.maxHistory, 10, 1'000'000);
     r.integer("recent_count", config.recentCount, 1, 500);
+    r.integer("scroll_count", config.scrollCount, 1, 2000);
+    r.integer("search_results", config.searchResults, 10, 1000);
     r.integer("preview_lines", config.previewLines, 1, 10);
     r.boolean("show_saved_on_top", config.showSavedOnTop);
     r.integer("saved_cap", config.savedCap, 0, 500);
@@ -610,6 +612,8 @@ std::vector<Line> lines(const Config& c)
     return {
         {"max_history", std::to_string(c.maxHistory), "unsaved copies kept; pinned, starred and grouped ones are kept"},
         {"recent_count", std::to_string(c.recentCount), "copies listed when the search box is empty"},
+        {"scroll_count", std::to_string(c.scrollCount), "scrolling down the list loads older copies, up to this many"},
+        {"search_results", std::to_string(c.searchResults), "a search lists at most this many matches, the newest"},
         {"preview_lines", std::to_string(c.previewLines), "text lines shown per copy"},
         {"show_saved_on_top", tomlBool(c.showSavedOnTop), "list pinned copies above recent ones"},
         {"saved_cap", std::to_string(c.savedCap), ""},

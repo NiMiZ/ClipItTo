@@ -22,6 +22,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPlainTextEdit>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -440,6 +441,7 @@ private slots:
         Config config;
         config.hideOnFocusLoss = false;
         config.recentCount = 5;
+        config.scrollCount = 5;
         f.popup->applyConfig(config);
         f.popup->showPopup();
         const auto found = [&](const QString& query) {
@@ -469,6 +471,47 @@ private slots:
         config.showSavedOnTop = false; // one list by age: the old pinned copy is not in it
         f.popup->applyConfig(config);
         QCOMPARE(found(QStringLiteral("needle")), QSet<qint64>{fresh});
+    }
+
+    // Scrolling to the end loads older copies, up to scroll_count; a refresh keeps them, opening the popup again does not.
+    void scrollingDownLoadsOlderCopies()
+    {
+        Fixture f;
+        const qint64 pinned = f.add(QStringLiteral("pinned"));
+        f.t.repo->setPinned(pinned, true);
+        for (int i = 0; i < 300; ++i) {
+            f.add(QStringLiteral("copy %1").arg(i));
+        }
+        f.popup->showPopup();
+        const auto* model = f.popup->model();
+        QTest::qWait(50); // the view must not read on by itself
+        const int around = 3; // the Pinned header, the pinned copy, the Recent header
+        QCOMPARE(model->rowCount(), around + 50);
+        QScrollBar* bar = f.popup->view()->verticalScrollBar();
+        const auto toTheEnd = [&] {
+            bar->setValue(bar->maximum());
+            QTest::qWait(30);
+        };
+        toTheEnd();
+        QCOMPARE(model->rowCount(), around + 100);
+        const QModelIndex last = model->index(model->rowCount() - 1, 0);
+        QCOMPARE(model->entryAt(last)->content, QStringLiteral("copy 200")); // in order, none twice, none left out
+        QVERIFY(model->isRecent(last));
+        f.popup->refresh(); // a star, a new copy...
+        QCOMPARE(model->rowCount(), around + 100);
+        toTheEnd();
+        toTheEnd();
+        toTheEnd();
+        toTheEnd();
+        QCOMPARE(model->rowCount(), around + 200); // scroll_count
+        QCOMPARE(model->entryAt(model->index(model->rowCount() - 1, 0))->content, QStringLiteral("copy 100"));
+
+        f.popup->searchBar()->setText(QStringLiteral("copy"));
+        f.popup->refresh();
+        QCOMPARE(model->rowCount(), 100); // search_results
+        f.popup->hidePopup();
+        f.popup->showPopup();
+        QCOMPARE(model->rowCount(), around + 50);
     }
 
     void closeMatchesNeedEveryWordAndSkipFilters()

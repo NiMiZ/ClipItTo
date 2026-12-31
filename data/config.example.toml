@@ -2,7 +2,9 @@
 # Apply changes with `clipitto --reload` (or `systemctl --user reload clipitto`).
 
 max_history = 1000          # unsaved items kept; pinned, starred and grouped items are never pruned
-recent_count = 20           # recent copies shown when the search box is empty
+recent_count = 50           # recent copies shown when the search box is empty
+scroll_count = 200          # scrolling down to the end of the list loads older copies, up to this many in all
+search_results = 100        # a search lists at most this many matches, the newest
 preview_lines = 1           # text lines shown per copy (1 = the whole text squeezed on one line)
 show_saved_on_top = true    # list pinned copies (Ctrl+P, up to 10) above recent copies
 saved_cap = 15              # at most this many pinned copies in that list
@@ -104,7 +106,7 @@ password_ask_note = true    # after copying a new password, open ClipItTo with a
                             # (the app it came from is suggested)
 copy_sound = false          # true = play a short knock sound whenever a copy is received (Settings > General)
 search_all = true           # false = a search looks only through the copies listed while the search box is empty (Pinned and
-                            # Recent, see recent_count), not through the whole history
+                            # Recent, see scroll_count), not through the whole history
 close_matches_newest_only = false  # true = close matches (shown when a search finds nothing as typed) look only at the
                             # 5,000 newest copies instead of the 20,000 newest. For a history of tens of thousands of copies, where they can
                             # take a moment; older copies are then found only when typed exactly

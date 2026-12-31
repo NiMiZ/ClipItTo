@@ -10,6 +10,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScreen>
+#include <QScrollBar>
+#include <QWheelEvent>
 
 namespace clipitto::ui {
 
@@ -47,6 +49,22 @@ void HistoryView::setHistoryModel(HistoryModel* model)
     // A preview of a copy that is being removed (the Delete key, a sync) does not stay on screen.
     connect(model, &QAbstractItemModel::rowsAboutToBeRemoved, this, [this] { hideImagePreview(); });
     connect(model, &QAbstractItemModel::modelAboutToBeReset, this, [this] { hideImagePreview(); });
+    // Reaching the end, by dragging the scroll bar, the wheel or the keys, adds older copies.
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, model, [this, model](int value) {
+        if (value > 0 && value == verticalScrollBar()->maximum()) {
+            model->loadMoreRecent();
+        }
+    });
+}
+
+void HistoryView::wheelEvent(QWheelEvent* event)
+{
+    const QScrollBar* bar = verticalScrollBar();
+    const bool atEnd = bar->value() == bar->maximum(); // also a list too short to scroll
+    QTreeView::wheelEvent(event);
+    if (atEnd && m_model && event->angleDelta().y() < 0) {
+        m_model->loadMoreRecent();
+    }
 }
 
 void HistoryView::selectIndex(const QModelIndex& index)
@@ -314,6 +332,11 @@ void HistoryView::keyPressEvent(QKeyEvent* event)
         if (!current.isValid() || !nextSelectable(current, false).isValid()) {
             emit focusSearchRequested();
             return;
+        }
+        break;
+    case Qt::Key_Down:
+        if (m_model && current.isValid() && !nextSelectable(current, true).isValid()) {
+            m_model->loadMoreRecent(); // a list too short to scroll; below it the key moves on
         }
         break;
     case Qt::Key_Right:

@@ -392,6 +392,31 @@ private slots:
         QVERIFY_NO_STALL(wd, "popup 40 thumbnails first paint");
     }
 
+    // Scrolling on loads 50 older copies at a time, read on the GUI thread: also long ones and pictures.
+    void scrollingLoadsOlderCopies()
+    {
+        TestDb t;
+        for (int i = 0; i < 250; ++i) {
+            if (i % 5 == 0) {
+                t.repo->ingestImage(perf::fakePicture(i));
+            } else {
+                t.repo->ingest(QString(50000, QChar('a' + i % 26)) + QString::number(i));
+            }
+        }
+        PopupWindow popup(*t.repo, quietConfig());
+        StallWatchdog wd;
+        popup.showPopup();
+        QVERIFY(QTest::qWaitForWindowExposed(&popup));
+        QCOMPARE(popup.model()->rowCount(), 50);
+        QScrollBar* bar = popup.view()->verticalScrollBar();
+        for (int i = 0; i < 5; ++i) {
+            bar->setValue(bar->maximum());
+            QTest::qWait(30);
+        }
+        QCOMPARE(popup.model()->rowCount(), 200);
+        QVERIFY_NO_STALL(wd, "popup scrolling to 200 copies");
+    }
+
     void hoverPreviewOfABigPicture()
     {
         TestDb t;

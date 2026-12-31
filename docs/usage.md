@@ -196,9 +196,13 @@ command `clipitto --translate-selection` to a shortcut in your desktop's keyboar
 the latest copy (copy the text first). Step by step for GNOME, KDE, Xfce and Cinnamon, a mouse button, and a right-click
 entry for text files in Files, Dolphin or Thunar: [Translate from anywhere](translation.md#translate-from-anywhere).
 
-**What is searched.** The whole history: also the copies too old to be in the list, which shows only the newest ones
-(*Copies listed*, 20 by default, up to 500: Settings › Popup & pasting). The 100 newest matches are shown. To search only what
-the list shows (*Pinned* and *Recent*), untick *Settings › Search › Search the whole history* (`search_all = false`). Password
+**How far the list goes.** The popup lists the 50 newest copies (*Copies listed*, `recent_count`, 1-500). Scroll to the end of
+the list, with the wheel or the arrow keys, and older ones are added, up to 200 (*Scrolling loads up to*, `scroll_count`, 1-2,000).
+Both are in Settings › Popup & pasting. Older copies than that are found by searching.
+
+**What is searched.** The whole history: also the copies too old to be in the list. The 100 newest matches are listed
+(*Matches listed*, `search_results`, 10-1,000: Settings › Search). To search only what the list shows (*Pinned* and *Recent*, as
+far as it scrolls), untick *Settings › Search › Search the whole history* (`search_all = false`). Password
 searches and `clipitto --search` always look through everything. The Search page also lists every filter and key below;
 *Search shortcuts…* under the popup's shortcut opens it.
 

@@ -196,6 +196,8 @@ const std::map<QString, std::function<void(SettingsDialog&)>>& controlChanges()
         {"max_images", [](SettingsDialog& d) { d.imagesBox()->setValue(7); }},
         {"ocr_languages", [](SettingsDialog& d) { d.ocrLanguagesEdit()->setText(QStringLiteral("en, he")); }},
         {"index_pictures", [](SettingsDialog& d) { toggle(d.indexPicturesBox()); }},
+        {"scroll_count", [](SettingsDialog& d) { d.scrollBox()->setValue(321); }},
+        {"search_results", [](SettingsDialog& d) { d.searchResultsBox()->setValue(77); }},
         {"search_all", [](SettingsDialog& d) { toggle(d.searchAllBox()); }},
         {"close_matches_newest_only", [](SettingsDialog& d) { toggle(d.closeMatchesNewestOnlyBox()); }},
         {"keep_formatting", [](SettingsDialog& d) { toggle(d.keepFormattingBox()); }},
@@ -424,7 +426,7 @@ private slots:
         QTest::addColumn<QString>("key");
         QTest::addColumn<QString>("expected");
         const std::pair<const char*, const char*> rows[] = {
-            {"recent_count", "20"},       {"preview_lines", "1"},        {"max_history", "1000"},
+            {"recent_count", "50"},       {"preview_lines", "1"},        {"max_history", "1000"},
             {"max_images", "100"},        {"favorites_limit", "10"},     {"saved_cap", "15"},
             {"show_saved_on_top", "true"}, {"paste_on_enter", "true"},   {"latest_after_paste", "true"},
             {"paste_keys_per_app", "true"}, {"paste_keys_apps", "[]"},
@@ -463,7 +465,7 @@ private slots:
         DialogEnv env(false);
         auto d = env.open(Config{});
         QCOMPARE(d->themeBox()->currentData().toInt(), int(Theme::System));
-        QCOMPARE(d->copiesBox()->value(), 20);
+        QCOMPARE(d->copiesBox()->value(), 50);
         QCOMPARE(d->linesBox()->value(), 1);
         QCOMPARE(d->keptBox()->value(), 1000);
         QCOMPARE(d->imagesBox()->value(), 100);
@@ -614,16 +616,16 @@ private slots:
         QVERIFY(!rows.filter(QStringLiteral("#")).join(QString()).contains(QLatin1String("PINNED"), Qt::CaseInsensitive));
     }
 
-    void theFirstPopupListsTwentyCopiesLikeTheLabelSays()
+    void theFirstPopupListsFiftyCopiesLikeTheLabelSays()
     {
         QStringList copies;
-        for (int i = 0; i < 25; ++i) {
+        for (int i = 0; i < 55; ++i) {
             copies << QStringLiteral("copy %1").arg(i);
         }
         Env f({}, copies);
         QVERIFY(f.show());
-        QCOMPARE(f.model()->rowCount(), 20); // Config{}.recentCount, nothing else listed
-        QCOMPARE(rowsOf(f.model()).first(), QStringLiteral("copy 24"));
+        QCOMPARE(f.model()->rowCount(), 50); // Config{}.recentCount, nothing else listed
+        QCOMPARE(rowsOf(f.model()).first(), QStringLiteral("copy 54"));
     }
 
     void aFreshPopupSqueezesEveryCopyOntoOneLine()
@@ -925,6 +927,11 @@ private slots:
         QVERIFY(env.change([](SettingsDialog& d) { d.copiesBox()->setValue(5); }));
         QTRY_COMPARE(copies(), 5);
         QCOMPARE(rowsOf(popup->model()).at(1), QStringLiteral("copy 11")); // the newest stay
+        popup->view()->setFocus();
+        popup->view()->selectIndex(popup->model()->index(popup->model()->rowCount() - 1, 0));
+        QTest::keyClick(popup->view(), Qt::Key_Down); // too short to scroll: Down at the end loads the older ones too
+        QCOMPARE(copies(), 12);
+        QCOMPARE(popup->view()->currentIndex().data(HistoryModel::TitleRole).toString(), QStringLiteral("copy 6"));
         QVERIFY(env.change([](SettingsDialog& d) { d.copiesBox()->setValue(8); }));
         QTRY_COMPARE(copies(), 8);
         popup->hidePopup();
@@ -1180,10 +1187,13 @@ private slots:
         QVERIFY(onACopy());
         QTest::keyClick(view, Qt::Key_End);
         QVERIFY(onACopy());
-        QCOMPARE(view->currentIndex().data(HistoryModel::TitleRole).toString(), QStringLiteral("copy 40")); // 20 listed, newest first: the 20th is copy 40
+        QCOMPARE(view->currentIndex().data(HistoryModel::TitleRole).toString(), QStringLiteral("copy 10")); // 50 listed, newest first: the 50th is copy 10
         QVERIFY(view->visualRect(view->currentIndex()).intersects(view->viewport()->rect())); // scrolled to it
+        QTest::keyClick(view, Qt::Key_Down); // reaching the end loaded the older ones
+        QCOMPARE(view->currentIndex().data(HistoryModel::TitleRole).toString(), QStringLiteral("copy 9"));
+        QTest::keyClick(view, Qt::Key_End);
         QTest::keyClick(view, Qt::Key_Down); // nothing below
-        QCOMPARE(view->currentIndex().data(HistoryModel::TitleRole).toString(), QStringLiteral("copy 40"));
+        QCOMPARE(view->currentIndex().data(HistoryModel::TitleRole).toString(), QStringLiteral("copy 0"));
         QTest::keyClick(view, Qt::Key_Home);
         QVERIFY(onACopy());
         QCOMPARE(view->currentIndex().data(HistoryModel::TitleRole).toString(), QStringLiteral("copy 59"));

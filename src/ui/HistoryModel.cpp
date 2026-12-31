@@ -154,6 +154,7 @@ void HistoryModel::setContent(std::vector<Section> sections, const std::vector<G
     m_quick.clear();
     m_root = std::make_unique<Node>();
     m_readGroup = std::move(readGroup);
+    m_moreRecent = {};
 
     if (!groupList.empty() || !favorites.empty()) {
         auto rootNode = std::make_unique<Node>();
@@ -204,6 +205,31 @@ void HistoryModel::setContent(std::vector<Section> sections, const std::vector<G
         }
     }
     endResetModel();
+}
+
+void HistoryModel::loadMoreRecent()
+{
+    if (!m_moreRecent) {
+        return;
+    }
+    const std::vector<Entry> entries = m_moreRecent();
+    if (entries.empty()) {
+        m_moreRecent = {};
+    }
+    appendEntries(m_root.get(), entries, /*recent=*/true);
+}
+
+void HistoryModel::appendEntries(Node* node, const std::vector<Entry>& entries, bool recent)
+{
+    if (entries.empty()) {
+        return;
+    }
+    const int first = int(node->children.size());
+    beginInsertRows(indexFor(node), first, first + int(entries.size()) - 1);
+    for (const Entry& e : entries) {
+        node->add(makeEntryNode(e, node))->recent = recent;
+    }
+    endInsertRows();
 }
 
 HistoryModel::Node* HistoryModel::nodeFor(const QModelIndex& index) const
@@ -261,15 +287,7 @@ void HistoryModel::fetchMore(const QModelIndex& parent)
         return; // opening the group again tries again
     }
     group->unread = false;
-    if (entries->empty()) {
-        return;
-    }
-    const int first = int(group->children.size()); // after the sub-groups
-    beginInsertRows(parent, first, first + int(entries->size()) - 1);
-    for (const Entry& e : *entries) {
-        group->add(makeEntryNode(e, group));
-    }
-    endInsertRows();
+    appendEntries(group, *entries, /*recent=*/false); // after the sub-groups
 }
 
 QVariant HistoryModel::data(const QModelIndex& index, int role) const

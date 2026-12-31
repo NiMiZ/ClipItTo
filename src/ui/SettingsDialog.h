@@ -249,6 +249,8 @@ public:
     QSpinBox* imagesBox() const { return m_images; }
     QLineEdit* ocrLanguagesEdit() const { return m_ocrLanguages; }
     QCheckBox* indexPicturesBox() const { return m_indexPictures; }
+    QSpinBox* scrollBox() const { return m_scroll; }
+    QSpinBox* searchResultsBox() const { return m_searchResults; }
     QCheckBox* searchAllBox() const { return m_searchAll; }
     QCheckBox* closeMatchesNewestOnlyBox() const { return m_closeNewestOnly; }
     QCheckBox* keepFormattingBox() const { return m_keepFormatting; }
@@ -481,6 +483,8 @@ private:
     QSpinBox* m_images;
     QLineEdit* m_ocrLanguages;
     QCheckBox* m_indexPictures;
+    QSpinBox* m_scroll = nullptr;
+    QSpinBox* m_searchResults = nullptr;
     QCheckBox* m_searchAll = nullptr;
     QCheckBox* m_closeNewestOnly = nullptr;
     QCheckBox* m_keepFormatting;

@@ -423,6 +423,13 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_copies->setToolTip(tr("How many recent copies the popup lists when the search box is empty (1-500). "
                             "Searching looks through the whole history, unless you turn that off on the Search page."));
     popupForm->addRow(tr("Copies listed:"), m_copies);
+    m_scroll = new QSpinBox(this);
+    m_scroll->setObjectName(QStringLiteral("scrollCountBox"));
+    m_scroll->setRange(1, 2000);
+    m_scroll->setValue(config.scrollCount);
+    m_scroll->setToolTip(tr("Scrolling down to the end of the list loads older copies, up to this many recent copies in all "
+                            "(1-2,000). The same number as Copies listed, or less: nothing more is loaded."));
+    popupForm->addRow(tr("Scrolling loads up to:"), m_scroll);
 
     m_kept->setRange(10, 1'000'000);
     m_kept->setGroupSeparatorShown(true);
@@ -1798,10 +1805,16 @@ QWidget* SettingsDialog::createSearchPage(const Config& config)
     m_searchAll->setObjectName(QStringLiteral("searchAllBox"));
     m_searchAll->setChecked(config.searchAll);
     m_searchAll->setToolTip(QStringLiteral("<p>%1</p>").arg(
-        tr("On: a search looks through every copy ClipItTo keeps, also those too old to be in the list, and shows the 100 "
-           "newest that match. Off: only the copies listed while the search box is empty (Pinned and Recent; how many is "
-           "Copies listed, on the Popup & pasting page). A password search always looks at all your passwords.")));
+        tr("On: a search looks through every copy ClipItTo keeps, also those too old to be in the list. Off: only the "
+           "copies the list shows while the search box is empty (Pinned and Recent, as far as it scrolls: see the Popup & "
+           "pasting page). A password search always looks at all your passwords.")));
     scope->addRow(m_searchAll);
+    m_searchResults = new QSpinBox(page);
+    m_searchResults->setObjectName(QStringLiteral("searchResultsBox"));
+    m_searchResults->setRange(10, 1000);
+    m_searchResults->setValue(config.searchResults);
+    m_searchResults->setToolTip(tr("A search lists at most this many matches, the newest ones (10-1,000)."));
+    scope->addRow(tr("Matches listed:"), m_searchResults);
     m_closeNewestOnly = new QCheckBox(tr("Faster close matches: look only at the newest copies"), page);
     m_closeNewestOnly->setObjectName(QStringLiteral("closeMatchesNewestOnlyBox"));
     m_closeNewestOnly->setChecked(config.closeMatchesNewestOnly);
@@ -2270,6 +2283,8 @@ Config SettingsDialog::config() const
     Config c = m_config;
     c.theme = Theme(m_theme->currentData().toInt());
     c.recentCount = m_copies->value();
+    c.scrollCount = m_scroll->value();
+    c.searchResults = m_searchResults->value();
     c.maxHistory = m_kept->value();
     c.maxImages = m_images->value();
     c.ocrLanguages = m_ocrLanguages->text().trimmed();
