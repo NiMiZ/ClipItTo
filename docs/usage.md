@@ -196,6 +196,12 @@ command `clipitto --translate-selection` to a shortcut in your desktop's keyboar
 the latest copy (copy the text first). Step by step for GNOME, KDE, Xfce and Cinnamon, a mouse button, and a right-click
 entry for text files in Files, Dolphin or Thunar: [Translate from anywhere](translation.md#translate-from-anywhere).
 
+**What is searched.** The whole history: also the copies too old to be in the list, which shows only the newest ones
+(*Copies listed*, 20 by default, up to 500: Settings › Popup & pasting). The 100 newest matches are shown. To search only what
+the list shows (*Pinned* and *Recent*), untick *Settings › Search › Search the whole history* (`search_all = false`). Password
+searches and `clipitto --search` always look through everything. The Search page also lists every filter and key below;
+*Search shortcuts…* under the popup's shortcut opens it.
+
 **Search filters.** Type these next to your words to narrow the list (a filter alone works too):
 
 | Filter | Shows |
@@ -219,7 +225,7 @@ missed. Searches with filters, `re:` and password searches are always exact.
 
 Close matches cost a few milliseconds in a history of a few thousand copies. They look at the 20,000 newest copies;
 older ones are found only when typed exactly. In a very large history they can still take a moment while you type:
-*Settings › History & storage › Faster close matches: look only at the newest copies* (`close_matches_newest_only`,
+*Settings › Search › Faster close matches: look only at the newest copies* (`close_matches_newest_only`,
 off by default) limits them to the 5,000 newest. With 5,000 copies or fewer the setting changes nothing.
 
 **Help in the search box.** Type exactly `/?` (spaces around it are ignored) and the list shows what the box understands:
@@ -602,7 +608,8 @@ chosen page are on the right. **General** holds the shortcut, theme, the copy so
 installation…*, *Receive from phone…*, the diagnostic log (with *View the log…*) and the update check (not in the Microsoft Store build);
 **History & storage** what is kept (how many copies and pictures, formatting, letter case, reading text in pictures) and
 *Encrypt the history on disk*; **Popup & pasting** how the popup looks and opens, and what happens after you choose a copy
-(paste keys, per-program rules, keyboard layouts). Then Groups, Passwords, Backup, Sync, Paste as and Translation.
+(paste keys, per-program rules, keyboard layouts); **Search** what a search looks through, and everything you can type or press in
+the search box. Then Groups, Passwords, Backup, Sync, Paste as and Translation.
 
 The box at the top (**Ctrl+F**) searches the names, tooltips and section titles of every setting. Pages without a match are
 dimmed in the list; the results list below names the page of each match. Choose one (click it, or press Enter) to open its

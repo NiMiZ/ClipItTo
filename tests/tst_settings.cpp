@@ -4,6 +4,7 @@
 #include "FakeKeyStore.h"
 #include "PasswordKeeper.h"
 #include "PasswordIgnore.h"
+#include "SearchHelp.h"
 #include "SettingsDialog.h"
 #include "TestDb.h"
 #include "Theme.h"
@@ -369,6 +370,37 @@ private slots:
         QCOMPARE(d.tabs()->currentIndex(), 2);
         d.tabs()->setCurrentIndex(4); // and code moves the sidebar along
         QCOMPARE(d.sidebar()->currentRow(), 4);
+    }
+
+    // The Search page lists all the "/?" help shows, and the link under the popup's shortcut opens it.
+    void theSearchPageShowsEverythingTheSearchBoxUnderstands()
+    {
+        TestDb t;
+        Config config;
+        config.passwordSearchKeyword = QStringLiteral("zz");
+        SettingsDialog d(config, *t.repo, {});
+        d.show();
+        const int search = d.pageIndex(QStringLiteral("Search"));
+        QVERIFY(search > 0);
+        const QWidget* page = d.tabs()->widget(search);
+        QVERIFY(page->isAncestorOf(d.searchAllBox()));
+        QVERIFY(page->isAncestorOf(d.closeMatchesNewestOnlyBox()));
+        const auto shown = [page](const QString& text) {
+            const auto labels = page->findChildren<QLabel*>();
+            return std::any_of(labels.begin(), labels.end(), [&](const QLabel* l) { return l->text() == text; });
+        };
+        for (const auto& row : clipitto::searchhelp::rows(config.passwordSearchKeyword)) {
+            QVERIFY2(shown(row.example), qPrintable(row.example));
+            QVERIFY2(shown(row.meaning), qPrintable(row.meaning));
+        }
+        QVERIFY(shown(QStringLiteral("zz hunter")));
+
+        auto* link = d.findChild<QLabel*>(QStringLiteral("searchShortcutsLink"));
+        QVERIFY(link && d.tabs()->widget(0)->isAncestorOf(link));
+        QCOMPARE(d.tabs()->currentIndex(), 0);
+        emit link->linkActivated(QString());
+        QCOMPARE(d.tabs()->currentIndex(), search);
+        QCOMPARE(d.sidebar()->currentRow(), search);
     }
 
     // Each setting is on the page its topic names, and Support ClipItTo is on the first page.
@@ -1145,7 +1177,7 @@ private slots:
             return answer;
         });
 
-        QCOMPARE(d.tabs()->count(), 8); // General, History & storage, Popup & pasting, Groups, Passwords, Backup, Sync, Paste as
+        QCOMPARE(d.tabs()->count(), 9); // General, History & storage, Popup & pasting, Search, Groups, Passwords, Backup, Sync, Paste as
         QCOMPARE(d.setMasterButton()->text(), QStringLiteral("Set…"));
         QVERIFY(!d.removeMasterButton()->isEnabled());
         QVERIFY(!d.keepPasswordsBox()->isEnabled()); // nothing to keep them with yet
@@ -1864,7 +1896,7 @@ private slots:
         Config start;
         start.recentCount = 44;
         SettingsDialog d(start, *t.repo, ShortcutSupport{}, {}, nullptr, support);
-        QCOMPARE(d.tabs()->tabText(5), QStringLiteral("Backup"));
+        QCOMPARE(d.tabs()->tabText(6), QStringLiteral("Backup"));
         QStringList asked;
         std::optional<QString> answer = QStringLiteral("wrong");
         d.setPasswordPrompt([&](QWidget*, const QString& label) {

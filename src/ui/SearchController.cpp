@@ -47,6 +47,7 @@ void SearchController::applyConfig(const Config& config)
     m_recentCount = config.recentCount;
     m_savedCap = config.savedCap;
     m_showSavedOnTop = config.showSavedOnTop;
+    m_searchAll = config.searchAll;
     m_debounce.setInterval(config.searchDebounceMs);
     m_model.setPreviewLines(config.previewLines);
 }
@@ -104,6 +105,11 @@ void SearchController::startWholeMatch()
     });
 }
 
+std::vector<qint64> SearchController::listedIds()
+{
+    return m_repo.listedIds(m_recentCount, m_showSavedOnTop ? std::optional(m_savedCap) : std::nullopt);
+}
+
 // An empty list (one section without a title), and the word that it changed.
 void SearchController::showNothing()
 {
@@ -150,8 +156,11 @@ void SearchController::startRegex(const QString& query, bool synchronous)
     RegexScan::Options options;
     options.resultLimit = searchLimit;
     options.budgetMs = m_regexBudgetMs;
-    m_scan = std::make_unique<RegexScan>(m_repo, rq.rest.isEmpty() ? SearchFilter() : SearchFilter::parse(rq.rest),
-                                         rq.regex, options);
+    SearchFilter filter = rq.rest.isEmpty() ? SearchFilter() : SearchFilter::parse(rq.rest);
+    if (!m_searchAll) {
+        filter.among = listedIds();
+    }
+    m_scan = std::make_unique<RegexScan>(m_repo, filter, rq.regex, options);
     if (synchronous) {
         while (!m_scan->step()) {
         }
@@ -290,10 +299,11 @@ void SearchController::run(bool synchronous)
                 sections.push_back({QString(), std::move(recent), /*recent=*/true});
             }
         } else {
-            auto found = m_repo.search(m_query, searchLimit);
+            const std::vector<qint64> listed = m_searchAll ? std::vector<qint64>() : listedIds();
+            auto found = m_searchAll ? m_repo.search(m_query, searchLimit) : m_repo.searchAmong(listed, m_query, searchLimit);
             if (found.empty()) {
                 // Nothing holds these words as typed: the copies that hold them with a typing mistake, said to be that.
-                found = m_repo.searchNear(m_query, searchLimit, m_closeNewestOnly);
+                found = m_repo.searchNear(m_query, searchLimit, m_closeNewestOnly, m_searchAll ? nullptr : &listed);
                 sections.push_back({found.empty() ? QString() : tr("Nothing matches exactly. Close matches:"), std::move(found)});
             } else {
                 sections.push_back({QString(), std::move(found)});

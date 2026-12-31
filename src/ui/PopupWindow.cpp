@@ -2106,7 +2106,9 @@ void PopupWindow::onResultsUpdated()
         m_view->setEmptyText(m_controller->query().trimmed().isEmpty()
                                  ? tr("Nothing copied yet. Copied text will show up here.")
                                  : m_controller->regexState() == SearchController::RegexState::Invalid ? regexNote
-                                                                                                     : tr("No matches"));
+                                 : m_controller->searchesAll() ? tr("No matches")
+                                                               : tr("No matches in the copies listed. Older ones are not searched "
+                                                                    "(Settings › Search)."));
     }
 
     if (m_quickPaste) {

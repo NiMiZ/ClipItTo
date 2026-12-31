@@ -426,6 +426,51 @@ private slots:
         QVERIFY(!f.popup->model()->findEntry(id).isValid());
     }
 
+    // search_all: on, a search finds copies too old to be listed; off, it stays in what the list shows without a search.
+    void searchLooksThroughAllCopiesOrOnlyTheListedOnes()
+    {
+        Fixture f;
+        const qint64 pinned = f.add(QStringLiteral("needle pinned receive"));
+        f.t.repo->setPinned(pinned, true);
+        const qint64 old = f.add(QStringLiteral("needle old receive"));
+        for (int i = 0; i < 40; ++i) {
+            f.add(QStringLiteral("filler %1").arg(i));
+        }
+        const qint64 fresh = f.add(QStringLiteral("needle fresh receive"));
+        Config config;
+        config.hideOnFocusLoss = false;
+        config.recentCount = 5;
+        f.popup->applyConfig(config);
+        f.popup->showPopup();
+        const auto found = [&](const QString& query) {
+            f.popup->searchBar()->setText(query);
+            f.popup->refresh();
+            QSet<qint64> ids;
+            for (const qint64 id : {pinned, old, fresh}) {
+                if (f.popup->model()->findEntry(id).isValid()) {
+                    ids << id;
+                }
+            }
+            return ids;
+        };
+        const QStringList queries = {QStringLiteral("needle"), QStringLiteral("text: needle"), QStringLiteral("re:need.e"),
+                                     QStringLiteral("ne"), QStringLiteral("recieve")}; // word, filter, pattern, short, mistyped
+        QVERIFY(!found(QString()).contains(old)); // not in the list, but
+        for (const QString& query : queries) {
+            QVERIFY2(found(query) == (QSet<qint64>{pinned, old, fresh}), qPrintable(query));
+        }
+        config.searchAll = false;
+        f.popup->applyConfig(config);
+        for (const QString& query : queries) {
+            QVERIFY2(found(query) == (QSet<qint64>{pinned, fresh}), qPrintable(query));
+        }
+        QVERIFY(found(QStringLiteral("old")).isEmpty());
+
+        config.showSavedOnTop = false; // one list by age: the old pinned copy is not in it
+        f.popup->applyConfig(config);
+        QCOMPARE(found(QStringLiteral("needle")), QSet<qint64>{fresh});
+    }
+
     void closeMatchesNeedEveryWordAndSkipFilters()
     {
         TestDb t;

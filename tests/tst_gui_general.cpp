@@ -196,6 +196,7 @@ const std::map<QString, std::function<void(SettingsDialog&)>>& controlChanges()
         {"max_images", [](SettingsDialog& d) { d.imagesBox()->setValue(7); }},
         {"ocr_languages", [](SettingsDialog& d) { d.ocrLanguagesEdit()->setText(QStringLiteral("en, he")); }},
         {"index_pictures", [](SettingsDialog& d) { toggle(d.indexPicturesBox()); }},
+        {"search_all", [](SettingsDialog& d) { toggle(d.searchAllBox()); }},
         {"close_matches_newest_only", [](SettingsDialog& d) { toggle(d.closeMatchesNewestOnlyBox()); }},
         {"keep_formatting", [](SettingsDialog& d) { toggle(d.keepFormattingBox()); }},
         {"auto_group", [](SettingsDialog& d) { toggle(d.autoGroupBox()); }},
@@ -807,8 +808,8 @@ private slots:
         for (int i = 0; i < d->tabs()->count(); ++i) {
             titles << d->tabs()->tabText(i);
         }
-        QVERIFY(titles.mid(0, 6) == (QStringList{QStringLiteral("General"), QStringLiteral("History & storage"),
-                                                 QStringLiteral("Popup & pasting"), QStringLiteral("Groups"),
+        QVERIFY(titles.mid(0, 7) == (QStringList{QStringLiteral("General"), QStringLiteral("History & storage"),
+                                                 QStringLiteral("Popup & pasting"), QStringLiteral("Search"), QStringLiteral("Groups"),
                                                  QStringLiteral("Passwords"), QStringLiteral("Backup")}));
         QVERIFY(titles.contains(QStringLiteral("Paste as")));
         for (int i = 0; i < d->tabs()->count(); ++i) {

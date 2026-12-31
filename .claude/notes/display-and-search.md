@@ -38,6 +38,8 @@ or (no group) it is starred and meta `favorites_hide_from_recent = 1`.
   closeMatchesCost): 2–12 ms at 1k–5k copies, 25–85 ms at 50k (ranking is the cost); twice that when the machine is busy, which broke the
   100 ms stall budget. So the MATCH always has `rowid > max(id) - N`: N = 20,000, or 5,000 with
   `close_matches_newest_only`.
+- `search_all = false` (1.11.0): only the listed copies (`Repository::listedIds`: pinned + Recent, the same SQL as the list).
+  `SearchFilter::among` carries the ids into `filterWhere`, so words, filters and `re:` follow it; `searchNear` takes them too.
 - Password search: typing the keyword (default `p[]`) + space switches `SearchBar` to a masked mode:
   real text kept in a buffer, display `p[] ****`; Backspace on empty leaves the mode; buffer wiped on
   hide/Esc. `SearchController::setPasswordQuery` -> `PasswordKeeper::search`: unlocked = decrypt and

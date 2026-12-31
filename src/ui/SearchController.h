@@ -4,6 +4,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <vector>
 
 namespace clipitto {
 class PasswordKeeper;
@@ -58,6 +59,7 @@ public:
     void setRegexBudgetMs(int ms) { m_regexBudgetMs = ms; } // for tests
     // close_matches_newest_only: close matches look only at the newest copies (Repository::searchNear).
     void setCloseMatchesNewestOnly(bool on) { m_closeNewestOnly = on; }
+    bool searchesAll() const { return m_searchAll; } // search_all: false = only the copies listed without a search
     int regexQueriesRun() const { return m_regexQueries; }
 
     // "/?" typed: the list is empty and the popup shows the help (core/SearchHelp). No database access, no logging.
@@ -71,6 +73,7 @@ signals:
     void updated(); // the model was repopulated
 
 private:
+    std::vector<qint64> listedIds();
     void showNothing();
     void run(bool synchronous = false);
     void startRegex(const QString& query, bool synchronous);
@@ -85,6 +88,7 @@ private:
     int m_recentCount = 20;
     int m_savedCap = 15;
     bool m_showSavedOnTop = true;
+    bool m_searchAll = true;
     int m_queriesRun = 0;
     bool m_suspended = false;
     bool m_help = false;

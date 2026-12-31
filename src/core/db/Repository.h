@@ -146,6 +146,11 @@ public:
     // Saved matches first, then by relevance (note > group > content), then recency.
     // Returns nothing for a blank query.
     std::vector<Entry> search(const QString& query, int limit = 100, SearchMode mode = SearchMode::Auto);
+    // The copies the popup lists while the search box is empty: the newest `recentLimit` of Recent, and with `pinnedLimit`
+    // the pinned ones above them (Recent leaves those out then).
+    std::vector<qint64> listedIds(int recentLimit, std::optional<int> pinnedLimit);
+    // search(), filters included, in these copies only.
+    std::vector<Entry> searchAmong(const std::vector<qint64>& ids, const QString& query, int limit = 100);
     // For when search() found nothing: the copies that hold every word of `query`, where a word of 5 characters or more
     // may be mistyped (NearMatch.h), newest first. Nothing for a query with filters (`is:`, `group:`…) or without such
     // a word. Looks at the kNearCandidates copies that share the most letter groups with the words, and at no more than
@@ -156,7 +161,9 @@ public:
     // of a very large history is what takes time (50,000 copies: over 100 ms on the GUI thread on a busy machine).
     static constexpr qint64 kNearWindow = 20000;
     static constexpr qint64 kNearNewest = 5000;
-    std::vector<Entry> searchNear(const QString& query, int limit = 100, bool newestOnly = false);
+    // With `among`, only these copies.
+    std::vector<Entry> searchNear(const QString& query, int limit = 100, bool newestOnly = false,
+                                  const std::vector<qint64>* among = nullptr);
 
     // Regex search (RegexSearch.h): the ids of the copies that pass the ordinary filters and words of `filter`, newest
     // first (one sort, no row data); the caller reads them one by one with get(). Every kind comes back, passwords too:

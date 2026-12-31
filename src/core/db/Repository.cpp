@@ -126,27 +126,29 @@ Repository::Repository(Db& db, Clock clock)
     // Written as two index-friendly parts: the newest unfiled copies (the (is_saved, last_used) index reads just
     // those), and the filed ones (few) that Recent keeps. A single "is_saved = 0 OR ..." condition could not use an
     // index and read and sorted the whole history on every refresh (50k copies: ~190 ms, on the GUI thread).
-    m_recentAll = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN ("
-                                               "SELECT id FROM (SELECT id FROM clips WHERE is_saved = 0 ORDER BY last_used DESC, id DESC LIMIT ?1) "
-                                               "UNION ALL SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 1 AND " IN_RECENT
-                                               " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1))"
-                                               " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1");
+#define FROM_RECENT_ALL                                                                                \
+    " FROM clips c WHERE c.id IN ("                                                                    \
+    "SELECT id FROM (SELECT id FROM clips WHERE is_saved = 0 ORDER BY last_used DESC, id DESC LIMIT ?1) " \
+    "UNION ALL SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 1 AND " IN_RECENT           \
+    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1))"                                                 \
+    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1"
+#define FROM_RECENT_UNPINNED                                                                           \
+    " FROM clips c WHERE c.id IN ("                                                                    \
+    "SELECT id FROM (SELECT id FROM clips WHERE is_saved = 0 AND pin_position IS NULL "                \
+    "ORDER BY last_used DESC, id DESC LIMIT ?1) "                                                      \
+    "UNION ALL SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 1 "                         \
+    "AND c.pin_position IS NULL AND " IN_RECENT                                                        \
+    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1))"                                                 \
+    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1"
+#define FROM_PINNED " FROM clips c WHERE c.pin_position IS NOT NULL ORDER BY c.pin_position, c.id LIMIT ?1"
+    m_recentAll = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS FROM_RECENT_ALL);
 
     m_recentUnsaved = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS R"( FROM clips c
         WHERE c.is_saved = 0
         ORDER BY c.last_used DESC, c.id DESC LIMIT ?1)");
 
-    m_recentUnpinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id IN ("
-                                                    "SELECT id FROM (SELECT id FROM clips WHERE is_saved = 0 AND pin_position IS NULL "
-                                                    "ORDER BY last_used DESC, id DESC LIMIT ?1) "
-                                                    "UNION ALL SELECT id FROM (SELECT c.id FROM clips c WHERE c.is_saved = 1 "
-                                                    "AND c.pin_position IS NULL AND " IN_RECENT
-                                                    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1))"
-                                                    " ORDER BY c.last_used DESC, c.id DESC LIMIT ?1");
-
-    m_pinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS R"( FROM clips c
-        WHERE c.pin_position IS NOT NULL
-        ORDER BY c.pin_position, c.id LIMIT ?1)");
+    m_recentUnpinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS FROM_RECENT_UNPINNED);
+    m_pinned = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS FROM_PINNED);
 
     m_get = std::make_unique<Stmt>(m_db, "SELECT " CLIP_COLUMNS " FROM clips c WHERE c.id = ?1");
     m_touch = std::make_unique<Stmt>(m_db, "UPDATE clips SET last_used = ?2 WHERE id = ?1");
@@ -784,12 +786,51 @@ std::vector<Entry> Repository::pinned(int limit)
     return collect(*m_pinned);
 }
 
+std::vector<qint64> Repository::listedIds(int recentLimit, std::optional<int> pinnedLimit)
+{
+    std::vector<qint64> ids;
+    const auto add = [&](const char* sql, int limit) {
+        Stmt s(m_db, sql);
+        s.bindInt(1, limit);
+        while (s.step()) {
+            ids.push_back(s.colInt(0));
+        }
+    };
+    if (pinnedLimit) {
+        add("SELECT c.id" FROM_PINNED, *pinnedLimit);
+        add("SELECT c.id" FROM_RECENT_UNPINNED, recentLimit);
+    } else {
+        add("SELECT c.id" FROM_RECENT_ALL, recentLimit);
+    }
+    return ids;
+}
+
 std::vector<Entry> Repository::favorites()
 {
     Stmt s(m_db, "SELECT " CLIP_COLUMNS R"( FROM clips c INDEXED BY idx_clips_filed
         WHERE c.is_saved = 1 AND c.is_favorite = 1 AND (c.group_name IS NULL OR c.group_name = '')
         ORDER BY c.last_used DESC, c.id DESC)"); // is_saved = 1 (implied by the star) lets the index skip unfiled copies
     return collect(s);
+}
+
+namespace {
+
+QString idList(const std::vector<qint64>& ids)
+{
+    QStringList list;
+    for (const qint64 id : ids) {
+        list << QString::number(id);
+    }
+    return list.join(QLatin1Char(','));
+}
+
+} // namespace
+
+std::vector<Entry> Repository::searchAmong(const std::vector<qint64>& ids, const QString& query, int limit)
+{
+    SearchFilter filter = SearchFilter::parse(query);
+    filter.among = ids;
+    return searchFiltered(filter, limit);
 }
 
 std::vector<Entry> Repository::search(const QString& query, int limit, SearchMode mode)
@@ -816,7 +857,7 @@ std::vector<Entry> Repository::search(const QString& query, int limit, SearchMod
     return mergeNewest(std::move(found), searchPictureText(tokens, limit), limit); // pictures: by the text read from them
 }
 
-std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool newestOnly)
+std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool newestOnly, const std::vector<qint64>* among)
 {
     if (query.contains(QLatin1Char(':')) && SearchFilter::parse(query).hasFilters()) {
         return {};
@@ -853,8 +894,11 @@ std::vector<Entry> Repository::searchNear(const QString& query, int limit, bool 
     if (newest.step()) {
         fromId = newest.colInt(0) - (newestOnly ? kNearNewest : kNearWindow);
     }
-    Stmt s(m_db, "SELECT " CLIP_COLUMNS " FROM clips c JOIN (SELECT rowid AS rid FROM clips_fts WHERE clips_fts MATCH ?1 "
-                 "AND rowid > ?3 ORDER BY rank LIMIT ?2) f ON f.rid = c.id");
+    const QString only = among ? QStringLiteral("AND +rowid IN (%1) ").arg(idList(*among)) : QString();
+    const QString sql = QStringLiteral("SELECT " CLIP_COLUMNS " FROM clips c JOIN (SELECT rowid AS rid FROM clips_fts WHERE clips_fts MATCH ?1 "
+                                       "AND rowid > ?3 %1ORDER BY rank LIMIT ?2) f ON f.rid = c.id")
+                            .arg(only);
+    Stmt s(m_db, sql.toUtf8());
     s.bindText(1, phrases.join(QLatin1String(" OR "))).bindInt(2, kNearCandidates).bindInt(3, fromId);
     std::vector<Entry> found;
     // Read one by one, and no further once the budget is spent: a candidate can be a megabyte of text. Each mistyped
@@ -1000,6 +1044,9 @@ void Repository::filterWhere(const SearchFilter& filter, QStringList& where, QSt
         binds << value;
         return QStringLiteral("?%1").arg(binds.size());
     };
+    if (filter.among) {
+        where << QStringLiteral("c.id IN (%1)").arg(idList(*filter.among));
+    }
     if (filter.images) {
         where << QStringLiteral("c.kind = 'image'");
     }

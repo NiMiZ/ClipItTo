@@ -10,6 +10,7 @@
 #include "AutoForget.h"
 #include "PasswordIgnore.h"
 #include "PasswordRules.h"
+#include "SearchHelp.h"
 #include "SecretScan.h"
 #include "PasteKeys.h"
 #include "PlatformKeys.h"
@@ -420,7 +421,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     m_copies->setRange(1, 500);
     m_copies->setValue(config.recentCount);
     m_copies->setToolTip(tr("How many recent copies the popup lists when the search box is empty (1-500). "
-                            "Searching looks through the whole history."));
+                            "Searching looks through the whole history, unless you turn that off on the Search page."));
     popupForm->addRow(tr("Copies listed:"), m_copies);
 
     m_kept->setRange(10, 1'000'000);
@@ -463,16 +464,6 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
                                             "shows it. Turning this off deletes the text that was read; the pictures "
                                             "stay. It is stored in the history file, so it is encrypted with it.")));
     picturesForm->addRow(QString(), m_indexPictures);
-    m_closeNewestOnly = new QCheckBox(tr("Faster close matches: look only at the newest copies"), this);
-    m_closeNewestOnly->setObjectName(QStringLiteral("closeMatchesNewestOnlyBox"));
-    m_closeNewestOnly->setChecked(config.closeMatchesNewestOnly);
-    m_closeNewestOnly->setToolTip(QStringLiteral("<p>%1</p>").arg(
-        tr("For a large or long history (tens of thousands of copies). When a search finds nothing as typed, ClipItTo "
-           "lists copies that match with a typing mistake. In a very large history that can take a moment while you "
-           "type. It looks at the 20,000 newest copies; with this on, only at the 5,000 newest. Older ones are found only "
-           "when typed exactly. "
-           "With a few thousand copies you do not need it.")));
-    picturesForm->addRow(QString(), m_closeNewestOnly);
     m_keepFormatting->setChecked(config.keepFormatting);
     m_keepFormatting->setToolTip(QStringLiteral("<p>%1</p>")
                                      .arg(tr("When a copy has formatting (bold, links, lists, tables…), also keep its "
@@ -823,6 +814,11 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     // a newly typed shortcut.
     setNote(m_shortcutStatus, shortcut.editable ? QString() : shortcut.note);
     appearanceForm->addRow(QString(), m_shortcutStatus);
+    auto* searchKeys = new QLabel(QStringLiteral("<a href=\"search\">%1</a>").arg(tr("Search shortcuts…")), this);
+    searchKeys->setObjectName(QStringLiteral("searchShortcutsLink"));
+    searchKeys->setTextInteractionFlags(Qt::TextBrowserInteraction); // the keyboard too
+    connect(searchKeys, &QLabel::linkActivated, this, [this] { showPage(pageIndex(tr("Search"))); });
+    appearanceForm->addRow(QString(), searchKeys);
     if (!shortcut.editable) {
         m_shortcut->setEnabled(false);
         resetShortcut->setEnabled(false);
@@ -1578,6 +1574,7 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
     addPage(general, tr("General"));
     addPage(storage, tr("History & storage"));
     addPage(popupPage, tr("Popup & pasting"));
+    addPage(createSearchPage(config), tr("Search"));
     m_groupsArea = addPage(groupsPage, tr("Groups"));
     addPage(passwordsPage, tr("Passwords"));
     addPage(backupPage, tr("Backup"));
@@ -1781,6 +1778,75 @@ SettingsDialog::SettingsDialog(const Config& config, db::Repository& repo, Short
         wantWidth += style()->pixelMetric(QStyle::PM_ScrollBarExtent); // room for the scroll bar
     }
     resize(qMin(wantWidth, mostWidth), wantHeight);
+}
+
+// What a search looks through, and everything that can be typed or pressed in the search box. The words come from the
+// table behind the "/?" help, so the two always say the same.
+QWidget* SettingsDialog::createSearchPage(const Config& config)
+{
+    auto* page = new QWidget(this);
+    auto* outer = new QVBoxLayout(page);
+    const auto section = [&](const QString& title) {
+        auto* box = new QGroupBox(title, page);
+        auto* form = new QFormLayout(box);
+        outer->addWidget(box);
+        return form;
+    };
+
+    auto* const scope = section(tr("What is searched"));
+    m_searchAll = new QCheckBox(tr("Search the whole history"), page);
+    m_searchAll->setObjectName(QStringLiteral("searchAllBox"));
+    m_searchAll->setChecked(config.searchAll);
+    m_searchAll->setToolTip(QStringLiteral("<p>%1</p>").arg(
+        tr("On: a search looks through every copy ClipItTo keeps, also those too old to be in the list, and shows the 100 "
+           "newest that match. Off: only the copies listed while the search box is empty (Pinned and Recent; how many is "
+           "Copies listed, on the Popup & pasting page). A password search always looks at all your passwords.")));
+    scope->addRow(m_searchAll);
+    m_closeNewestOnly = new QCheckBox(tr("Faster close matches: look only at the newest copies"), page);
+    m_closeNewestOnly->setObjectName(QStringLiteral("closeMatchesNewestOnlyBox"));
+    m_closeNewestOnly->setChecked(config.closeMatchesNewestOnly);
+    m_closeNewestOnly->setToolTip(QStringLiteral("<p>%1</p>").arg(
+        tr("For a large or long history (tens of thousands of copies). When a search finds nothing as typed, ClipItTo "
+           "lists copies that match with a typing mistake. In a very large history that can take a moment while you "
+           "type. It looks at the 20,000 newest copies; with this on, only at the 5,000 newest. Older ones are found only "
+           "when typed exactly. "
+           "With a few thousand copies you do not need it.")));
+    scope->addRow(m_closeNewestOnly);
+
+    const auto addLine = [page](QFormLayout* form, const QString& what, const QString& meaning) {
+        auto* left = new QLabel(what, page);
+        left->setTextFormat(Qt::PlainText);
+        left->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        QFont bold = left->font();
+        bold.setBold(true);
+        left->setFont(bold);
+        auto* right = new QLabel(meaning, page);
+        right->setTextFormat(Qt::PlainText);
+        right->setWordWrap(true);
+        form->addRow(left, right);
+        return left;
+    };
+    auto* const words = section(tr("What you can type in the search box"));
+    for (const searchhelp::Row& row : searchhelp::rows(config.passwordSearchKeyword)) {
+        QLabel* example = addLine(words, row.example, row.meaning);
+        if (row.kind == searchhelp::Kind::Password && row.prefix != searchhelp::passwordPrefix()) {
+            connect(m_keyword, &QLineEdit::textChanged, example, [example](const QString& keyword) {
+                example->setText(keyword + QStringLiteral(" hunter")); // as it is on the Passwords page now
+            });
+        }
+    }
+    auto* const keys = section(tr("Keys in the search box"));
+    addLine(keys, tr("Down / Up"), tr("move through the results while you type"));
+    addLine(keys, tr("Enter"), tr("use the selected copy"));
+    addLine(keys, tr("Shift+Enter"), tr("the Paste as menu for it"));
+    addLine(keys, tr("Ctrl+Shift+Enter"), tr("paste it once, then forget it"));
+    addLine(keys, tr("Page Down"), tr("go to the list"));
+    addLine(keys, tr("Right"), tr("in the empty box: open Groups"));
+    addLine(keys, tr("Delete"), tr("with the cursor at the end: delete the selected copy"));
+    addLine(keys, tr("F2"), tr("rename the selected group, or edit the note of the copy"));
+    addLine(keys, tr("Esc"), tr("close the popup"));
+    outer->addStretch(1);
+    return page;
 }
 
 int SettingsDialog::pageIndex(const QString& title) const
@@ -2208,6 +2274,7 @@ Config SettingsDialog::config() const
     c.maxImages = m_images->value();
     c.ocrLanguages = m_ocrLanguages->text().trimmed();
     c.indexPictures = m_indexPictures->isChecked();
+    c.searchAll = m_searchAll->isChecked();
     c.closeMatchesNewestOnly = m_closeNewestOnly->isChecked();
     c.keepFormatting = m_keepFormatting->isChecked();
     c.ignoreWhileGaming = m_ignoreWhileGaming->isChecked();
