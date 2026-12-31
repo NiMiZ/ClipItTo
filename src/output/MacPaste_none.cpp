@@ -4,6 +4,8 @@ namespace clipitto {
 
 // Not macOS: nothing to remember, no permission to hold (callers only ask on a Mac).
 void macRememberPasteTarget() {}
+void macWatchPasteTarget() {}
+void macRememberFrontAsPasteTarget() {}
 
 bool macPasteCommandV()
 {

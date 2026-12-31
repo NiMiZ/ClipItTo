@@ -251,7 +251,7 @@ private slots:
     }
 
     // A second translation while the first still runs: it queues behind it on the worker (one thread), neither blocks the
-    // GUI thread, both answer, and the engine never runs two at once.
+    // GUI thread, and the engine never runs two at once. The first one pasted closes the popup, so the second is not pasted.
     void aSecondTranslationWhileTheFirstRunsIsQueued()
     {
         Rig r(5);
@@ -261,9 +261,12 @@ private slots:
         StallWatchdog wd;
         r.popup()->translateAndPaste(QStringLiteral("zh-en"), QStringLiteral("first"));
         r.popup()->translateAndPaste(QStringLiteral("zh-en"), QStringLiteral("second"));
-        QTRY_COMPARE_WITH_TIMEOUT(pasted.size(), 2, 6000);
+        QTRY_COMPARE_WITH_TIMEOUT(pasted.size(), 1, 6000);
+        QTRY_COMPARE_WITH_TIMEOUT(r.engine->calls.load(), 2, 6000);
+        QTRY_VERIFY_WITH_TIMEOUT(!tr::guardBusy(), 3000);
+        QTest::qWait(100);
+        QCOMPARE(pasted.size(), 1);
         QCOMPARE(r.engine->maxRunning.load(), 1);
-        QCOMPARE(r.engine->calls.load(), 2);
         QVERIFY(!r.popup()->isBusy());
         QVERIFY_NO_STALL(wd, "translate: two at once");
     }
@@ -316,7 +319,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(pasted.size(), 1, 3000);
     }
 
-    // Hiding the popup while a translation runs: nothing crashes or stays stuck; the answer is delivered once.
+    // Hiding the popup while a translation runs: nothing crashes or stays stuck, and the answer is not pasted any more,
+    // also when the popup was opened again meanwhile.
     void hidingThePopupMidTranslation()
     {
         Rig r(5);
@@ -329,10 +333,10 @@ private slots:
         QVERIFY(r.popup()->isBusy()); // still waiting, hidden
         r.popup()->showPopup(); // and shown again meanwhile: keeps the busy message, no queries
         QVERIFY(r.popup()->isBusy());
-        QTRY_COMPARE_WITH_TIMEOUT(pasted.size(), 1, 4000);
-        QVERIFY(!r.popup()->isBusy());
+        QTRY_VERIFY_WITH_TIMEOUT(!r.popup()->isBusy(), 4000);
         QTest::qWait(100);
-        QCOMPARE(pasted.size(), 1);
+        QCOMPARE(pasted.size(), 0);
+        QVERIFY(r.warnings.isEmpty());
         QVERIFY_NO_STALL(wd, "translate: hide mid-translation");
     }
 

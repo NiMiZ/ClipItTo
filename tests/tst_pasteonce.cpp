@@ -480,6 +480,28 @@ private slots:
         QVERIFY(!f.popup->undoPasteOnce()); // once
     }
 
+    void aFailedUndoKeepsTheCopyOnOffer()
+    {
+        PopupFixture f;
+        QStringList messages;
+        f.popup->setNotify([&](QWidget*, const QString& m) { messages << m; });
+        const qint64 id = f.t.repo->ingest(QStringLiteral("only here")).id;
+        f.t.repo->setNote(id, QStringLiteral("a note"));
+        f.popup->consumePasteOnce(id);
+        // Fails half way: the copy goes in, its note does not. Nothing of it may stay.
+        f.t.db.exec("CREATE TEMP TRIGGER refuse BEFORE UPDATE ON main.clips BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        QVERIFY(!f.popup->undoPasteOnce());
+        QCOMPARE(messages.size(), 1);
+        QCOMPARE(f.t.repo->count(), qint64(0));
+        QVERIFY(f.popup->undoPending());
+        f.t.db.exec("DROP TRIGGER refuse");
+        QVERIFY(f.popup->undoPasteOnce());
+        const auto back = f.t.repo->findByHash(f.t.repo->textHash(QStringLiteral("only here")));
+        QVERIFY(back);
+        QCOMPARE(f.t.repo->get(*back)->note, QStringLiteral("a note"));
+        QVERIFY(!f.popup->undoPending());
+    }
+
     void undoOfAPictureAndItEndsAfterTheTime()
     {
         PopupFixture f;

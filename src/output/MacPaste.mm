@@ -13,6 +13,12 @@ namespace clipitto {
 namespace {
 
 NSRunningApplication* g_target = nil; // where the paste goes
+NSRunningApplication* g_lastOther = nil; // the other app that was in front last (macWatchPasteTarget)
+
+bool isOther(NSRunningApplication* app)
+{
+    return app && app.processIdentifier != getpid();
+}
 
 constexpr CGKeyCode kKeyV = 9; // kVK_ANSI_V, where QWERTY has V
 constexpr CGKeyCode kKeyC = 8; // kVK_ANSI_C
@@ -128,9 +134,34 @@ long long macPasteboardChangeCount()
 void macRememberPasteTarget()
 {
     NSRunningApplication* front = [NSWorkspace sharedWorkspace].frontmostApplication;
-    if (front && front.processIdentifier != getpid()) {
-        g_target = front; // our own popup is no target: keep the previous one
+    if (isOther(front)) {
+        g_target = front;
+    } else if (g_lastOther) {
+        g_target = g_lastOther; // our own popup is no target
     }
+}
+
+void macWatchPasteTarget()
+{
+    NSWorkspace* workspace = [NSWorkspace sharedWorkspace];
+    if (isOther(workspace.frontmostApplication)) {
+        g_lastOther = workspace.frontmostApplication;
+    }
+    // For as long as the process runs.
+    [workspace.notificationCenter addObserverForName:NSWorkspaceDidActivateApplicationNotification
+                                              object:nil
+                                               queue:[NSOperationQueue mainQueue]
+                                          usingBlock:^(NSNotification* note) {
+                                              NSRunningApplication* app = note.userInfo[NSWorkspaceApplicationKey];
+                                              if (isOther(app)) {
+                                                  g_lastOther = app;
+                                              }
+                                          }];
+}
+
+void macRememberFrontAsPasteTarget()
+{
+    g_target = [NSWorkspace sharedWorkspace].frontmostApplication;
 }
 
 bool macAccessibilityGranted()
@@ -147,8 +178,11 @@ bool macPasteCommandV()
         return false;
     }
     NSRunningApplication* target = g_target;
-    const bool wait = target && !target.terminated && !target.active;
-    if (target && !target.terminated) {
+    if (target.terminated) {
+        return false; // the keys would go to whichever app is in front now
+    }
+    const bool wait = target && !target.active;
+    if (target) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         [target activateWithOptions:NSApplicationActivateIgnoringOtherApps];

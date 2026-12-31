@@ -37,6 +37,7 @@ private slots:
     void init()
     {
         s_seen.clear();
+        clipitto::rememberFrontAsPasteTarget(); // the keys go only to a remembered window that is in front
         m_hook = SetWindowsHookExW(WH_KEYBOARD_LL, takeKeys, GetModuleHandleW(nullptr), 0);
         QVERIFY(m_hook);
     }
@@ -74,6 +75,36 @@ private slots:
         QCOMPARE(int(pressed.scan), scan);
         QCOMPARE(pressed.extended, extended);
         QVERIFY(s_seen.back().up); // no modifier stays down
+    }
+
+    // A sign-in window that closed meanwhile: the password must not go to whatever Windows put in front instead.
+    void nothingIsSentWhenTheWindowIsGone()
+    {
+        HWND before = GetForegroundWindow();
+        HWND window = CreateWindowExW(0, L"STATIC", L"ClipItTo test", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 200, 100, nullptr,
+                                      nullptr, GetModuleHandleW(nullptr), nullptr);
+        QVERIFY(window);
+        SetForegroundWindow(window);
+        const bool inFront = QTest::qWaitFor([window] { return GetForegroundWindow() == window; }, 1000);
+        clipitto::rememberFrontAsPasteTarget();
+        DestroyWindow(window);
+        if (!inFront) {
+            QSKIP("this session lets no window come to the front");
+        }
+        QVERIFY(!clipitto::pasteWithSyntheticKeys(PasteKeys::CtrlV));
+        QVERIFY(clipitto::typeWithSyntheticKeys(u"text", /*first=*/true) == clipitto::TypeResult::TargetLost);
+        QTest::qWait(50);
+        QVERIFY(s_seen.empty());
+        SetForegroundWindow(before);
+    }
+
+    void theTaskbarAndSuchAreNoPasteTarget()
+    {
+        QVERIFY(clipitto::isPassingWindow({QStringLiteral("explorer"), QStringLiteral("Shell_TrayWnd")}));
+        QVERIFY(clipitto::isPassingWindow({QStringLiteral("CredentialUIBroker"), QStringLiteral("Credential Dialog Xaml Host")}));
+        QVERIFY(!clipitto::isPassingWindow({QStringLiteral("explorer"), QStringLiteral("CabinetWClass")})); // a folder window
+        QVERIFY(!clipitto::isPassingWindow({QStringLiteral("notepad"), QStringLiteral("Notepad")}));
+        QVERIFY(!clipitto::isPassingWindow({}));
     }
 
     void theCopyKeysHaveThemToo()

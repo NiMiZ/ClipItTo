@@ -8,7 +8,11 @@ namespace clipitto {
 
 // The frontmost app that isn't ClipItTo: call before the popup takes focus.
 void macRememberPasteTarget();
-// Returns false when the permission is missing (the system's prompt is shown then).
+// From now on, notes which other app comes to the front: the target when ClipItTo itself is in front.
+void macWatchPasteTarget();
+// The app in front, ClipItTo too (the self-test pastes into its own window).
+void macRememberFrontAsPasteTarget();
+// Returns false when the permission is missing (the system's prompt is shown then) or the app has quit.
 bool macPasteCommandV();
 // Whether the permission is granted now (no prompt).
 bool macAccessibilityGranted();

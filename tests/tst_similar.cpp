@@ -284,6 +284,23 @@ private slots:
         QVERIFY(f.footer().contains(QStringLiteral("No similar copies")));
     }
 
+    void hiddenWhileTheQuestionIsOpenDeletesNothing()
+    {
+        Fixture f;
+        const qint64 other = f.add(kBase.toUpper());
+        const qint64 keep = f.add(kBase);
+        f.popup->showPopup();
+        f.popup->showSimilar(keep);
+        QVERIFY(f.waitDone());
+        f.popup->setConfirmPrompt([&](QWidget*, const QString&) {
+            f.popup->hidePopup(); // clipitto --hide, or the shortcut
+            return true;
+        });
+        f.popup->keepOnlyThis(keep); // used to crash, with the copy deleted
+        QVERIFY(f.t.repo->get(other));
+        QVERIFY(!f.popup->undoPending());
+    }
+
     void keepThisOneAsksThenDeletesTheOthersAndSkipsProtectedOnes()
     {
         Fixture f;

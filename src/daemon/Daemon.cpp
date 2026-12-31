@@ -891,8 +891,18 @@ void Daemon::onKeepEditedRequested(const QString& text)
     }
 }
 
+// The popup may have stayed open while the user went to another program and back: the paste goes to the program they came
+// from last. Not when another program is in front now: then what was remembered as the popup opened still counts.
+static void refreshPasteTarget()
+{
+    if (QGuiApplication::applicationState() == Qt::ApplicationActive) {
+        rememberPasteTarget();
+    }
+}
+
 void Daemon::onTypeOutRequested(const QString& text)
 {
+    refreshPasteTarget();
     m_typeText = text;
     m_typePos = 0;
     // Give the window the user came from time to get the focus back after the popup hides, as for a paste.
@@ -960,6 +970,7 @@ void Daemon::pasteIfWanted(std::function<void(bool sent)> done)
         }
         return;
     }
+    refreshPasteTarget();
     // Give the previously focused window time to get focus back after the popup hides.
     QTimer::singleShot(80, this, [this, epoch = m_panicEpoch, done = std::move(done)]() mutable {
         sendPasteKeys(std::move(done), epoch, 0);
@@ -1002,10 +1013,17 @@ void Daemon::sendPasteKeys(std::function<void(bool sent)> done, quint64 epoch, i
         m_integration->paste(choice.keys); // a call over D-Bus with no answer: taken as sent
     } else if (!(m_options.syntheticPaste ? m_options.syntheticPaste(choice.keys)
                                           : pasteWithSyntheticKeys(choice.keys))) {
-        qCInfo(lcDaemon) << "paste_on_enter is not supported in this session "
-                            "(needs the GNOME Shell extension on Wayland)";
+        qCInfo(lcDaemon) << "the paste keys were not sent: the window the user came from is gone or not in front, or this "
+                            "session has no paste_on_enter (Wayland needs the GNOME Shell extension)";
         sent = false;
-        if (!done && !m_saidPasteByHand && m_options.session.display == SessionEnv::Display::Wayland) {
+        if (m_options.session.display != SessionEnv::Display::Wayland) {
+#ifdef Q_OS_WIN
+            if (!done) { // each time: it is the exception here
+                notify(QStringLiteral("ClipItTo"), tr("Copied, but not pasted: the window you came from is not in front. "
+                                                      "Press Ctrl+V to paste it."));
+            }
+#endif
+        } else if (!done && !m_saidPasteByHand) {
             m_saidPasteByHand = true; // once: the popup just closed, and nothing else shows that the copy is ready
             const QString body = tr("Copied. Press Ctrl+V to paste it.");
             notify(QStringLiteral("ClipItTo"), body);

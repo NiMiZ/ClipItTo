@@ -266,7 +266,7 @@ void SearchBar::keyPressEvent(QKeyEvent* event)
             emit openGroupsRequested();
             return;
         }
-        break;
+        [[fallthrough]];
     default:
         QLineEdit::keyPressEvent(event);
     }

@@ -93,6 +93,7 @@ private:
 };
 
 // BEGIN IMMEDIATE on construction; rolls back unless commit() was called.
+// Inside another one it is a part of that one: the outer commit or rollback decides.
 class Transaction {
 public:
     explicit Transaction(Db& db);
@@ -104,6 +105,7 @@ public:
 
 private:
     Db& m_db;
+    bool m_nested;
     bool m_done = false;
 };
 

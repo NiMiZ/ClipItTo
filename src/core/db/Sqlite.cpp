@@ -285,21 +285,25 @@ void Stmt::fail(int rc, const char* what) const
     throw DbError(std::string(what) + " failed: " + errorMessage(db, rc) + "\n  in: " + sql, rc);
 }
 
-Transaction::Transaction(Db& db) : m_db(db)
+Transaction::Transaction(Db& db) : m_db(db), m_nested(sqlite3_get_autocommit(db.handle()) == 0)
 {
-    m_db.exec("BEGIN IMMEDIATE");
+    if (!m_nested) {
+        m_db.exec("BEGIN IMMEDIATE");
+    }
 }
 
 Transaction::~Transaction()
 {
-    if (!m_done) {
+    if (!m_done && !m_nested) {
         sqlite3_exec(m_db.handle(), "ROLLBACK", nullptr, nullptr, nullptr);
     }
 }
 
 void Transaction::commit()
 {
-    m_db.exec("COMMIT");
+    if (!m_nested) {
+        m_db.exec("COMMIT");
+    }
     m_done = true;
 }
 
